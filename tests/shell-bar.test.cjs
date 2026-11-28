@@ -126,8 +126,7 @@ test('the pill is filled from the account the main process publishes, and never 
   assert.match(source, /picture\.removeAttribute\('src'\)/, 'a signed-out window drops the source rather than leaving a stale face');
   assert.match(source, /id="account-pill"|'account-pill'/, 'the pill is the document’s own id');
   assert.match(source, /\$\('account-button'\)\.addEventListener\('click',showAccount\)/, 'the account button is a working control');
-  assert.match(source, /pill\.hidden=false;/, 'signed out still shows the account control');
-  assert.equal(/pill\.hidden=true/.test(source), false, 'the account control is never hidden by the account state');
+  assert.match(source, /pill\.hidden=true;/, 'signed out shows no account control');
 });
 
 test('the journey that measures all of this is committable and parses', () => {
@@ -136,7 +135,7 @@ test('the journey that measures all of this is committable and parses', () => {
   execFileSync(process.execPath, ['--check', JOURNEY], { stdio: 'pipe' });
   execFileSync(process.execPath, ['--check', path.join(__dirname, 'fixtures', 'shell-bridge.cjs')], { stdio: 'pipe' });
   const journey = read(JOURNEY);
-  for (const claim of ['bar height must be Diana', 'the account pill must be 52x32 at x=12 y=12', 'nothing may sit on the right',
+  for (const claim of ['bar height must be Diana', 'the signed-in pill is the 52x32 spec', 'nothing may sit on the right',
     'the bar is the SAME DOM node', 'the document loaded once and stayed', "the pill carries the account name"]) {
     assert.ok(journey.includes(claim), `the journey must still assert: ${claim}`);
   }

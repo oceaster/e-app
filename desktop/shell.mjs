@@ -93,22 +93,21 @@ function drawAccountPill(account){
  // as the site's account control does. It never prints a name it does not have.
  pill.hidden=false;
  if(!signedIn){
-  pill.classList.add('web-account-face-mark');
-  button.setAttribute('aria-label','Account');button.title='Account';
-  const nameSlot=button.querySelector('.web-account-name');if(nameSlot)nameSlot.textContent='';
-  const face=button.querySelector('.web-account-face');if(face)face.classList.add('web-account-face-mark');
-  const initial=button.querySelector('.web-account-initial');if(initial)initial.textContent='';
-  const picture=button.querySelector('.web-account-picture');
-  if(picture){picture.removeAttribute('src');picture.hidden=true;}
-  const identity=$('account-identity'),rule=$('account-menu-rule');
-  if(identity)identity.hidden=true;if(rule)rule.hidden=true;
+  // NO ACCOUNT, NO USER CONTROL. A signed-out window showed the app mark in a user pill,
+  // which reads as a signed-in person with no face. Owen, 2026-11-28: the not-logged-in
+  // scenario must not show a user button at all.
+  pill.hidden=true;
+  const button=$('account-button');
+  if(button){button.removeAttribute('aria-label');button.removeAttribute('title');button.setAttribute('aria-expanded','false');}
   closeAccountMenu();
   return;
  }
  pill.classList.remove('web-account-face-mark');
  const label=name||username||'Account';
  button.setAttribute('aria-label',label);button.title=label;
- const nameSlot=button.querySelector('.web-account-name');if(nameSlot)nameSlot.textContent=label;
+ // PRE-CONNECTION SPEC: a 52x32 identity-only pill. The full name is the accessible
+ // name and tooltip; it is not printed beside the face on this bar.
+ const nameSlot=button.querySelector('.web-account-name');if(nameSlot)nameSlot.textContent='';
  const face=button.querySelector('.web-account-face');if(face)face.classList.remove('web-account-face-mark');
  const initial=button.querySelector('.web-account-initial');
  const picture=button.querySelector('.web-account-picture');

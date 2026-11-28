@@ -94,8 +94,8 @@ body.account {
 }
 #account-pill { display: inline-flex; }
 #account-pill .web-account-nav {
-  display: inline-flex; align-items: center; gap: 6px;
-  height: 32px; padding: 0 9px 0 4px;
+  display: inline-flex; align-items: center; justify-content: center; gap: 0;
+  width: 52px; height: 32px; padding: 0;
   border: var(--sf-line-size) solid var(--sf-line); border-radius: var(--sf-radius);
   background: var(--sf-panel); color: var(--sf-ink);
   font: inherit; cursor: pointer;
@@ -110,11 +110,8 @@ body.account {
 }
 #account-pill .web-account-face.has-picture .web-account-initial { visibility: hidden; }
 #account-pill .web-account-face.web-account-face-mark { background: #536b66 url(icon.png) center/76% no-repeat; }
-body.account[data-account-state="signed-out"] #account-pill .web-account-nav { width: 52px; padding: 0; justify-content: center; }
+body.account[data-account-state="signed-out"] #account-pill { display: none; }
 #account-pill .web-account-face.web-account-face-mark .web-account-initial { visibility: hidden; }
 #account-pill .web-account-picture { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-#account-pill .web-account-name {
-  max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-  color: var(--sf-ink); font-size: 12px; font-weight: 600; line-height: 1;
-}
+#account-pill .web-account-name { display: none; }
 #account-menu { z-index: 20; }
