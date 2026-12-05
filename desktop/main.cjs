@@ -8,6 +8,7 @@ const bridge=require('./bridge.cjs');
 const {Connections}=require('./connections.cjs');
 const {loadServerPage,showingFile}=require('./navigation.cjs');
 const shellAttach=require('./shell-attach.cjs');
+const instanceFace=require('./instance-face.cjs');
 const {IdleLock}=require('./idle-lock.cjs');
 const {LiveFeed}=require('./live-feed.cjs');
 const {BuildWatch}=require('./build-rev.cjs');
@@ -67,6 +68,12 @@ let state={phase:'auth',version:VERSION,server:'',accountBusy:true,view:'servers
 // author of the API address - the vendored account client - and is read at initializeCompany.
 let accountsOrigin='';
 let activeSession=null;
+//: THE FACE OF THE ACCOUNT THIS CONNECTION IS BOUND TO (desktop/instance-face.cjs), read ONCE per
+//: connection from the instance's own store because the picture a person uploaded lives there and no
+//: accounts document can answer for it (Owen, 2026-11-29). `null` means "no bound account, or the
+//: read failed": the pill paints the letter tile, never an empty box. It never outlives its
+//: connection — `connect()` drops it before a new origin's session exists.
+let accountFace=null,accountFaceReading=null;
 let idleLock=null,idleTimer=null,idleCookieListener=null,buildWatch=null;
 //: The account's theme preference ('light'|'dark'|'system'|null), read from the account document
 //: and cached under the app's own config directory - see the theme block below and desktop/theme.cjs.
@@ -119,8 +126,8 @@ function show(){if(!company?.authorized()){setupWindow();return;}const target=wi
 function mediaDecision(origin){return mediaPermission.decisionFor(config,origin);}
 async function rememberMediaDecision(origin,decision){config=mediaPermission.remember(config,origin,decision);await save().catch(()=>{});}
 function showingPermission(){return showingFile(win,permissionFile);}
-function publish(next){state={...state,...next,...company?.view(),version:VERSION,theme:themePreference,server:company?.authorized()?config.server||'':''};if(setup&&!setup.isDestroyed())setup.webContents.send('client:state',state);if(showingPermission())win.webContents.send('client:state',state);}
-function accountChanged(){if(!company?.authorized()){win?.hide();publish({phase:'auth',title:'Sign in to Easter Company.',error:''});setupWindow();}else publish({});}
+function publish(next){state={...state,...next,...company?.view(),version:VERSION,theme:themePreference,accountFace:accountFace||null,server:company?.authorized()?config.server||'':''};if(setup&&!setup.isDestroyed())setup.webContents.send('client:state',state);if(showingPermission())win.webContents.send('client:state',state);}
+function accountChanged(){if(!company?.authorized()){win?.hide();accountFace=null;accountFaceReading=null;publish({phase:'auth',title:'Sign in to Easter Company.',error:''});setupWindow();}else publish({});}
 function changeServer(){if(!company?.authorized()){setupWindow();return;}void openServers();}
 // ONE SIGN-OUT, BOTH SCOPES (docs/COMPANY_LOGIN.md). The client's OWN half ends FIRST - the
 // memory token cleared, the keyring entry removed and the app back at its own sign-in screen,
@@ -509,7 +516,57 @@ async function attachShell(current){
  try{
   const state=await shellAttach.attach({window:current,origin:config.server,cookie:sessionCookie,load:loadServerPage});
   if(state==='loading')attachedTo.add(current);
+  // THE SESSION THAT OPENED THE INSTANCE IS ALSO THE ONE THAT NAMES THE FACE. `waiting` means there
+  // is no PIN session yet, so there is no bound account to draw and the pill keeps its letter tile.
+  if(state==='waiting')unface();
+  else void readAccountFace(config.server);
  }catch(error){explain('Could not open your e-server dashboard',error);}
+}
+// ── THE ACCOUNT THE INSTANCE BOUND THIS WINDOW TO, AND ITS FACE ────────────────────────────────
+// WHY THE APP ASKS THE INSTANCE AT ALL (Owen, 2026-11-29): the picture he uploaded is correct in the
+// instance's chat and People list and there is NO image on the app's account pill. The photo lives in
+// the instance's own face store, served only by `GET /profiles/avatar/<account_id>` on that origin;
+// the accounts-service document the pill used to read cannot know about an upload it never saw. So
+// the app asks the instance, with the connection's own PIN session, exactly as every other surface
+// does — `GET /profiles/me` names the account that session is bound to (never a username, never the
+// document), and desktop/instance-face.cjs is the ONE builder of the address that follows from it.
+//
+// WHY HERE: this process holds the connection's cookie jar, so the read is authenticated without a
+// secret leaving it — and the app's own document (desktop/shell.html) is a `file://` page whose CSP is
+// `img-src 'self' data:` and whose partition holds no PIN cookie, so it can neither fetch that face
+// nor paint a remote `src`. The bytes come back through this process as a `data:` URI, so the
+// renderer makes no request, the CSP is not widened, and no provider CDN is reachable from it. One
+// read per connection, held until the connection changes: a face is not worth a poll.
+const FACE_READ_BOUND_MS=8000;                // one face read: a slow instance costs the letter tile
+/** Forget the face: no bound account, a refusal, or the connection this face belonged to has gone. */
+function unface(){
+ if(!accountFace)return;
+ accountFace=null;publish({});
+}
+/** The face of the account `origin` bound this window to, or null. Never throws. */
+async function readAccountFace(origin){
+ if(!activeSession||!origin||origin!==config.server)return null;
+ if(accountFace&&accountFace.origin===origin&&accountFace.address)return accountFace;
+ if(accountFaceReading)return accountFaceReading;
+ accountFaceReading=(async()=>{
+  const read=async()=>{
+   const who=await ask('/profiles/me');
+   const id=instanceFace.boundAccountId(who);
+   if(!id)return null;
+   const address=instanceFace.faceURL(origin,id);
+   const response=await activeSession.fetch(address,{credentials:'include',headers:{[HEADER]:CLIENT},signal:AbortSignal.timeout(FACE_READ_BOUND_MS)});
+   if(!response.ok)return {origin,accountId:id,address,picture:''};
+   const bytes=Buffer.from(await response.arrayBuffer());
+   return {origin,accountId:id,address,picture:instanceFace.faceDataURI(response.headers.get('content-type'),bytes)};
+  };
+  let face=null;
+  try{face=await bounded(read(),FACE_READ_BOUND_MS*2,'The account face');}catch{face=null;}   // a refusal, a 404, a timeout or no binding: the letter tile stands
+  // A read that belongs to a connection this app no longer has must not paint on the new one.
+  if(origin!==config.server)return null;
+  accountFace=face;publish({});
+  return face;
+ })().finally(()=>{accountFaceReading=null;});
+ return accountFaceReading;
 }
 /** The document a connection opens with: the shell when this window already holds the PIN session,
  *  the server's own gate when it does not (the PIN is the SERVER's question). */
@@ -765,6 +822,10 @@ async function connect(){
  // started under the previous origin is no longer this window's, and its VRAM is not ours to hold.
  localAI?.syncTrust();
  if(!company?.authorized()){accountChanged();return;}
+ // A CONNECTION'S FACE DIES WITH THE CONNECTION. Nothing is read here: the face is read when the
+ // attach proves a PIN session for this origin (attachShell), so a sign-out, a server switch and a
+ // window that never gets a session all leave the pill on its letter tile rather than a stale face.
+ accountFace=null;accountFaceReading=null;
  if(win){if(windowAccount===company.key()){if(setup)setup.close();win.show();return;}const previous=win;win=null;previous.destroy();}
  if(!config.server){publish({phase:'setup',title:'Your e-server.',error:''});setupWindow();return;}
  const remembered=persistent();
