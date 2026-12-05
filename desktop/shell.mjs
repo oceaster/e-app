@@ -63,7 +63,20 @@ let current={};
 // account client is the only thing allowed to hand this window), else the first letter of the name
 // on the teal tile. Never a remote URL: the document's CSP allows `self` and `data:` and nothing
 // else, and a portrait that cannot be painted must not become a request.
-function drawAccountPill(account){
+//
+// THE ORDER IS: THE INSTANCE'S FACE, THEN THE ACCOUNT DOCUMENT'S, THEN THE LETTER (Owen,
+// 2026-11-29). He uploaded a photo on his e-server instance and it shows in that instance's chat and
+// People list while this pill showed no image at all, because the pill decided from the
+// accounts-service document — which cannot know about an upload it never saw. The account document
+// still cannot, so the instance is asked instead: desktop/instance-face.cjs builds `${origin}
+// /profiles/avatar/<account_id>` from the id the instance bound this window to, and the MAIN process
+// (which holds the connection's PIN session, and which this document cannot borrow) reads it and
+// publishes the bytes as the `data:` URI `state.accountFace.picture`. So the two rules above still
+// hold, exactly: a portrait is a `data:` image the app itself painted, this document requests
+// nothing, and a face that cannot be painted falls back to the letter rather than to an empty box.
+// The document's own picture is unchanged as the PRE-CONNECTION case, where there is no instance.
+let unpaintable=null;
+function drawAccountPill(account,accountFace){
  const pill=$('account-pill');if(!pill)return;
  const name=account&&typeof account.name==='string'?account.name.trim():'';
  const signedIn=!!account;
@@ -77,13 +90,26 @@ function drawAccountPill(account){
  const picture=pill.querySelector('.web-account-picture');
  if(!face||!initial||!picture)return;
  initial.textContent=signedIn?(name||(account.username||'')).slice(0,1):'';
- const portrait=signedIn&&typeof account.picture==='string'&&account.picture.startsWith('data:image/png;base64,')?account.picture:null;
+ // The instance's face first (the person the instance's own chat and People list show), then the
+ // document's own picture. Both are `data:` images; nothing else is ever painted.
+ const bound=signedIn&&accountFace&&typeof accountFace.picture==='string'&&/^data:image\/(?:png|jpeg|webp|svg\+xml);base64,/.test(accountFace.picture)?accountFace.picture:null;
+ const own=signedIn&&typeof account.picture==='string'&&account.picture.startsWith('data:image/png;base64,')?account.picture:null;
+ const portrait=(bound||own)===unpaintable?null:(bound||own);
  if(portrait){if(picture.getAttribute('src')!==portrait)picture.src=portrait;picture.hidden=false;face.classList.add('has-picture');}
  else{picture.removeAttribute('src');picture.hidden=true;face.classList.remove('has-picture');}
  // Signed out there is no face to draw: the tile carries the mark instead (the launcher's own
  // last resort, in desktop/shell-bar-adapter.css).
  face.classList.toggle('web-account-face-mark',!signedIn);
 }
+// A PORTRAIT THAT CANNOT BE PAINTED IS THE LETTER TILE, AND THE NAME STAYS. An image that fails to
+// decode is remembered here so the next publish does not retry it frame after frame; the letter is
+// already in `.web-account-initial` and `has-picture` is the only thing hiding it.
+$('account-pill').querySelector('.web-account-picture')?.addEventListener('error',event=>{
+ const picture=event.target;
+ unpaintable=picture.getAttribute('src')||null;
+ picture.removeAttribute('src');picture.hidden=true;
+ picture.closest('.web-account-face')?.classList.remove('has-picture');
+});
 /** What pressing the pill does before an instance is connected: it takes the person to the
  *  account the window actually shows — the name and Sign out row when signed in, the sign-in
  *  options when not — and never opens a second account menu of its own. */
@@ -107,8 +133,9 @@ function render(state){
  // window in the frame that learns it instead of leaving the OS answer standing.
  if(state.theme)window.easterShellTheme?.paint(state.theme);
  // The bar's pill is drawn from the same publish that carries the card and the list, so a
- // sign-in or a sign-out moves the face in the frame that learns it.
- drawAccountPill(state.account);
+ // sign-in or a sign-out moves the face in the frame that learns it — and so does the instance's
+ // own face arriving (`state.accountFace`), which the main process reads once per connection.
+ drawAccountPill(state.account,state.accountFace);
  const ready=state.accountReady===true,finish=!!state.account&&!ready,busy=state.accountBusy===true;
  const updating=['checking','downloading','verifying'].includes(state.phase);
  $('version').textContent=state.version;

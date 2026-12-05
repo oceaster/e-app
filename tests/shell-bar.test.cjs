@@ -115,14 +115,40 @@ test('the client’s hardening is untouched by a local bar', () => {
 
 test('the pill is filled from the account the main process publishes, and never from a URL', () => {
   const source = read(MODULE);
-  assert.match(source, /function drawAccountPill\(account\)/, 'one function owns the pill');
-  assert.match(source, /drawAccountPill\(state\.account\);/, 'and the state publish is what calls it');
+  assert.match(source, /function drawAccountPill\(account,accountFace\)/, 'one function owns the pill');
+  assert.match(source, /drawAccountPill\(state\.account,state\.accountFace\);/, 'and the state publish is what calls it');
   assert.match(source, /pill\.setAttribute\('aria-label',label\);pill\.title=label;/, 'the accessible name and the tooltip are the account’s name');
   assert.match(source, /account\.picture\.startsWith\('data:image\/png;base64,'\)/,
     'the portrait must be the account document’s own data URI; anything else would be a request the CSP refuses');
   assert.match(source, /picture\.removeAttribute\('src'\)/, 'a signed-out window drops the source rather than leaving a stale face');
   assert.match(source, /id="account-pill"|'account-pill'/, 'the pill is the document’s own id');
   assert.match(source, /\$\('account-pill'\)\.addEventListener\('click',showAccount\)/, 'the pill is a working control');
+});
+
+test('the INSTANCE’S face is what a bound window wears, and only ever as bytes the app painted', () => {
+  const source = read(MODULE);
+  // Owen, 2026-11-29: the picture he uploaded is right in the instance's chat and People list and
+  // there was NO image on this pill, because the pill decided from a document that cannot know
+  // about that upload. The instance's face now comes first; the document's picture is the
+  // pre-connection case and stays exactly as it was.
+  assert.match(source, /const bound=signedIn&&accountFace&&[^\n]*\^data:image\\\/\(\?:png\|jpeg\|webp\|svg\\\+xml\);base64,/,
+    'the instance’s face is painted first, and only a data: image is ever a face');
+  assert.match(source, /const own=signedIn&&typeof account\.picture==='string'/, 'the document’s picture still follows it');
+  assert.match(source, /const portrait=\(bound\|\|own\)===unpaintable\?null:\(bound\|\|own\);/,
+    'the instance wins, then the document, and a portrait already known to be unpaintable is dropped');
+  // NO REQUEST FROM THIS RENDERER: a portrait is set as a `data:` src and nothing else, so a
+  // provider URL can never become a fetch — the CSP would refuse it anyway, and this file must not
+  // be the thing that depends on the CSP catching it.
+  assert.equal(/picture\.src\s*=\s*(?:account|accountFace|bound|own|state)\b(?!\?)/.test(source), false,
+    'the picture is never given an object, always a checked data: string');
+  assert.equal(/setAttribute\('src',\s*(?:account|state)/.test(source), false, 'and never a raw published value');
+  // A FAILED IMAGE IS THE LETTER, AND THE NAME STAYS: `error` drops `has-picture` (which is the only
+  // thing hiding `.web-account-initial`) and the pill's label is set before any portrait is tried.
+  assert.match(source, /\$\('account-pill'\)\.querySelector\('\.web-account-picture'\)\?\.addEventListener\('error'/,
+    'one error handler owns the fallback');
+  assert.match(source, /picture\.closest\('\.web-account-face'\)\?\.classList\.remove\('has-picture'\)/,
+    'a face that cannot be painted uncovers the letter tile');
+  assert.equal(/aria-label'\)?\s*=\s*''/.test(source), false, 'and no failure path clears the name');
 });
 
 test('the journey that measures all of this is committable and parses', () => {
