@@ -96,7 +96,9 @@ test('the face is read once per connection, on the connection’s own session, a
   assert.match(main, /if\(origin!==config\.server\)return null;/, 'and a read that lands after a switch paints nothing');
   // It reaches the renderer in the same publish as the account card and the server list.
   assert.match(main, /accountFace:accountFace\|\|null/, 'the published state carries it');
-  // Bounded, named, and never a poll: one read per connection is the whole budget.
+  // Bounded, named, and never a poll: the definition and its TWO call sites (the attach that proves a
+  // session, and the server list opened while a connection is still live) are the whole budget.
   assert.match(main, /const FACE_READ_BOUND_MS=8000;/, 'the bound has a name');
-  assert.equal((main.match(/readAccountFace\(/g) || []).length, 2, 'one definition and one call: not a timer');
+  assert.equal((main.match(/readAccountFace\(/g) || []).length, 3, 'one definition and two call sites: never a timer');
+  assert.equal(/setInterval\([^)]*readAccountFace|readAccountFace[^\n]*setInterval/.test(main), false, 'the face is never polled');
 });

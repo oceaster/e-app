@@ -304,7 +304,12 @@ async function openServers(){
  // wrong palette while the person looks at them.
  void readAccountTheme();
  publish({phase:'setup',view:'servers',title:'Your e-servers.',message:'Choose an e-server to connect to. It will ask for its own PIN.',error:''});
- setupWindow();await refreshServers();
+ setupWindow();
+ // THE LIST CAN BE OPENED WITH A CONNECTION STILL LIVE (the tray's Change server, and the window shown
+ // again while `win` is up): the pill then wears that connection's own face, so a face this run has
+ // not read yet is read now — once, and only when a connection's session exists.
+ if(activeSession)void readAccountFace(config.server);
+ await refreshServers();
 }
 function stopIdleLock(){
  if(idleTimer)clearInterval(idleTimer);idleTimer=null;
@@ -822,12 +827,14 @@ async function connect(){
  // started under the previous origin is no longer this window's, and its VRAM is not ours to hold.
  localAI?.syncTrust();
  if(!company?.authorized()){accountChanged();return;}
- // A CONNECTION'S FACE DIES WITH THE CONNECTION. Nothing is read here: the face is read when the
- // attach proves a PIN session for this origin (attachShell), so a sign-out, a server switch and a
- // window that never gets a session all leave the pill on its letter tile rather than a stale face.
- accountFace=null;accountFaceReading=null;
  if(win){if(windowAccount===company.key()){if(setup)setup.close();win.show();return;}const previous=win;win=null;previous.destroy();}
  if(!config.server){publish({phase:'setup',title:'Your e-server.',error:''});setupWindow();return;}
+ // A CONNECTION'S FACE DIES WITH THE CONNECTION — here, where a connection is really being built, and
+ // never on the early returns above (showing a window that is already connected must not drop its
+ // face). Nothing is read at this point: the face is read when the attach proves a PIN session for
+ // this origin (attachShell), so a sign-out, a server switch and a window that never gets a session
+ // all leave the pill on its letter tile rather than a stale face.
+ accountFace=null;accountFaceReading=null;
  const remembered=persistent();
  const partition=(remembered?'persist:':'')+'server-'+crypto.createHash('sha256').update(config.server+'\0'+company.key()).digest('hex').slice(0,24);
  activeSession=session.fromPartition(partition);
