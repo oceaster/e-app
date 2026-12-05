@@ -306,9 +306,11 @@ async function openServers(){
  publish({phase:'setup',view:'servers',title:'Your e-servers.',message:'Choose an e-server to connect to. It will ask for its own PIN.',error:''});
  setupWindow();
  // THE LIST CAN BE OPENED WITH A CONNECTION STILL LIVE (the tray's Change server, and the window shown
- // again while `win` is up): the pill then wears that connection's own face, so a face this run has
- // not read yet is read now — once, and only when a connection's session exists.
- if(activeSession)void readAccountFace(config.server);
+ // again while `win` is up), and it is ALSO where a cold start lands: the remembered server's PIN
+ // cookie may still be live in that connection's persistent partition while no window exists at all.
+ // `readRememberedFace` covers both — the live jar when there is one, the remembered one otherwise —
+ // and asks nothing at all when that jar holds no PIN cookie.
+ void readRememberedFace();
  await refreshServers();
 }
 function stopIdleLock(){
@@ -501,12 +503,26 @@ function feedSocket(cookie){
   return new WebSocket(url,{headers:cookie?{Cookie:'sec_session='+cookie}:{}});
  };
 }
-async function sessionCookie(){
- try{
-  if(!activeSession||!config.server)return '';
-  const rows=await activeSession.cookies.get({name:'sec_session',url:config.server});
-  return rows&&rows[0]?String(rows[0].value||''):'';
- }catch{return '';}
+/** The PIN cookie a jar holds for a connection, or ''. One reader for both jars this app asks:
+ *  the live connection's, and the remembered connection's persistent partition (below). */
+async function cookieIn(jar,origin){
+ if(!jar||!origin)return '';
+ try{return await instanceFace.sessionHeld(jar,origin);}catch{return '';}
+}
+async function sessionCookie(){return cookieIn(activeSession,config.server);}
+/** THE SESSION A REMEMBERED CONNECTION LIVES IN, WITHOUT BUILDING THE CONNECTION. `connect()` is the
+ *  only thing that creates `activeSession`, and it runs when a window is opened — so on the app's own
+ *  screens at cold start the only place a live PIN session can be is the persistent partition that
+ *  connection uses. The name is computed in ONE place (connectionPartition) and read here, so what
+ *  this asks is literally the jar `shellAttach.startURL` consults when it picks a first document. A
+ *  launch without an OS keyring has a memory-only partition, which is empty at cold start: no cookie,
+ *  no request, the letter tile. */
+function connectionPartition(origin){
+ return (persistent()?'persist:':'')+'server-'+crypto.createHash('sha256').update(String(origin)+'\0'+String(typeof company?.key==='function'?company.key():'')).digest('hex').slice(0,24);
+}
+function rememberedSession(origin){
+ if(!origin||!company?.authorized())return null;
+ try{return session.fromPartition(connectionPartition(origin));}catch{return null;}
 }
 // ── ONE DOCUMENT LOAD PER CONNECTION (ticket 2ce8df20) ──────────────────────────────────────────
 // The connected window shows the instance's own `/shell` — the server's document, with its bar in
@@ -542,36 +558,45 @@ async function attachShell(current){
 // nor paint a remote `src`. The bytes come back through this process as a `data:` URI, so the
 // renderer makes no request, the CSP is not widened, and no provider CDN is reachable from it. One
 // read per connection, held until the connection changes: a face is not worth a poll.
-const FACE_READ_BOUND_MS=8000;                // one face read: a slow instance costs the letter tile
 /** Forget the face: no bound account, a refusal, or the connection this face belonged to has gone. */
 function unface(){
  if(!accountFace)return;
  accountFace=null;publish({});
 }
-/** The face of the account `origin` bound this window to, or null. Never throws. */
-async function readAccountFace(origin){
- if(!activeSession||!origin||origin!==config.server)return null;
+/** ONE READ OF ONE CONNECTION'S FACE, wherever that connection's session lives: the live one once a
+ *  window is attached, or the remembered connection's partition on the app's own screens.
+ *  `desktop/instance-face.cjs` owns the address, the id and the "no cookie means no request" rule;
+ *  this function owns the jar, the transport's headers and the publish. Never throws. */
+async function readAccountFace(origin,{session:jar=activeSession}={}){
+ if(!jar||!origin||origin!==config.server)return null;
  if(accountFace&&accountFace.origin===origin&&accountFace.address)return accountFace;
  if(accountFaceReading)return accountFaceReading;
  accountFaceReading=(async()=>{
-  const read=async()=>{
-   const who=await ask('/profiles/me');
-   const id=instanceFace.boundAccountId(who);
-   if(!id)return null;
-   const address=instanceFace.faceURL(origin,id);
-   const response=await activeSession.fetch(address,{credentials:'include',headers:{[HEADER]:CLIENT},signal:AbortSignal.timeout(FACE_READ_BOUND_MS)});
-   if(!response.ok)return {origin,accountId:id,address,picture:''};
-   const bytes=Buffer.from(await response.arrayBuffer());
-   return {origin,accountId:id,address,picture:instanceFace.faceDataURI(response.headers.get('content-type'),bytes)};
-  };
+  // The connection's own identity header, on every request this jar makes for the face.
+  const send=(url,init={})=>jar.fetch(url,{...init,headers:{...init.headers,[HEADER]:CLIENT}});
   let face=null;
-  try{face=await bounded(read(),FACE_READ_BOUND_MS*2,'The account face');}catch{face=null;}   // a refusal, a 404, a timeout or no binding: the letter tile stands
+  // A refusal, a 404, an unusable body, a timeout or no binding: the letter tile stands.
+  try{face=await bounded(instanceFace.readFace({origin,jar,send}),instanceFace.FACE_TIMEOUT_MS*2,'The account face');}catch{face=null;}
   // A read that belongs to a connection this app no longer has must not paint on the new one.
   if(origin!==config.server)return null;
   accountFace=face;publish({});
   return face;
  })().finally(()=>{accountFaceReading=null;});
  return accountFaceReading;
+}
+/** THE APP'S OWN SCREENS AT COLD START (the owner's own state, 2026-11-29). A launch lands on the
+ *  account/servers window with a remembered server and a live PIN cookie in that connection's
+ *  persistent partition, but `activeSession` does not exist yet — only `connect()` creates it — so
+ *  nothing used to ask the instance and the pill painted the letter. This resolves the remembered
+ *  connection's session and reads the face ONCE, and only when that session actually holds the
+ *  instance's PIN cookie: no cookie means no request at all, and the letter stands. */
+async function readRememberedFace(){
+ const origin=config.server;
+ if(!origin||accountFace)return accountFace||null;
+ const jar=activeSession||rememberedSession(origin);
+ if(!jar)return null;
+ if(!(await cookieIn(jar,origin)))return null;             // not signed in to that instance: nothing to ask
+ return readAccountFace(origin,{session:jar});
 }
 /** The document a connection opens with: the shell when this window already holds the PIN session,
  *  the server's own gate when it does not (the PIN is the SERVER's question). */
@@ -836,7 +861,8 @@ async function connect(){
  // all leave the pill on its letter tile rather than a stale face.
  accountFace=null;accountFaceReading=null;
  const remembered=persistent();
- const partition=(remembered?'persist:':'')+'server-'+crypto.createHash('sha256').update(config.server+'\0'+company.key()).digest('hex').slice(0,24);
+ // ONE AUTHOR FOR THIS NAME: `rememberedSession` reads the same partition on the app's own screens.
+ const partition=connectionPartition(config.server);
  activeSession=session.fromPartition(partition);
  // A REMEMBERED ANSWER IS NOT A QUESTION. If this device has already answered for this instance
  // the person is never asked again; the camera simply stays as they chose. Only an instance this

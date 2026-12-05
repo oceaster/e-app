@@ -108,4 +108,87 @@ function isDataImage(value) {
   return typeof value === 'string' && /^data:image\/(?:png|jpeg|webp|svg\+xml);base64,/.test(value);
 }
 
-module.exports = { FACE_PATH, FACE_MAX_BYTES, faceURL, boundAccountId, faceType, faceDataURI, isDataImage };
+// ── ONE READ OF ONE CONNECTION'S FACE ─────────────────────────────────────────────────────────
+/** The PIN cookie's own name, as e-server's gate sets it (`api/profile_routes.py`
+ *  `session_token`: `request.cookies.get("sec_session", "")`). */
+const SESSION_COOKIE = 'sec_session';
+
+/** The bound on EACH of the two requests a face costs (one binding read, one image). A face is not
+ *  worth holding the app's own screen for: a slow instance costs the letter tile, which is already
+ *  on screen. Named once, here, so there is one number rather than two guesses. */
+const FACE_TIMEOUT_MS = 8000;
+
+/** The binding route, beside FACE_PATH: the second (and last) address this module builds. */
+function faceMeURL(origin) {
+  let url;
+  try {
+    url = new URL(String(origin));
+  } catch {
+    throw Error('The e-server address is not valid.');
+  }
+  if (!/^https?:$/.test(url.protocol)) throw Error('The e-server address must be https.');
+  return url.origin + '/profiles/me';
+}
+
+/** The PIN cookie this jar holds for that origin, or '' — "is this connection signed in at all",
+ *  asked of the cookie jar and never of the instance. */
+async function sessionHeld(jar, origin) {
+  try {
+    const rows = await jar.cookies.get({ name: SESSION_COOKIE, url: String(origin) });
+    return rows && rows[0] ? String(rows[0].value || '') : '';
+  } catch {
+    return '';
+  }
+}
+
+/**
+ * The face of the account `origin` bound the session to — ONE read, through whichever session holds
+ * that connection's PIN cookie:
+ *
+ *   * a live connection's session (`activeSession`) once the window is attached, and
+ *   * the REMEMBERED connection's persistent partition on the app's own screens at cold start, where
+ *     there is no window and no in-memory connection yet — the same jar `shellAttach.startURL`
+ *     consults when it decides a first document.
+ *
+ * NO COOKIE, NO REQUEST: without the instance's own `sec_session` this returns null without asking
+ * anything, because a 401 round trip would only tell this app what it already knows — the letter
+ * tile stands. The same holds for a refusal, a 404, an HTML body, an empty or oversized body and a
+ * transport failure: the caller publishes no picture and paints the letter.
+ *
+ * `send` is the session's own fetch, supplied by the caller, so this module never reaches the
+ * network itself (it is testable) and the transport's headers stay the main process's business.
+ *
+ * @param {object} options
+ * @param {string} options.origin the instance origin this face belongs to
+ * @param {object} options.jar    the Electron session whose cookie jar holds the connection
+ * @param {Function} options.send `(url, init) => Promise<Response>` from that session
+ * @returns {Promise<null|{origin:string,accountId:string,address:string,picture:string}>}
+ */
+async function readFace({ origin, jar, send } = {}) {
+  if (!origin || !jar || typeof send !== 'function') return null;
+  if (!(await sessionHeld(jar, origin))) return null;         // no PIN session: no request at all
+  const signal = () => AbortSignal.timeout(FACE_TIMEOUT_MS);
+  const who = await sendJSON(send, faceMeURL(origin), signal);
+  const accountId = boundAccountId(who);
+  if (!accountId) return null;
+  const address = faceURL(origin, accountId);
+  const response = await send(address, { credentials: 'include', signal: signal() });
+  if (!response || !response.ok) return { origin, accountId, address, picture: '' };
+  const bytes = Buffer.from(await response.arrayBuffer());
+  return { origin, accountId, address, picture: faceDataURI(response.headers.get('content-type'), bytes) };
+}
+
+/** One JSON GET through the connection's own session, or null: a refusal is not an exception here,
+ *  because "the instance would not answer" and "the instance answered nothing usable" have the same
+ *  one consequence — no picture, and the letter tile already on screen. */
+async function sendJSON(send, url, signal) {
+  const response = await send(url, { credentials: 'include', signal: signal() });
+  if (!response || !response.ok) return null;
+  try {
+    return await response.json();
+  } catch {
+    return null;
+  }
+}
+
+module.exports = { FACE_PATH, FACE_MAX_BYTES, FACE_TIMEOUT_MS, SESSION_COOKIE, faceURL, faceMeURL, boundAccountId, faceType, faceDataURI, isDataImage, sessionHeld, readFace };
