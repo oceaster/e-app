@@ -31,8 +31,9 @@ function fakeWindow(url = 'about:blank') {
 
 test('the shell is `${origin}/desktop/chrome/`, and nothing else', () => {
   assert.equal(attach.SHELL_PATH, '/desktop/chrome/');
-  assert.equal(attach.shellURL(ORIGIN), ORIGIN + '/desktop/chrome/');
-  assert.equal(attach.shellURL('https://instance.example'), 'https://instance.example/desktop/chrome/');
+  assert.equal(attach.shellURL(ORIGIN), ORIGIN + '/desktop/chrome/?origin=' + encodeURIComponent(ORIGIN),
+    'the document is told which instance it is attached to');
+  assert.equal(attach.shellURL('https://instance.example'), 'https://instance.example/desktop/chrome/?origin=https%3A%2F%2Finstance.example');
   assert.throws(() => attach.shellURL('not a url'), /not valid/);
   assert.throws(() => attach.shellURL('ftp://instance.example'), /must be https/);
   assert.equal(attach.isShell(ORIGIN + '/desktop/chrome/', ORIGIN), true);
@@ -45,7 +46,7 @@ test('the shell is `${origin}/desktop/chrome/`, and nothing else', () => {
 test('the first document is the shell only when a PIN session exists', async () => {
   const window = fakeWindow();
   assert.equal(await attach.startURL({ origin: ORIGIN, cookie: async () => '', window }), ORIGIN + '/');
-  assert.equal(await attach.startURL({ origin: ORIGIN, cookie: async () => 'session', window: fakeWindow() }), ORIGIN + '/desktop/chrome/');
+  assert.equal(await attach.startURL({ origin: ORIGIN, cookie: async () => 'session', window: fakeWindow() }), ORIGIN + '/desktop/chrome/?origin=' + encodeURIComponent(ORIGIN));
 });
 
 test('attach is ONE-SHOT per window: no loop, and no second load after a redirect', async () => {
@@ -60,25 +61,25 @@ test('attach is ONE-SHOT per window: no loop, and no second load after a redirec
   // the PIN lands: exactly one shell load
   const win = fakeWindow();
   assert.equal(await attach.attach({ window: win, origin: ORIGIN, cookie: async () => 'session', load }), 'loading');
-  assert.deepEqual(loads, [ORIGIN + '/desktop/chrome/']);
+  assert.deepEqual(loads, [ORIGIN + '/desktop/chrome/?origin=' + encodeURIComponent(ORIGIN)]);
   assert.equal(await attach.attach({ window: win, origin: ORIGIN, cookie: async () => 'session', load }), 'already');
-  assert.deepEqual(loads, [ORIGIN + '/desktop/chrome/'], 'a second attach never loads again');
+  assert.deepEqual(loads, [ORIGIN + '/desktop/chrome/?origin=' + encodeURIComponent(ORIGIN)], 'a second attach never loads again');
 
   // a window that was HANDED the shell by startURL counts as attached (the expired-session case)
   const handed = fakeWindow();
   const url = await attach.startURL({ origin: ORIGIN, cookie: async () => 'session', window: handed });
-  assert.equal(url, ORIGIN + '/desktop/chrome/');
+  assert.equal(url, ORIGIN + '/desktop/chrome/?origin=' + encodeURIComponent(ORIGIN));
   assert.equal(await attach.attach({ window: handed, origin: ORIGIN, cookie: async () => 'session', load }), 'already');
   assert.equal(loads.length, 1, 'and it does not load the shell a second time');
 
   // already on the shell is attached, and it is RECORDED (this is what narrows the policy)
-  const onShell = fakeWindow(ORIGIN + '/desktop/chrome/');
+  const onShell = fakeWindow(ORIGIN + '/desktop/chrome/?origin=' + encodeURIComponent(ORIGIN));
   assert.equal(await attach.attach({ window: onShell, origin: ORIGIN, cookie: async () => '', load }), 'already');
   assert.equal(attach.topLevelAllowed({ window: onShell, origin: ORIGIN, url: ORIGIN + '/messages' }), false);
 });
 
 test('the connected window keeps one document: same-origin navigation is refused AFTER the attach', async () => {
-  const win = fakeWindow(ORIGIN + '/desktop/chrome/');
+  const win = fakeWindow(ORIGIN + '/desktop/chrome/?origin=' + encodeURIComponent(ORIGIN));
   // BEFORE the attach the server's own gate has to be able to hand over to its app.
   assert.equal(attach.topLevelAllowed({ window: win, origin: ORIGIN, url: ORIGIN + '/' }), true);
   assert.equal(attach.topLevelAllowed({ window: win, origin: ORIGIN, url: ORIGIN + '/account' }), true);
@@ -105,7 +106,7 @@ test('the instance\'s own sign-in flow may hand off to itself, attached or not',
   // It is scoped to the flow: the SAME targets asked from the chrome itself are still refused. The
   // window has to be ATTACHED for that to mean anything — before the attach every same-origin
   // navigation is allowed, because the server's own gate has to be able to hand over (see above).
-  const onShell = fakeWindow(ORIGIN + '/desktop/chrome/');
+  const onShell = fakeWindow(ORIGIN + '/desktop/chrome/?origin=' + encodeURIComponent(ORIGIN));
   // A window already showing the shell answers 'already' — which is what records the attach.
   await attach.attach({ window: onShell, origin: ORIGIN, cookie: async () => 'session', load: async () => {} });
   assert.equal(attach.topLevelAllowed({ window: onShell, origin: ORIGIN, url: ORIGIN + '/account?next=%2F' }), false);

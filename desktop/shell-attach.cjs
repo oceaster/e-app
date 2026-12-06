@@ -48,7 +48,16 @@ const SHELL_PATH = '/desktop/chrome/';
 /** The one-shot record, keyed by Electron's webContents: a WeakSet so a closed window leaves nothing. */
 const tried = new WeakSet();
 
-/** `${origin}/shell`, with the origin validated the way the rest of the app validates one. */
+/**
+ * The chrome document's address FOR ONE INSTANCE: `${origin}/desktop/chrome/?origin=<origin>`.
+ *
+ * THE QUERY IS NOT DECORATION. The document's own first script reads `?origin=` to learn which
+ * instance it is attached to (`chrome-boot.js`: "the e-app opens this file as the connected window's
+ * top-level document and tells it which instance it is attached to"), and with it missing it sets
+ * `data-chrome-error="no-origin"` and never loads its `#shell-frame`. Measured 2026-12-06: the rail
+ * journey reached the chrome, and the frame it then waited for never appeared — the app had loaded
+ * the document with no query at all.
+ */
 function shellURL(origin) {
   let url;
   try {
@@ -57,7 +66,7 @@ function shellURL(origin) {
     throw Error('The e-server address is not valid.');
   }
   if (!/^https?:$/.test(url.protocol)) throw Error('The e-server address must be https.');
-  return url.origin + SHELL_PATH;
+  return url.origin + SHELL_PATH + '?origin=' + encodeURIComponent(url.origin);
 }
 
 /** Is this document the shell for that origin? (The only top-level document a connected window keeps.) */
