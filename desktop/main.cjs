@@ -405,7 +405,7 @@ async function removeServer(id,label){
 async function connectTo(value){
  const origin=serverOrigin(value,{development});
  const row=(state.servers.rows||[]).find(item=>item.origin===origin);
- if(win&&origin===config.server){if(setup&&!setup.isDestroyed())setup.close();win.show();win.focus();return {ok:true,same:true};}
+ if(win&&origin===config.server){await reopenConnectedWindow();return {ok:true,same:true};}
  if(win){
   const choice=await dialog.showMessageBox(win,{buttons:['Cancel','Switch server'],defaultId:0,cancelId:0,message:'Switch your e-server connection?',detail:'Finish transfers and save your work first.'});
   if(choice.response!==1)return {ok:false,cancelled:true};
@@ -864,29 +864,35 @@ function setupWindow(){
  setup.on('closed',()=>{setup=null;if(!win&&!quitting)app.quit();});return setup;
 }
 function persistent(){return safeStorage.isEncryptionAvailable()&&(!safeStorage.getSelectedStorageBackend||safeStorage.getSelectedStorageBackend()!=='basic_text');}
+/**
+ * Show the connected window again on a document that is still theirs.
+ *
+ * THE SAME PERSON, RETURNING, ON A DOCUMENT WHOSE SESSION MAY BE GONE. A sign-out ends the instance's
+ * PIN session too, and the app keeps the connected webContents across it; the shell attach is
+ * ONE-SHOT per window, so nothing would ever load that window again. Measured 2026-12-06, twice: after
+ * `su`-style sign-out and sign-in the window still showed the chrome document with the server's PIN
+ * gate inside its `#shell-frame`, and a journey (and a person) waited 60 s for `#pin` in the window.
+ *
+ * So every re-entry releases the attach record and loads the server again — which is what decides
+ * between the PIN gate and the chrome now. ONE load per re-entry, and there are exactly two doors:
+ * `connect()` when the app relinks to the same account, and `connectTo()` when the person picks the
+ * server they are already on. Both call this, so they cannot drift.
+ */
+async function reopenConnectedWindow(){
+ if(!win||win.isDestroyed())return;
+ shellAttach.reset(win);
+ await loadServerPage(win,await startURL(win)).catch(()=>{});
+ if(setup&&!setup.isDestroyed())setup.close();
+ win.show();win.focus();
+}
+
 async function connect(){
  // A server switch ends the old connection's engine before anything else happens: a llama-server
  // started under the previous origin is no longer this window's, and its VRAM is not ours to hold.
  localAI?.syncTrust();
  if(!company?.authorized()){accountChanged();return;}
  if(win){
-  if(windowAccount===company.key()){
-   // THE SAME PERSON BACK, ON A DOCUMENT THAT MAY NO LONGER BE THEIRS. A sign-out ends the
-   // instance's PIN session too, so the window that survives it (the app hides it and re-enters the
-   // same webContents) is showing a document whose session is gone — and the shell attach is
-   // ONE-SHOT per window, so nothing would ever load it again: measured 2026-12-06, the re-entry
-   // left the chrome document in place with the server's PIN gate inside its `#shell-frame`, while a
-   // journey (and a person) looked for `#pin` in the window and found nothing for 60 s.
-   //
-   // So the re-entry is a FRESH DOCUMENT: release the one-shot attach record and load the server
-   // again, which is what decides between the PIN gate and the chrome now. One load per re-entry,
-   // never per tray click.
-   if(setup)setup.close();
-   shellAttach.reset(win);
-   await loadServerPage(win,await startURL(win)).catch(()=>{});
-   win.show();
-   return;
-  }
+  if(windowAccount===company.key()){await reopenConnectedWindow();return;}
   const previous=win;win=null;previous.destroy();
  }
  if(!config.server){publish({phase:'setup',title:'Your e-server.',error:''});setupWindow();return;}

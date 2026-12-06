@@ -162,6 +162,22 @@ test('main.cjs wires the module that was proved, in the three places that exist'
   assert.match(source, /current\.once\('closed',\(\)=>\{if\(shellCookieListener&&activeSession\)activeSession\.cookies\.removeListener\('changed',shellCookieListener\);shellCookieListener=null;\}\);/);
 });
 
+test('BOTH re-entry doors reload, so a signed-out document is never shown as connected', () => {
+  // Measured 2026-12-06, twice: after sign-out and sign-in the window still showed the chrome with the
+  // PIN gate inside its frame — 60 s of waiting for `#pin` in a document whose session was gone. The
+  // first fix covered `connect()` and missed `connectTo()`, which is the door the person actually uses
+  // ("Connect to …" on the servers list). One helper, two call sites, and this test is why.
+  const source = read(MAIN);
+  assert.match(source, /async function reopenConnectedWindow\(\)\{[\s\S]*?shellAttach\.reset\(win\)[\s\S]*?loadServerPage\(win,await startURL\(win\)\)/,
+    'the helper releases the one-shot attach record and loads the server again');
+  assert.match(source, /if\(win&&origin===config\.server\)\{await reopenConnectedWindow\(\);return \{ok:true,same:true\};\}/,
+    'choosing the server you are already on re-enters through the helper');
+  assert.match(source, /if\(windowAccount===company\.key\(\)\)\{await reopenConnectedWindow\(\);return;\}/,
+    'relinking to the same account re-enters through the helper too');
+  assert.match(source, /function accountChanged\(\)\{[\s\S]*?shellAttach\.reset\(win\)/,
+    'and a sign-out drops the record with the session it proved');
+});
+
 test('the client invents no second source of truth and no bar of its own', () => {
   const module = read(MODULE);
   for (const forbidden of ['setInterval', 'setTimeout', 'fetch(', 'requestAnimationFrame']) {
