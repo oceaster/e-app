@@ -16,6 +16,19 @@ workflow builds both operating systems and refuses to publish without every
 installer, both verified ASAR update payloads and SHA256SUMS. Windows binaries are
 unsigned; the download instructions explain SmartScreen accurately.
 
+**`npm ci` does not install the Electron runtime, and `npm start` needs it.** Since
+electron 40 the ~228 MB binary is fetched by the package's own bin rather than by a
+package install script (npm blocks those here anyway), so a clean checkout is:
+
+```
+npm ci && npx install-electron
+```
+
+Skipping the second command leaves `node_modules/electron/dist/electron` absent and every
+launch failing with "the client's Electron binary is missing" (or `Cannot find module`).
+Measured 2026-12-06 in a clean clone: `npm ci` reported "added 284 packages in 1s" and wrote
+no binary; `npx install-electron` then wrote the 228 MB executable.
+
 The entry/updater follows the Easter Co. Launcher's model: an immutable packaged
 bootstrap selects a versioned, SHA-256-verified ASAR from user-owned storage. The
 runtime, platform, architecture, application identity, size and checksum must all
