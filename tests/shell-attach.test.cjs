@@ -115,11 +115,36 @@ test('the instance\'s own sign-in flow may hand off to itself, attached or not',
   assert.equal(attach.topLevelAllowed({ window: handoff, origin: ORIGIN, url: 'https://elsewhere.example/desktop/auth/company' }), false);
 });
 
+test('the chrome waits for a BOUND session, because its frame cannot answer a handoff', async () => {
+  // Measured 2026-12-06: the window opened the chrome the moment the PIN cookie landed; the chrome's
+  // content frame asked for a page this host will not serve an unbound session, the host sent that
+  // FRAME to the desktop handoff, and Electron injects preloads into the main frame only — so the
+  // handoff page inside the frame had no bridge, fell back to the account form, and the app's own
+  // content pane showed a sign-in page forever.
+  const loads = [];
+  const load = async (_window, url) => { loads.push(url); };
+  const unbound = fakeWindow();
+  assert.equal(await attach.attach({ window: unbound, origin: ORIGIN, cookie: async () => 'session',
+    bound: async () => false, load }), 'waiting');
+  assert.deepEqual(loads, [], 'no chrome is opened while the account is unbound');
+  assert.equal(await attach.startURL({ origin: ORIGIN, cookie: async () => 'session',
+    bound: async () => false, window: fakeWindow() }), ORIGIN + '/',
+  'an unbound session starts on the server\'s own page, which CAN answer the handoff');
+  // Once the handoff binds it, the same call opens the chrome.
+  assert.equal(await attach.attach({ window: fakeWindow(), origin: ORIGIN, cookie: async () => 'session',
+    bound: async () => true, load }), 'loading');
+  assert.deepEqual(loads, [ORIGIN + '/desktop/chrome/?origin=' + encodeURIComponent(ORIGIN)]);
+  // A caller that does not pass `bound` (the older contract) is unchanged.
+  assert.equal(await attach.startURL({ origin: ORIGIN, cookie: async () => 'session', window: fakeWindow() }),
+    ORIGIN + '/desktop/chrome/?origin=' + encodeURIComponent(ORIGIN));
+});
+
 test('main.cjs wires the module that was proved, in the three places that exist', () => {
   const source = read(MAIN);
   assert.match(source, /const shellAttach=require\('\.\/shell-attach\.cjs'\);/, 'the module is required');
   // the first document of a connection
-  assert.match(source, /const startURL=current=>shellAttach\.startURL\(\{origin:config\.server,cookie:sessionCookie,window:current\}\)/);
+  assert.match(source, /const startURL=current=>shellAttach\.startURL\(\{origin:config\.server,cookie:sessionCookie,bound:sessionBound,window:current\}\)/,
+    'the first document of a connection asks whether the session is BOUND, not merely present');
   assert.match(source, /await loadServerPage\(current,await startURL\(current\)\);/, 'connect() opens the shell (or the gate) as its FIRST document');
   // the handover when the PIN cookie lands, and the did-finish-load fallback
   assert.match(source, /shellCookieListener=\(_event,cookie,_cause,removed\)=>\{[\s\S]*?cookie\.name!=='sec_session'[\s\S]*?void attachShell\(current\);/);

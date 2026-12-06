@@ -182,7 +182,16 @@ async function readFace({ origin, jar, send } = {}) {
  *  because "the instance would not answer" and "the instance answered nothing usable" have the same
  *  one consequence — no picture, and the letter tile already on screen. */
 async function sendJSON(send, url, signal) {
-  const response = await send(url, { credentials: 'include', signal: signal() });
+  // A TRANSPORT FAILURE IS AN ANSWER HERE TOO: the instance did not say who this is, which is the
+  // same outcome as a refusal. It used to propagate, so one dropped connection turned "no face" and
+  // "not bound yet" into thrown promises at their call sites (measured 2026-12-06 in the bound
+  // question's own test).
+  let response;
+  try {
+    response = await send(url, { credentials: 'include', signal: signal() });
+  } catch {
+    return null;
+  }
   if (!response || !response.ok) return null;
   try {
     return await response.json();
@@ -191,4 +200,29 @@ async function sendJSON(send, url, signal) {
   }
 }
 
-module.exports = { FACE_PATH, FACE_MAX_BYTES, FACE_TIMEOUT_MS, SESSION_COOKIE, faceURL, faceMeURL, boundAccountId, faceType, faceDataURI, isDataImage, sessionHeld, readFace };
+/**
+ * Whether this connection's PIN session is BOUND to an Easter Company account yet — the question the
+ * shell attach has to ask before it may open the chrome document.
+ *
+ * A PIN session exists the moment the PIN is accepted, and the ACCOUNT arrives later: the instance
+ * binds it at the desktop handoff (`POST /desktop/auth/company`), which the app answers from the
+ * handoff page's own top-level document. `/profiles/me` is the instance's own answer to "who is this
+ * session", so `profile: null` is the honest "not yet", and nothing here invents a second opinion.
+ *
+ * No cookie, no request, exactly like `readFace`: without the instance's own session there is
+ * nothing to ask about, and the answer is false.
+ *
+ * @param {object} options
+ * @param {string} options.origin the instance origin this connection is on
+ * @param {object} options.jar    the Electron session whose cookie jar holds the connection
+ * @param {Function} options.send `(url, init) => Promise<Response>` from that session
+ * @returns {Promise<boolean>} true only when the instance named an account for this session
+ */
+async function sessionBound({ origin, jar, send } = {}) {
+  if (!origin || !jar || typeof send !== 'function') return false;
+  if (!(await sessionHeld(jar, origin))) return false;
+  const who = await sendJSON(send, faceMeURL(origin), () => AbortSignal.timeout(FACE_TIMEOUT_MS));
+  return Boolean(boundAccountId(who));
+}
+
+module.exports = { sessionBound, FACE_PATH, FACE_MAX_BYTES, FACE_TIMEOUT_MS, SESSION_COOKIE, faceURL, faceMeURL, boundAccountId, faceType, faceDataURI, isDataImage, sessionHeld, readFace };

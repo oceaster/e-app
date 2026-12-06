@@ -198,3 +198,25 @@ test('that cold-start path is the wiring main.cjs runs, not a second design', ()
   assert.match(main, /if\(!\(await cookieIn\(jar,origin\)\)\)return null;/, 'and the PIN cookie is the gate, asked before anything else');
   assert.match(main, /return readAccountFace\(origin,\{session:jar\}\);/, 'the one read runs through this module');
 });
+
+test('the bound question is the instance\'s own answer, never a guess', async () => {
+  // The shell attach may only open the chrome document for a session the instance has BOUND to an
+  // account. This is the question it asks, and every "no" is one of the states the instance itself
+  // publishes: no PIN cookie, no profile, or a refusal.
+  const jarWith = (cookie) => ({ cookies: { get: async () => (cookie ? [{ value: cookie }] : []) } });
+  const answering = (answer) => async () => ({ ok: true, json: async () => answer });
+  const bound = { profile: { id: '2', name: 'Member' } };
+  const unbound = { profile: null };
+
+  assert.equal(await face.sessionBound({ origin: ORIGIN, jar: jarWith(''), send: answering(bound) }),
+    false, 'no PIN cookie: nothing to ask about, and no request is made');
+  assert.equal(await face.sessionBound({ origin: ORIGIN, jar: jarWith('s'), send: answering(unbound) }),
+    false, 'a session the instance has bound to nobody is not bound');
+  assert.equal(await face.sessionBound({ origin: ORIGIN, jar: jarWith('s'), send: answering(bound) }),
+    true, 'the instance named an account for this session');
+  assert.equal(await face.sessionBound({ origin: ORIGIN, jar: jarWith('s'), send: async () => ({ ok: false }) }),
+    false, 'a refusal is not a binding');
+  assert.equal(await face.sessionBound({ origin: ORIGIN, jar: jarWith('s'),
+    send: async () => { throw Error('offline'); } }), false, 'a transport failure is not a binding');
+  assert.equal(await face.sessionBound({}), false, 'nothing to ask with');
+});

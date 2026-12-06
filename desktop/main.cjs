@@ -510,6 +510,12 @@ async function cookieIn(jar,origin){
  try{return await instanceFace.sessionHeld(jar,origin);}catch{return '';}
 }
 async function sessionCookie(){return cookieIn(activeSession,config.server);}
+/** Is this PIN session BOUND to an account yet? The chrome may only open once it is: its content
+ *  frame cannot answer the desktop handoff (Electron injects preloads into the MAIN frame only), so an
+ *  unbound session has to stay on the server's own page, which can. Measured 2026-12-06. */
+function sessionBound(){
+ return instanceFace.sessionBound({origin:config.server,jar:activeSession,send:(url,init)=>activeSession?activeSession.fetch(url,init):Promise.reject(Error('No connection'))}).catch(()=>false);
+}
 /** THE SESSION A REMEMBERED CONNECTION LIVES IN, WITHOUT BUILDING THE CONNECTION. `connect()` is the
  *  only thing that creates `activeSession`, and it runs when a window is opened — so on the app's own
  *  screens at cold start the only place a live PIN session can be is the persistent partition that
@@ -535,7 +541,7 @@ const attachedTo=new WeakSet();
 async function attachShell(current){
  if(!current||current.isDestroyed()||win!==current||!config.server)return;
  try{
-  const state=await shellAttach.attach({window:current,origin:config.server,cookie:sessionCookie,load:loadServerPage});
+  const state=await shellAttach.attach({window:current,origin:config.server,cookie:sessionCookie,bound:sessionBound,load:loadServerPage});
   if(state==='loading')attachedTo.add(current);
   // THE SESSION THAT OPENED THE INSTANCE IS ALSO THE ONE THAT NAMES THE FACE. `waiting` means there
   // is no PIN session yet, so there is no bound account to draw and the pill keeps its letter tile.
@@ -600,7 +606,7 @@ async function readRememberedFace(){
 }
 /** The document a connection opens with: the shell when this window already holds the PIN session,
  *  the server's own gate when it does not (the PIN is the SERVER's question). */
-const startURL=current=>shellAttach.startURL({origin:config.server,cookie:sessionCookie,window:current});
+const startURL=current=>shellAttach.startURL({origin:config.server,cookie:sessionCookie,bound:sessionBound,window:current});
 function tellFeed(window,channel,...args){try{if(window&&!window.isDestroyed())window.send(channel,...args);}catch{}}
 /** Resolve the one pending camera question with an answer (or with nothing, when it is dropped). */
 function answerStates(states){

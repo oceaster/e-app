@@ -93,7 +93,7 @@ function isShell(value, origin) {
  *   server's own gate is the document in front of the person, and `attach` will be called again when
  *   the cookie lands.
  */
-async function attach({ window, origin, cookie, load }) {
+async function attach({ window, origin, cookie, load, bound }) {
   if (!window || window.isDestroyed()) return 'waiting';
   const contents = window.webContents;
   if (!contents || contents.isDestroyed()) return 'waiting';
@@ -108,6 +108,17 @@ async function attach({ window, origin, cookie, load }) {
   if (tried.has(contents)) return 'already';
   const session = await cookie();
   if (!session) return 'waiting';
+  // A PIN SESSION IS NOT AN ACCOUNT, AND THE CHROME CANNOT ANSWER A HANDOFF ITSELF. Measured
+  // 2026-12-06: the window opened the chrome the moment the PIN cookie landed, the chrome's content
+  // frame asked for a page this host will not serve an unbound session, the host sent that FRAME to
+  // the desktop handoff, and the handoff needs `window.eServerClient` — which Electron injects into
+  // the MAIN frame only. So the frame had no bridge, fell back to the account form, and the person
+  // (and the gate) saw a sign-in page inside the app's own content pane forever.
+  //
+  // While the session is unbound the window stays on the server's own page, which is where the
+  // handoff runs top-level and can be answered. `bound` is optional so the module's own tests and
+  // any caller without the question keep their behaviour; main.cjs always passes it.
+  if (bound && !(await bound())) return 'waiting';
   tried.add(contents);
   await load(window, shellURL(origin));
   return 'loading';
@@ -120,9 +131,12 @@ async function attach({ window, origin, cookie, load }) {
  * the client load `/shell` a second time from `did-finish-load` (measured 2026-11-09 by the
  * journey's expired-session case), which is a second top-level load for one connection.
  */
-async function startURL({ origin, cookie, window }) {
+async function startURL({ origin, cookie, window, bound }) {
   const session = await cookie();
-  if (!session) return String(origin).replace(/\/+$/, '') + '/';
+  // THE SAME RULE AS `attach`: a session that is not yet bound to an account must not open the
+  // chrome, because the chrome's frame cannot answer a handoff and the server will not serve it the
+  // page. An unbound session starts on the server's own page, which is the one document that can.
+  if (!session || (bound && !(await bound()))) return String(origin).replace(/\/+$/, '') + '/';
   try {
     const contents = window && !window.isDestroyed() && window.webContents;
     if (contents) tried.add(contents);
