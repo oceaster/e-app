@@ -127,7 +127,18 @@ function mediaDecision(origin){return mediaPermission.decisionFor(config,origin)
 async function rememberMediaDecision(origin,decision){config=mediaPermission.remember(config,origin,decision);await save().catch(()=>{});}
 function showingPermission(){return showingFile(win,permissionFile);}
 function publish(next){state={...state,...next,...company?.view(),version:VERSION,theme:themePreference,accountFace:accountFace||null,server:company?.authorized()?config.server||'':''};if(setup&&!setup.isDestroyed())setup.webContents.send('client:state',state);if(showingPermission())win.webContents.send('client:state',state);}
-function accountChanged(){if(!company?.authorized()){win?.hide();accountFace=null;accountFaceReading=null;publish({phase:'auth',title:'Sign in to Easter Company.',error:''});setupWindow();}else publish({});}
+function accountChanged(){
+ if(!company?.authorized()){
+  // THE ATTACH DIES WITH THE SESSION IT PROVED. The window keeps its webContents across a sign-out,
+  // and its one-shot attach record is per WINDOW (desktop/shell-attach.cjs), so leaving it set would
+  // make the re-entry unable to load anything but the stale chrome: the PIN gate could then only
+  // appear inside a frame that was never meant to host it.
+  if(win&&!win.isDestroyed())shellAttach.reset(win);
+  win?.hide();accountFace=null;accountFaceReading=null;
+  publish({phase:'auth',title:'Sign in to Easter Company.',error:''});
+  setupWindow();
+ }else publish({});
+}
 function changeServer(){if(!company?.authorized()){setupWindow();return;}void openServers();}
 // ONE SIGN-OUT, BOTH SCOPES (docs/COMPANY_LOGIN.md). The client's OWN half ends FIRST - the
 // memory token cleared, the keyring entry removed and the app back at its own sign-in screen,
@@ -858,7 +869,26 @@ async function connect(){
  // started under the previous origin is no longer this window's, and its VRAM is not ours to hold.
  localAI?.syncTrust();
  if(!company?.authorized()){accountChanged();return;}
- if(win){if(windowAccount===company.key()){if(setup)setup.close();win.show();return;}const previous=win;win=null;previous.destroy();}
+ if(win){
+  if(windowAccount===company.key()){
+   // THE SAME PERSON BACK, ON A DOCUMENT THAT MAY NO LONGER BE THEIRS. A sign-out ends the
+   // instance's PIN session too, so the window that survives it (the app hides it and re-enters the
+   // same webContents) is showing a document whose session is gone — and the shell attach is
+   // ONE-SHOT per window, so nothing would ever load it again: measured 2026-12-06, the re-entry
+   // left the chrome document in place with the server's PIN gate inside its `#shell-frame`, while a
+   // journey (and a person) looked for `#pin` in the window and found nothing for 60 s.
+   //
+   // So the re-entry is a FRESH DOCUMENT: release the one-shot attach record and load the server
+   // again, which is what decides between the PIN gate and the chrome now. One load per re-entry,
+   // never per tray click.
+   if(setup)setup.close();
+   shellAttach.reset(win);
+   await loadServerPage(win,await startURL(win)).catch(()=>{});
+   win.show();
+   return;
+  }
+  const previous=win;win=null;previous.destroy();
+ }
  if(!config.server){publish({phase:'setup',title:'Your e-server.',error:''});setupWindow();return;}
  // A CONNECTION'S FACE DIES WITH THE CONNECTION — here, where a connection is really being built, and
  // never on the early returns above (showing a window that is already connected must not drop its
