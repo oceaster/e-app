@@ -7,10 +7,10 @@
 // WHAT THIS DECIDES, and it is the whole of the client's new state — which instance it is attached
 // to, and whether it has already loaded that instance's shell:
 //
-//   * the FIRST document of a connection is `${origin}/shell` when this window already holds the
-//     server's PIN session cookie (a reopen, a reload after an idle lock that kept the session, a
-//     return from the permission screen): ONE top-level load, and every navigation after it happens
-//     inside the shell's `#shell-frame`;
+//   * the FIRST document of a connection is the instance's OWN CHROME, `${origin}/desktop/chrome/`,
+//     when this window already holds the server's PIN session cookie (a reopen, a reload after an
+//     idle lock that kept the session, a return from the permission screen): ONE top-level load, and
+//     every navigation after it happens inside that document's `#shell-frame`;
 //   * when there is no session yet the first document is the server's own gate (`/`), the person
 //     answers the PIN, and the shell load happens ONCE, the moment the `sec_session` cookie lands —
 //     still no further top-level document for any navigation;
@@ -24,14 +24,26 @@
 //     complained about. Before the attach nothing changes, or the server's own PIN gate could not
 //     hand over to the app.
 //
-// WHAT IT DOES NOT DO: no polling, no status, no copy of the bar. The bar inside `/shell` is the
-// server document's own; this file knows one URL and one boolean.
+// WHAT IT DOES NOT DO: no polling, no status, no copy of the bar. The bar inside `/desktop/chrome/`
+// is the server document's own; this file knows one URL and one boolean.
 //
 // NOT IN SCOPE: the shell's routes, its ready/error protocol, its mark states — all the server's.
 
-/** The connected document. Frozen contract with ticket f1bdcd46: bar in `#shell-bar`, content in
- *  `<iframe id="shell-frame">`, same-origin, `?route=<registry key>` optional as a deep link. */
-const SHELL_PATH = '/shell';
+/** The connected document. The bar is in `#shell-bar` and the content in `<iframe id="shell-frame">`,
+ *  same-origin, `?route=<registry key>` optional as a deep link — that part of ticket f1bdcd46 still
+ *  holds, but the ADDRESS moved and this file did not follow it.
+ *
+ * `/shell` WAS THAT ADDRESS AND IS NOW A 404. e-server ticket 1b924f2f removed the route when the bar
+ * became this app's chrome, and `api/desktop_client.py` serves the same document at `/desktop/chrome/`
+ * out of `api/profile_assets/desktop_chrome.zip` (its chrome.html holds both `#shell-bar` and
+ * `#shell-frame`). Measured 2026-12-06: `GET /shell` on the live instance answers 404, and the real
+ * window asked for it, fell back to the app page, completed the account handoff — and then had its
+ * own `location.replace('/')` REFUSED by `topLevelAllowed` below, because `/` is neither a shell nor
+ * `about:blank` and this window was already recorded as having tried one. The window sat on the
+ * instance's "Signing you in…" page for as long as anything watched. One stale constant, one dead
+ * end, every journey.
+ */
+const SHELL_PATH = '/desktop/chrome/';
 
 /** The one-shot record, keyed by Electron's webContents: a WeakSet so a closed window leaves nothing. */
 const tried = new WeakSet();
@@ -62,7 +74,7 @@ function isShell(value, origin) {
   } catch {
     return false;
   }
-  return url.origin === at && url.pathname.replace(/\/+$/, '') === SHELL_PATH;
+  return url.origin === at && url.pathname.replace(/\/+$/, '') === SHELL_PATH.replace(/\/+$/, '');
 }
 
 /**
@@ -130,8 +142,34 @@ function topLevelAllowed({ window, origin, url }) {
   if (target.origin !== at) return false;
   if (isShell(target.href, origin)) return true;
   const contents = window && !window.isDestroyed() ? window.webContents : null;
+  // THE SERVER'S OWN SIGN-IN FLOW MAY HAND OFF TO ITSELF, attached or not. `/desktop/auth/company`
+  // is the page the instance lands a connected window on while it binds the PIN session to an
+  // account, and its two possible next steps are this app's answer (the chrome document) and
+  // `/account` (the form for a client that cannot answer). Both are same-origin and neither is the
+  // shell, so before this rule a REFUSED handoff left the window on "Signing you in…" exactly like
+  // the successful one did — the dead end measured on 2026-12-06 had two doors.
+  if (inSignInFlow(target) && inSignInFlow(currentURL(contents))) return true;
   // BEFORE THE ATTACH: the server's own PIN gate has to be able to hand over to its app.
   return !(contents && tried.has(contents));
+}
+
+/** A path inside the instance's own desktop sign-in flow (`/desktop/auth/…` or the account form). */
+function inSignInFlow(value) {
+  try {
+    const path = new URL(String(value)).pathname;
+    return path === '/account' || path === '/account/' || path.startsWith('/desktop/auth/');
+  } catch {
+    return false;
+  }
+}
+
+/** The current top-level document of a window, or '' when there is no readable one. */
+function currentURL(contents) {
+  try {
+    return contents ? String(contents.getURL()) : '';
+  } catch {
+    return '';
+  }
 }
 
 function safeURL(contents) {

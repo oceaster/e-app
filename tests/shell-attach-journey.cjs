@@ -11,7 +11,7 @@
 // IT DRIVES THE REAL CODE, not a copy of it: `desktop/shell-attach.cjs` decides the first document,
 // `desktop/navigation.cjs` performs the loads, and the window is created with the same hardening the
 // client uses (sandbox, contextIsolation, no node integration, no webview). The INSTANCE it attaches
-// to is a loopback fake serving the frozen contract from ticket f1bdcd46 — `/shell` with `#shell-bar`
+// to is a loopback fake serving the frozen contract from ticket f1bdcd46 — `/desktop/chrome/` with `#shell-bar`
 // and `<iframe id="shell-frame">` — because the gate has to run without a real e-server, a PIN and an
 // accounts service. The bar's own sheet is DIANA'S file, read off disk and served by the fake, so the
 // 56px row and the pill at x=12 y=12 measured here are her geometry and not a fixture's invention.
@@ -81,14 +81,14 @@ function fakeInstance() {
     const url = new URL(request.url, 'http://127.0.0.1');
     const send = (body, type = 'text/html; charset=utf-8') => { response.writeHead(200, { 'content-type': type }); response.end(body); };
     if (SHEETS[url.pathname]) { response.writeHead(200, { 'content-type': 'text/css; charset=utf-8' }); response.end(SHEETS[url.pathname]); return; }
-    if (url.pathname === '/shell' && missingShell) {
+    if (url.pathname === '/desktop/chrome/' && missingShell) {
       // AN INSTANCE OLDER THAN THE SHELL: the route answers 404 and the client must fall back to the
       // server's own root rather than showing a person somebody's error page.
       response.writeHead(404, { 'content-type': 'text/html; charset=utf-8' });
       response.end('<!doctype html><h1>Not Found</h1>');
       return;
     }
-    if (url.pathname === '/shell') {
+    if (url.pathname === '/desktop/chrome/') {
       // AN EXPIRED SESSION IS A SERVER-SIDE REDIRECT, not a client decision — the case the client's
       // navigation policy has to survive without framing an external login page.
       if (expiredShell) { response.writeHead(302, { location: '/account' }); response.end(); return; }
@@ -165,7 +165,7 @@ async function attachedJourney({ origin, report, ses, win }) {
 
   // THE CLIENT'S OWN FIRST-DOCUMENT RULE, not a literal in this file.
   const first = await shellAttach.startURL({ origin, cookie, window: win });
-  assert.equal(first, origin + '/shell', 'a window holding the PIN session opens the shell first');
+  assert.equal(first, origin + '/desktop/chrome/', 'a window holding the PIN session opens the shell first');
   await loadServerPage(win, first);
   await waitFor(async () => win.webContents.executeJavaScript("!!document.getElementById('shell-bar')", true), { label: 'the bar' });
   // THE SAME CALL main.cjs MAKES FROM `did-finish-load`: on the shell it is a no-op that records the
@@ -191,7 +191,7 @@ async function attachedJourney({ origin, report, ses, win }) {
       return state.content && state.content.url === href ? state : false;
     }, { label: 'the frame to show ' + name });
     visited.push({ destination: name, href, topURL: seen.url, barNodeId: seen.barNodeId, heading: seen.content.heading });
-    assert.equal(seen.url, '/shell', `a nav to ${name} must NOT reload the window (top document is ${seen.url})`);
+    assert.equal(seen.url, '/desktop/chrome/', `a nav to ${name} must NOT reload the window (top document is ${seen.url})`);
     assert.equal(seen.barNodeId, barId, `the bar must be the SAME node after ${name}`);
     assert.equal(seen.bars, 1, 'exactly one bar');
     assert.equal(seen.frames, 1, 'exactly one content frame');
@@ -204,7 +204,7 @@ async function attachedJourney({ origin, report, ses, win }) {
   await settle(700);
   const failedFrame = await win.webContents.executeJavaScript(MEASURE, true);
   report.failedFrame = { url: failedFrame.url, barNodeId: failedFrame.barNodeId, frames: failedFrame.frames };
-  assert.equal(failedFrame.url, '/shell', 'a 502 inside the frame leaves the window on the shell');
+  assert.equal(failedFrame.url, '/desktop/chrome/', 'a 502 inside the frame leaves the window on the shell');
   assert.equal(failedFrame.barNodeId, barId, 'and the bar is still the same node');
   assert.equal(failedFrame.frames, 1, 'and there is still exactly one frame');
   assert.equal(committed.length, 1, 'and it added no top-level load');
@@ -220,7 +220,7 @@ async function attachedJourney({ origin, report, ses, win }) {
   await settle(600);
   const afterAttempt = await win.webContents.executeJavaScript(MEASURE, true);
   report.refusedTopLevel = { url: afterAttempt.url, barNodeId: afterAttempt.barNodeId, attempted: started.filter((u) => u.endsWith('/messages')) };
-  assert.equal(afterAttempt.url, '/shell', 'a same-origin top-level navigation must be refused after the attach');
+  assert.equal(afterAttempt.url, '/desktop/chrome/', 'a same-origin top-level navigation must be refused after the attach');
   assert.equal(afterAttempt.barNodeId, barId, 'and the bar is still the same node');
 
   // ── the two sizes, in both palettes, and no double scrollbar ───────────────────────────────
@@ -271,7 +271,7 @@ async function gateThenShell({ origin, report, ses, win }) {
   // `sec_session` listener and from `did-finish-load`.
   const state = await shellAttach.attach({ window: win, origin, cookie, load: loadServerPage });
   report.gateAttach = state;
-  await waitFor(async () => win.webContents.executeJavaScript("[location.pathname, !!document.getElementById('shell-bar')]", true).then(([p, bar]) => p === '/shell' && bar), { label: 'the shell after the PIN' });
+  await waitFor(async () => win.webContents.executeJavaScript("[location.pathname, !!document.getElementById('shell-bar')]", true).then(([p, bar]) => p === '/desktop/chrome/' && bar), { label: 'the shell after the PIN' });
   await settle(300);
   // ONE-SHOT: a second attach (the did-finish-load path arriving late) must not load again.
   assert.equal(await shellAttach.attach({ window: win, origin, cookie, load: loadServerPage }), 'already');
