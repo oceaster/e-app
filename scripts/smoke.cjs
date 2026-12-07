@@ -9,13 +9,13 @@ const fs=require('node:fs/promises'),path=require('node:path'),os=require('node:
  let log='';child.stdout.on('data',data=>log=(log+data).slice(-16000));child.stderr.on('data',data=>log=(log+data).slice(-16000));
  let socket;
  try{
-  let target;
+  let target, seen='';
   for(let i=0;i<240;i++){
    if(child.exitCode!==null)throw Error('Packaged client exited: '+log);
-   try{const targets=await(await fetch('http://127.0.0.1:'+port+'/json/list')).json();target=targets.find(t=>t.type==='page'&&t.url.includes('shell.html'));if(target)break;}catch{}
+   try{const targets=await(await fetch('http://127.0.0.1:'+port+'/json/list')).json();seen=targets.map(t=>t.type+':'+t.url).join(' ');target=targets.find(t=>t.type==='page'&&t.url.includes('shell.html'));if(target)break;}catch{}
    await new Promise(resolve=>setTimeout(resolve,250));
   }
-  assert.ok(target,'Packaged first screen did not open: '+log);
+  assert.ok(target,'Packaged first screen did not open. Targets seen: '+(seen||'none')+'. Log: '+log);
   socket=new WebSocket(target.webSocketDebuggerUrl);await new Promise((resolve,reject)=>{socket.onopen=resolve;socket.onerror=reject;});
   let next=0;const pending=new Map();socket.onmessage=event=>{const data=JSON.parse(event.data);const promise=pending.get(data.id);if(promise){pending.delete(data.id);data.error?promise.reject(Error(data.error.message)):promise.resolve(data.result);}};
   socket.onclose=()=>{for(const promise of pending.values())promise.reject(Error('The client closed its debugging session.'));pending.clear();};
@@ -36,5 +36,20 @@ const fs=require('node:fs/promises'),path=require('node:path'),os=require('node:
   const screenshot=await rpc('Page.captureScreenshot',{format:'png'});await fs.mkdir('release',{recursive:true});await fs.writeFile('release/packaged-first-screen-'+process.platform+'.png',Buffer.from(screenshot.data,'base64'));
   console.log('Packaged e-server first screen verified:',JSON.stringify(view));
   await rpc('Browser.close').catch(()=>{});
- }finally{socket?.close();child.kill();await fs.rm(home,{recursive:true,force:true}).catch(()=>{});}
-})().catch(error=>{console.error(error);process.exitCode=1;});
+ }finally{
+  socket?.close();
+  // ASK, THEN INSIST, THEN STOP LISTENING. The pipes are what held the process open for six hours;
+  // a child that ignores SIGTERM must not be able to hold CI open a second time.
+  child.kill();
+  const reaped=await new Promise(resolve=>{const timer=setTimeout(()=>resolve(false),5000);child.once('exit',()=>{clearTimeout(timer);resolve(true);});});
+  if(!reaped)child.kill('SIGKILL');
+  child.stdout?.destroy();child.stderr?.destroy();child.unref();
+  await fs.rm(home,{recursive:true,force:true}).catch(()=>{});
+ }
+})().then(()=>{
+ // A HANG HERE COST SIX HOURS, TWICE. Measured 2026-12-06/07: this script killed its child and
+ // returned, but the spawned app's piped stdio kept Node's event loop alive, so the CI step never
+ // finished and the job died on its six-hour timeout — five runs in a row, with a green assertion
+ // already printed above. An explicit exit is the whole fix; the assertions are unchanged.
+ process.exit(0);
+}).catch(error=>{console.error(error);process.exit(1);});
