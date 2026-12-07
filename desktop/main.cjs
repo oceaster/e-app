@@ -6,13 +6,16 @@ const {HEADER,CLIENT,serverRequest,serverOrigin,externalURL,connectionLink,trust
 const updater=require('./updater.cjs');
 const bridge=require('./bridge.cjs');
 const {Connections}=require('./connections.cjs');
+const {Instances}=require('./instances.cjs');
+const {createInstancePoller}=require('./instances-poll.cjs');
 const {loadServerPage,showingFile}=require('./navigation.cjs');
 const shellAttach=require('./shell-attach.cjs');
-const instanceFace=require('./instance-face.cjs');
 const {IdleLock}=require('./idle-lock.cjs');
+const tailnet=require('./tailnet.cjs');
 const {LiveFeed}=require('./live-feed.cjs');
 const {BuildWatch}=require('./build-rev.cjs');
 const mediaPermission=require('./media-permission.cjs');
+const {MediaBridge}=require('./media-bridge.cjs');
 const {CompanyAccount}=require('./company.cjs'),{CompanyMicrosoft}=require('./company-microsoft.cjs');
 const {AccountTheme,resolve:resolveTheme,readCache:readThemeCache,writeCache:writeThemeCache,THEME_CACHE_FILE}=require('./theme.cjs');
 const vault=require('./vendor/launcher/vault.cjs'),{providerSignIn}=require('./vendor/launcher/providers.cjs');
@@ -31,6 +34,12 @@ const DEBUG_MODE=DEBUG.debug;
 const ENGINE_ENTRY=engineEntry({debug:DEBUG_MODE,base:__dirname});
 console.log(`[e-app] mode=${DEBUG_MODE?'debug':'production'} (${DEBUG.source}) engine=${ENGINE_ENTRY.where}`);
 const {createLocalAI,userFailure,detailFor,redact}=require(ENGINE_ENTRY.require);
+// THE TRUST QUESTION IS SYNCHRONOUS AND EVERY PRELOAD ASKS IT. The engine that answers it is
+// created in start(), after `company.restore()`; the setup window is created before that. A
+// `sendSync` with no listener does not fail, it blocks the renderer for ever — measured
+// 2026-11-09: the setup window never reached ready-to-show, so the client looked dead and could
+// not sign in. Answer "not trusted" until the engine replaces this listener.
+ipcMain.on('localai:isTrusted',event=>{event.returnValue=false;});
 // THE LOCAL MODEL ENGINE (Dexter's foundation): measured, planned and run on THIS person's computer.
 // It is created in start() because it needs `app` ready for its userData path; nothing it does is
 // visible in the window yet — the tier control is a design ticket of its own.
@@ -40,6 +49,12 @@ const {createLocalAI,userFailure,detailFor,redact}=require(ENGINE_ENTRY.require)
 // In DEBUG the readable sources are loaded instead (see desktop/debug.cjs's `engineEntry`), which is
 // the "non-obfuscated files for debugging" half of the owner's rule. Same API either way.
 const VERSION=require('../package.json').version,RUNTIME=process.versions.electron;
+// THE GPU PROCESS CANNOT READ THE HOST'S DRI DRIVERS INSIDE CHROMIUM'S GPU SANDBOX on this
+// Linux target (measured: MESA-LOADER failed to open /usr/lib/gbm/dri_gbm.so with permission
+// denied, so every window fell back to software painting and the whole client felt slow).
+// The renderer sandbox stays on; only the GPU helper's own sandbox is lifted so it can use the
+// driver the OS installed.
+if(process.platform==='linux')app.commandLine.appendSwitch('disable-gpu-sandbox');
 const HOME=path.join(app.getPath('appData'),'Easter Company','e-server-client'),UPDATES=path.join(HOME,'updates');
 app.setPath('userData',HOME);app.setAppUserModelId('ltd.easter.eserver');
 const development=!app.isPackaged,fixture=development?process.env.E_SERVER_CLIENT_TEST_ORIGIN:null;
@@ -60,20 +75,36 @@ const icon=path.join(__dirname,'icon.png'),shellFile=path.join(__dirname,'shell.
 const ground=()=>resolveTheme(themePreference,nativeTheme.shouldUseDarkColors)==='dark'?'#0d2029':'#eef2f9';
 const installer='https://github.com/oceaster/e-app/releases/latest';
 let config={},win=null,setup=null,tray=null,quitting=false,ready=false,pollTimer=null,auth=null,externalAuth=false;
+// ── THE LAUNCH TIMELINE (ticket 46c94745) ────────────────────────────────────────────────────
+// Owen, 2026-11-09: "e-app sits on a blank grey screen for a long time every time when starting
+// up." Nobody had measured it, so every guess about the cause was a guess. These stamps are the
+// measurement: one line per launch, in the app's own log, so a journey can read them instead of
+// reading a stopwatch. `t` is milliseconds since this process started — the number the person
+// actually waits — and each line names the phase it marks. Nothing here changes behaviour: a
+// stamp that changed the thing it measures would be the only lie in the file.
+const bootAt=Date.now()-Math.round(process.uptime()*1000);
+const boot=(phase,extra='')=>console.log('[e-app] boot t='+(Date.now()-bootAt)+' '+phase+(extra?' '+extra:''));
+boot('process', 'pid='+process.pid);
+app.once('ready', ()=>boot('ready'));
+
 let activity=Date.now(),downloads=0,requests=new Set(),failures=0,captureGranted=false,restartOnClosed=false,pendingServer=null,restartingHidden=false;
 //: The PIN-cookie listener that attaches the connected window to the instance's shell (one per connection).
 let shellCookieListener=null;
-let state={phase:'auth',version:VERSION,server:'',accountBusy:true,view:'servers',servers:{state:'idle',rows:[],error:'',limit:0,fallback:''}};
+let state={phase:'auth',version:VERSION,server:'',accountBusy:true,view:'servers',servers:{state:'idle',rows:[],error:'',limit:0,fallback:''},
+ // THE ACCOUNT'S INSTANCES, and the plans a new one may be bought on. The instance plane is the
+ // account service's, so a service that has not shipped it yet is `available:false` — a
+ // capability fact, not an error, and the list is still drawn from the account's connections.
+ instances:{state:'idle',rows:[],error:'',available:true},
+ plans:{loaded:false,configured:false,mode:null,rows:[],error:''},
+ tailnet:{state:'idle',rows:[]}};
 // The account-scoped list of e-servers (desktop/connections.cjs). `accountsOrigin` is the one
 // author of the API address - the vendored account client - and is read at initializeCompany.
 let accountsOrigin='';
+//: When the instance list was last re-read by the setup window regaining focus. A focus is a
+//: hint, not a reason to ask the service a question it answered a moment ago.
+let lastInstanceRefresh=0;
+const INSTANCE_FOCUS_MIN_MS=10000;
 let activeSession=null;
-//: THE FACE OF THE ACCOUNT THIS CONNECTION IS BOUND TO (desktop/instance-face.cjs), read ONCE per
-//: connection from the instance's own store because the picture a person uploaded lives there and no
-//: accounts document can answer for it (Owen, 2026-11-29). `null` means "no bound account, or the
-//: read failed": the pill paints the letter tile, never an empty box. It never outlives its
-//: connection — `connect()` drops it before a new origin's session exists.
-let accountFace=null,accountFaceReading=null;
 let idleLock=null,idleTimer=null,idleCookieListener=null,buildWatch=null;
 //: The account's theme preference ('light'|'dark'|'system'|null), read from the account document
 //: and cached under the app's own config directory - see the theme block below and desktop/theme.cjs.
@@ -115,7 +146,7 @@ const inspect=(file,manifest)=>{const pkg=require(file+'/package.json');if(!upda
 if(!app.requestSingleInstanceLock()){app.quit();}else{
  app.on('second-instance',(_,argv)=>{const link=argv.find(v=>v.startsWith('e-server:'));if(link)void receiveLink(link);else show();});
  app.on('open-url',(event,url)=>{event.preventDefault();void receiveLink(url);});
- app.whenReady().then(start).catch(error=>{explain('e-server could not start',error);app.quit();});
+ app.whenReady().then(start).catch(error=>{explain('e-app could not start',error);app.quit();});
 }
 function show(){if(!company?.authorized()){setupWindow();return;}const target=win||setup;if(target){target.show();target.focus();}}
 /** THE DEVICE-INSTANCE PERMISSION RELATIONSHIP IS PERSISTENT. Owen, 2026-11-06: "the
@@ -126,19 +157,8 @@ function show(){if(!company?.authorized()){setupWindow();return;}const target=wi
 function mediaDecision(origin){return mediaPermission.decisionFor(config,origin);}
 async function rememberMediaDecision(origin,decision){config=mediaPermission.remember(config,origin,decision);await save().catch(()=>{});}
 function showingPermission(){return showingFile(win,permissionFile);}
-function publish(next){state={...state,...next,...company?.view(),version:VERSION,theme:themePreference,accountFace:accountFace||null,server:company?.authorized()?config.server||'':''};if(setup&&!setup.isDestroyed())setup.webContents.send('client:state',state);if(showingPermission())win.webContents.send('client:state',state);}
-function accountChanged(){
- if(!company?.authorized()){
-  // THE ATTACH DIES WITH THE SESSION IT PROVED. The window keeps its webContents across a sign-out,
-  // and its one-shot attach record is per WINDOW (desktop/shell-attach.cjs), so leaving it set would
-  // make the re-entry unable to load anything but the stale chrome: the PIN gate could then only
-  // appear inside a frame that was never meant to host it.
-  if(win&&!win.isDestroyed())shellAttach.reset(win);
-  win?.hide();accountFace=null;accountFaceReading=null;
-  publish({phase:'auth',title:'Sign in to Easter Company.',error:''});
-  setupWindow();
- }else publish({});
-}
+function publish(next){state={...state,...next,...company?.view(),version:VERSION,theme:themePreference,server:company?.authorized()?config.server||'':''};if(setup&&!setup.isDestroyed())setup.webContents.send('client:state',state);if(win&&!win.isDestroyed()&&(showingPermission()||shellAttach.isShell(win.webContents.getURL(),config.server)))win.webContents.send('client:state',state);}
+function accountChanged(){if(!company?.authorized()){win?.hide();publish({phase:'auth',title:'Sign in to Easter Company.',error:''});setupWindow();}else publish({});}
 function changeServer(){if(!company?.authorized()){setupWindow();return;}void openServers();}
 // ONE SIGN-OUT, BOTH SCOPES (docs/COMPANY_LOGIN.md). The client's OWN half ends FIRST - the
 // memory token cleared, the keyring entry removed and the app back at its own sign-in screen,
@@ -151,6 +171,11 @@ function changeServer(){if(!company?.authorized()){setupWindow();return;}void op
 // destructive action.
 function endCompanySession(){
  const origin=config.server,connected=activeSession;
+ // THE CONNECTED WINDOW OUTLIVES A SIGN-OUT, but the shell attach does not: it is one-shot per
+ // webContents so a server redirect can never reload the bar. Re-entering the same window after
+ // signing back in must be allowed to load the shell again, so release that record with the
+ // session that owned it.
+ try{if(win&&!win.isDestroyed())shellAttach.reset(win);}catch(error){/* a closing window */}
  return bridge.endSession({origin,endOwn:()=>company.signOut(),send:(url,init)=>connected?connected.fetch(url,init):Promise.reject(Error('Connect to your e-server first.'))});
 }
 async function signOutCompany(){
@@ -229,6 +254,120 @@ function connectionsClient(){
  return new Connections({origin:accountsOrigin,development,credential:companyToken});
 }
 function serve(next){state={...state,servers:{...state.servers,...next}};publish({});}
+// ── the account's INSTANCES (Owen, 2026-11-09) ───────────────────────────────────────────────
+// The first screen after sign-in is the instance menu, and this is its half of the account
+// service: the instances the account owns or belongs to, the plans a new one may be bought on,
+// and the four actions (create, rename, delete, leave). The transport is desktop/instances.cjs;
+// this process is where the Company token lives, so the renderer names an instance and never a
+// credential. `available:false` is the service saying it has not shipped the plane yet; the list
+// then falls back to the account's connections and the create button says why it cannot be used.
+function instancesClient(){
+ if(!accountsOrigin)throw Error('The Easter Company account service is not ready yet.');
+ return new Instances({origin:accountsOrigin,development,credential:companyToken});
+}
+function serveInstances(next){state={...state,instances:{...state.instances,...next}};publish({});}
+//: One poll for the whole window, started by a pending row and stopped when none is left.
+const instancePoller=createInstancePoller({refresh:()=>{void refreshInstances();}});
+function servePlans(next){state={...state,plans:{...state.plans,...next}};publish({});}
+async function refreshInstances(){
+ serveInstances({state:'loading',error:''});
+ try{
+  const answer=await bounded(instancesClient().list(),SERVER_LIST_WATCHDOG_MS,'Your instances');
+  serveInstances({state:answer.instances.length?'ready':'empty',rows:answer.instances,error:'',available:true});
+  // A JUST-PAID INSTANCE ACTIVATES ON THE SERVICE'S WORD, which arrives at the webhook, not at
+  // the browser that paid. While any row is `pending`, keep reading on a bounded interval; the
+  // poller stops itself the moment none is, and every observation comes from this same read.
+  instancePoller.observe(state.instances.rows);
+  return {ok:true};
+ }catch(error){
+  instancePoller.observe([]);
+  if(error.code==='instances_unavailable'){
+   serveInstances({state:'empty',rows:[],error:'',available:false});
+   return {ok:false,error:error.message,available:false};
+  }
+  serveInstances({state:'error',rows:[],error:error.message||'Your instances could not be loaded.',available:true});
+  return {ok:false,error:error.message||'unreachable'};
+ }
+}
+// THE PLANS ARE READ WHEN THE CREATE PAGE IS OPENED, not on every list paint: a price list is
+// only useful to a person who is about to buy, and the catalogue is configuration that can be
+// absent. `configured:false` is the honest answer, and the page states it instead of offering a
+// plan it cannot sell.
+async function refreshPlans(){
+ servePlans({loaded:false,error:''});
+ try{
+  const answer=await bounded(instancesClient().plans(),SERVER_LIST_WATCHDOG_MS,'The instance plans');
+  servePlans({loaded:true,configured:answer.configured,mode:answer.mode,error:'',
+   rows:(answer.plans||[]).map(row=>({...row,price:priceLabel(row.monthlyPence,row.currency)}))});
+  return {ok:true};
+ }catch(error){
+  servePlans({loaded:true,configured:false,mode:null,rows:[],error:error.message||'The plans could not be loaded.'});
+  return {ok:false,error:error.message||'unreachable'};
+ }
+}
+/** The plan's price as the create page prints it. The amount is the service's; this only
+ *  formats it, and an amount it does not have is never invented. */
+function priceLabel(amount,currency){
+ if(!Number.isFinite(amount))return '';
+ try{return new Intl.NumberFormat(undefined,{style:'currency',currency:currency||'GBP',
+  minimumFractionDigits:amount%100?2:0}).format(amount/100)+' / month';}catch{return '';}
+}
+async function createInstance({displayName,domain,plan}={}){
+ const answer=await instancesClient().create({displayName,domain,plan});
+ await refreshInstances();
+ // THE PAYMENT PAGE IS THE PERSON'S OWN BROWSER, never a window this app frames: the Company
+ // session and the card both stay where they belong. The instance exists as `pending` until
+ // Stripe's webhook confirms it, which is what the list will show on the next read.
+ if(answer.checkout){
+  if(!(await openExternal(answer.checkout)))return {ok:false,error:'The payment page could not be opened. Try again.'};
+ }
+ return {ok:true,instance:answer.instance,checkout:!!answer.checkout};
+}
+async function changePlanInstance(id,planKey){
+ const answer=await instancesClient().changePlan(id,planKey);await refreshInstances();return answer;
+}
+async function renameInstance(id,displayName){
+ const row=await instancesClient().rename(id,displayName);
+ await refreshInstances();
+ return {ok:true,instance:row};
+}
+async function deleteInstance(id){
+ const row=(state.instances.rows||[]).find(item=>item.id===id);
+ const name=row?row.displayName:'this instance';
+ const ends=row&&row.billing&&row.billing.currentPeriodEnd?new Date(row.billing.currentPeriodEnd):null;
+ const choice=await dialog.showMessageBox(setup||win||undefined,{type:'warning',buttons:['Cancel','Delete instance'],
+  defaultId:0,cancelId:0,message:'Delete '+name+'?',
+  detail:(ends&&Number.isFinite(ends.getTime())
+   ?'Its plan is cancelled now and the instance stays active until the paid period ends on '+ends.toLocaleDateString()+'.'
+   :'Its plan is cancelled at the end of the paid period, and the instance stays active until then.')+
+   ' This cannot be undone.'});
+ if(choice.response!==1)return {ok:false,cancelled:true};
+ const answer=await instancesClient().remove(id);
+ // A deleted instance is no longer a place to connect to either: drop the local row too.
+ if(answer.deleted&&row)await removeConnectionRow(row.origin).catch(()=>{});
+ await refreshInstances();
+ return {ok:true,deleted:answer.deleted,deletion:answer.deletion,instance:answer.instance};
+}
+async function leaveInstance(id){
+ const row=(state.instances.rows||[]).find(item=>item.id===id);
+ const name=row?row.displayName:'this instance';
+ const choice=await dialog.showMessageBox(setup||win||undefined,{type:'warning',buttons:['Cancel','Leave'],
+  defaultId:0,cancelId:0,message:'Leave '+name+'?',
+  detail:'Your records on it and your access to it are removed. The instance itself is not changed.'});
+ if(choice.response!==1)return {ok:false,cancelled:true};
+ await instancesClient().leave(id);
+ if(row)await removeConnectionRow(row.origin).catch(()=>{});
+ await refreshInstances();
+ return {ok:true};
+}
+/** Remove the account's connection row for an origin, if it has one. Best effort: the instance
+ *  action already succeeded, and a stale local row must not turn it into an error sentence. */
+async function removeConnectionRow(origin){
+ const row=(state.servers.rows||[]).find(item=>item.origin===origin);
+ if(!row)return;
+ await connectionsClient().remove(row.id);
+ await refreshServers();
+}
 // ── the account's theme, and this window's first paint (ticket c28be1de) ─────────────────────
 // Owen, 2026-11-05: "user settings should be global and the same rules apply across all
 // interfaces". The account's own settings document is the store, every interface reads it, and the
@@ -309,20 +448,23 @@ async function refreshServers(){
   return {ok:false,error:error.message||'unreachable'};
  }
 }
+async function refreshTailnet(){
+ state={...state,tailnet:{state:'loading',rows:state.tailnet?.rows||[]}};publish({});
+ try{
+  const answer=await tailnet.discover();
+  state={...state,tailnet:{state:answer.state,rows:answer.rows}};
+ }catch{
+  state={...state,tailnet:{state:'empty',rows:[]}};
+ }
+ publish({});
+}
 async function openServers(){
  if(!company?.authorized()){accountChanged();return;}
  // The account's theme is read on the way in, so the list and the card are never painted in the
  // wrong palette while the person looks at them.
  void readAccountTheme();
  publish({phase:'setup',view:'servers',title:'Your e-servers.',message:'Choose an e-server to connect to. It will ask for its own PIN.',error:''});
- setupWindow();
- // THE LIST CAN BE OPENED WITH A CONNECTION STILL LIVE (the tray's Change server, and the window shown
- // again while `win` is up), and it is ALSO where a cold start lands: the remembered server's PIN
- // cookie may still be live in that connection's persistent partition while no window exists at all.
- // `readRememberedFace` covers both — the live jar when there is one, the remembered one otherwise —
- // and asks nothing at all when that jar holds no PIN cookie.
- void readRememberedFace();
- await refreshServers();
+ setupWindow();await Promise.all([refreshServers(),refreshInstances(),refreshTailnet()]);
 }
 function stopIdleLock(){
  if(idleTimer)clearInterval(idleTimer);idleTimer=null;
@@ -405,7 +547,10 @@ async function removeServer(id,label){
 async function connectTo(value){
  const origin=serverOrigin(value,{development});
  const row=(state.servers.rows||[]).find(item=>item.origin===origin);
- if(win&&origin===config.server){await reopenConnectedWindow();return {ok:true,same:true};}
+ // CHOOSING A SERVER IS A NEW ENTRY, NOT A WINDOW TO UNHIDE. A remembered PIN session used to
+ // make this branch show the cached dashboard: measured 2026-11-12, the window had a valid
+ // session and no PIN was asked. Forget it and reload through the server's gate.
+ if(win&&origin===config.server){if(setup&&!setup.isDestroyed())setup.close();await forgetPin();await win.loadURL(origin.replace(/\/+$/,'')+'/?entry='+Date.now());win.show();win.focus();return {ok:true,same:true,reentered:true};}
  if(win){
   const choice=await dialog.showMessageBox(win,{buttons:['Cancel','Switch server'],defaultId:0,cancelId:0,message:'Switch your e-server connection?',detail:'Finish transfers and save your work first.'});
   if(choice.response!==1)return {ok:false,cancelled:true};
@@ -481,7 +626,7 @@ async function feedCaptureWindow(){
  if(captureWindow&&!captureWindow.isDestroyed()&&captureReady){await captureReady;return captureWindow;}
  if(captureWindow&&!captureWindow.isDestroyed()){await captureReady;return captureWindow;}
  captureWindow=new BrowserWindow({show:false,width:320,height:240,focusable:false,skipTaskbar:true,
-  title:'e-server camera',
+  title:'e-app camera',
   webPreferences:{session:activeSession,preload:path.join(__dirname,'capture-preload.cjs'),nodeIntegration:false,contextIsolation:true,sandbox:true,webSecurity:true,backgroundThrottling:false}});
  captureWindow.setMenu(null);captureWindow.setMenuBarVisibility(false);
  captureWindow.webContents.setWindowOpenHandler(()=>({action:'deny'}));
@@ -514,32 +659,12 @@ function feedSocket(cookie){
   return new WebSocket(url,{headers:cookie?{Cookie:'sec_session='+cookie}:{}});
  };
 }
-/** The PIN cookie a jar holds for a connection, or ''. One reader for both jars this app asks:
- *  the live connection's, and the remembered connection's persistent partition (below). */
-async function cookieIn(jar,origin){
- if(!jar||!origin)return '';
- try{return await instanceFace.sessionHeld(jar,origin);}catch{return '';}
-}
-async function sessionCookie(){return cookieIn(activeSession,config.server);}
-/** Is this PIN session BOUND to an account yet? The chrome may only open once it is: its content
- *  frame cannot answer the desktop handoff (Electron injects preloads into the MAIN frame only), so an
- *  unbound session has to stay on the server's own page, which can. Measured 2026-12-06. */
-function sessionBound(){
- return instanceFace.sessionBound({origin:config.server,jar:activeSession,send:(url,init)=>activeSession?activeSession.fetch(url,init):Promise.reject(Error('No connection'))}).catch(()=>false);
-}
-/** THE SESSION A REMEMBERED CONNECTION LIVES IN, WITHOUT BUILDING THE CONNECTION. `connect()` is the
- *  only thing that creates `activeSession`, and it runs when a window is opened — so on the app's own
- *  screens at cold start the only place a live PIN session can be is the persistent partition that
- *  connection uses. The name is computed in ONE place (connectionPartition) and read here, so what
- *  this asks is literally the jar `shellAttach.startURL` consults when it picks a first document. A
- *  launch without an OS keyring has a memory-only partition, which is empty at cold start: no cookie,
- *  no request, the letter tile. */
-function connectionPartition(origin){
- return (persistent()?'persist:':'')+'server-'+crypto.createHash('sha256').update(String(origin)+'\0'+String(typeof company?.key==='function'?company.key():'')).digest('hex').slice(0,24);
-}
-function rememberedSession(origin){
- if(!origin||!company?.authorized())return null;
- try{return session.fromPartition(connectionPartition(origin));}catch{return null;}
+async function sessionCookie(){
+ try{
+  if(!activeSession||!config.server)return '';
+  const rows=await activeSession.cookies.get({name:'sec_session',url:config.server});
+  return rows&&rows[0]?String(rows[0].value||''):'';
+ }catch{return '';}
 }
 // ── ONE DOCUMENT LOAD PER CONNECTION (ticket 2ce8df20) ──────────────────────────────────────────
 // The connected window shows the instance's own `/shell` — the server's document, with its bar in
@@ -552,72 +677,21 @@ const attachedTo=new WeakSet();
 async function attachShell(current){
  if(!current||current.isDestroyed()||win!==current||!config.server)return;
  try{
-  const state=await shellAttach.attach({window:current,origin:config.server,cookie:sessionCookie,bound:sessionBound,load:loadServerPage});
+  const state=await shellAttach.attach({window:current,origin:config.server,cookie:sessionCookie,load:loadServerPage});
   if(state==='loading')attachedTo.add(current);
-  // THE SESSION THAT OPENED THE INSTANCE IS ALSO THE ONE THAT NAMES THE FACE. `waiting` means there
-  // is no PIN session yet, so there is no bound account to draw and the pill keeps its letter tile.
-  if(state==='waiting')unface();
-  else void readAccountFace(config.server);
  }catch(error){explain('Could not open your e-server dashboard',error);}
-}
-// ── THE ACCOUNT THE INSTANCE BOUND THIS WINDOW TO, AND ITS FACE ────────────────────────────────
-// WHY THE APP ASKS THE INSTANCE AT ALL (Owen, 2026-11-29): the picture he uploaded is correct in the
-// instance's chat and People list and there is NO image on the app's account pill. The photo lives in
-// the instance's own face store, served only by `GET /profiles/avatar/<account_id>` on that origin;
-// the accounts-service document the pill used to read cannot know about an upload it never saw. So
-// the app asks the instance, with the connection's own PIN session, exactly as every other surface
-// does — `GET /profiles/me` names the account that session is bound to (never a username, never the
-// document), and desktop/instance-face.cjs is the ONE builder of the address that follows from it.
-//
-// WHY HERE: this process holds the connection's cookie jar, so the read is authenticated without a
-// secret leaving it — and the app's own document (desktop/shell.html) is a `file://` page whose CSP is
-// `img-src 'self' data:` and whose partition holds no PIN cookie, so it can neither fetch that face
-// nor paint a remote `src`. The bytes come back through this process as a `data:` URI, so the
-// renderer makes no request, the CSP is not widened, and no provider CDN is reachable from it. One
-// read per connection, held until the connection changes: a face is not worth a poll.
-/** Forget the face: no bound account, a refusal, or the connection this face belonged to has gone. */
-function unface(){
- if(!accountFace)return;
- accountFace=null;publish({});
-}
-/** ONE READ OF ONE CONNECTION'S FACE, wherever that connection's session lives: the live one once a
- *  window is attached, or the remembered connection's partition on the app's own screens.
- *  `desktop/instance-face.cjs` owns the address, the id and the "no cookie means no request" rule;
- *  this function owns the jar, the transport's headers and the publish. Never throws. */
-async function readAccountFace(origin,{session:jar=activeSession}={}){
- if(!jar||!origin||origin!==config.server)return null;
- if(accountFace&&accountFace.origin===origin&&accountFace.address)return accountFace;
- if(accountFaceReading)return accountFaceReading;
- accountFaceReading=(async()=>{
-  // The connection's own identity header, on every request this jar makes for the face.
-  const send=(url,init={})=>jar.fetch(url,{...init,headers:{...init.headers,[HEADER]:CLIENT}});
-  let face=null;
-  // A refusal, a 404, an unusable body, a timeout or no binding: the letter tile stands.
-  try{face=await bounded(instanceFace.readFace({origin,jar,send}),instanceFace.FACE_TIMEOUT_MS*2,'The account face');}catch{face=null;}
-  // A read that belongs to a connection this app no longer has must not paint on the new one.
-  if(origin!==config.server)return null;
-  accountFace=face;publish({});
-  return face;
- })().finally(()=>{accountFaceReading=null;});
- return accountFaceReading;
-}
-/** THE APP'S OWN SCREENS AT COLD START (the owner's own state, 2026-11-29). A launch lands on the
- *  account/servers window with a remembered server and a live PIN cookie in that connection's
- *  persistent partition, but `activeSession` does not exist yet — only `connect()` creates it — so
- *  nothing used to ask the instance and the pill painted the letter. This resolves the remembered
- *  connection's session and reads the face ONCE, and only when that session actually holds the
- *  instance's PIN cookie: no cookie means no request at all, and the letter stands. */
-async function readRememberedFace(){
- const origin=config.server;
- if(!origin||accountFace)return accountFace||null;
- const jar=activeSession||rememberedSession(origin);
- if(!jar)return null;
- if(!(await cookieIn(jar,origin)))return null;             // not signed in to that instance: nothing to ask
- return readAccountFace(origin,{session:jar});
 }
 /** The document a connection opens with: the shell when this window already holds the PIN session,
  *  the server's own gate when it does not (the PIN is the SERVER's question). */
-const startURL=current=>shellAttach.startURL({origin:config.server,cookie:sessionCookie,bound:sessionBound,window:current});
+const startURL=async current=>{
+ const url=await shellAttach.startURL({origin:config.server,cookie:sessionCookie,window:current});
+ // A FRESH DOCUMENT, NOT A RESTORED ONE. Chromium can bring back the previous page's DOM and
+ // form state for the same URL (measured 2026-11-12: a hung "Unlocking..." screen survived an
+ // app restart while the cookie had already been forgotten). The entry token makes the gate a
+ // new navigation every time, so the PIN screen is the server's current document.
+ const base=String(config.server||'').replace(/\/+$/,'')+'/';
+ return url===base?base+'?entry='+Date.now():url;
+};
 function tellFeed(window,channel,...args){try{if(window&&!window.isDestroyed())window.send(channel,...args);}catch{}}
 /** Resolve the one pending camera question with an answer (or with nothing, when it is dropped). */
 function answerStates(states){
@@ -665,6 +739,14 @@ async function openDeviceFromScreen(){
 /** Answering the screen: remember it, open the device while the screen stays up, then let them in. */
 async function finishPermission(value){
  const current=win;
+ // THE WINDOW'S OWN PHASES (ticket 46c94745). They belong HERE, not beside the constructor: a
+ // listener hung on `current` before its declaration throws a temporal-dead-zone ReferenceError
+ // inside the client's own `client:connect` handler — measured 2026-11-09, the app then never
+ // connected and tests/editor_electron_browser.mjs timed out waiting for its inbox row. A stamp
+ // that breaks the thing it measures is worse than no stamp.
+ current.webContents.on('did-start-loading',()=>boot('did-start-loading'));
+ current.webContents.on('dom-ready',()=>boot('dom-ready'));
+ current.webContents.on('did-finish-load',()=>boot('did-finish-load'));
  if(!current||current.isDestroyed()||!config.server)return;
  const allow=value==='allow';
  mediaGrant={camera:allow,microphone:allow};
@@ -703,7 +785,15 @@ async function permissionScreenNeeded(current){
  *  permission screen or about:blank. `startFeed` awaits the device and the capture window; the
  *  document can move in that time, and a feed created afterwards would belong to no page at all. */
 function connectedDocument(window){
- try{return !!(window&&!window.isDestroyed()&&new URL(window.webContents.getURL()).origin===config.server);}catch{return false;}
+ try{
+  if(!window||window.isDestroyed())return false;
+  const at=new URL(window.webContents.getURL());
+  // THE CONNECTED DOCUMENT IS THE e-app's OWN CHROME now (ticket a3f30715): a local file carrying
+  // the bar and one frame for the instance. It is still "the connected window" - the frame inside
+  // it is what the feed's socket and the camera answers belong to.
+  if(shellAttach.isShell(at.href,config.server))return true;
+  return at.origin===config.server;
+ }catch{return false;}
 }
 async function startFeed(window){
  if(!window||window.isDestroyed()||win!==window)return;
@@ -840,11 +930,34 @@ function permissionFrame(event){
  if(!event.senderFrame||event.senderFrame.url!==pathToFileURL(permissionFile).href)throw Error('This request did not come from the permission screen.');
 }
 function local(event){if(!localFrame(event)||event.senderFrame.url!==pathToFileURL(shellFile).href)throw Error('This action is only available in e-server setup.');}
+/** The server chrome is now an instance document, not a file, so the setup-only `localFrame`
+ *  helper cannot answer for it. It is still this window's main frame and the shell for this
+ *  server — and it carries no secret: the state view names the account, not a token. */
+function chromeFrame(event){
+ if(!win||event.sender!==win.webContents||!event.senderFrame||event.senderFrame!==event.sender.mainFrame)return false;
+ return shellAttach.isShell(event.senderFrame.url,config.server);
+}
 function remote(event){company?.require();if(!config.server||!win||event.sender!==win.webContents||!trusted(event,config.server))throw Error('This request did not come from your e-server.');}
-const preferences=(ses)=>({session:ses,preload:path.join(__dirname,'preload.cjs'),nodeIntegration:false,contextIsolation:true,sandbox:true,webSecurity:true,webviewTag:false,allowRunningInsecureContent:false});
+/** THE CONNECTED SERVER'S PAGE, framed or not. The Company handoff and sign-out are the two page
+ *  actions that MUST work from the shell's frame now that the chrome is ours; `remote` deliberately
+ *  stays main-frame-only for device/media/build controls. This gate is the server's own origin in
+ *  this window and nothing else. */
+function serverFrame(event){
+ company?.require();
+ if(!config.server||!win||event.sender!==win.webContents)throw Error('This request did not come from your e-server.');
+ let from='';try{from=new URL(String(event.senderFrame&&event.senderFrame.url)).origin;}catch{from='';}
+ if(from!==config.server)throw Error('This request did not come from your e-server.');
+}
+// THE PRELOAD MUST RUN IN THE FRAMED SERVER PAGES, not only in the chrome document. The Company
+// handoff is the page's own script calling `window.eServerClient.bindSession`; with Electron's
+// default the preload runs only in the main frame, so every framed page fell back to the sign-in
+// form (measured 2026-11-09: `bridge: undefined` inside /account). Subframe preloads are isolated
+// and sandboxed, and every bridge handler still checks the frame's origin in the main process.
+const preferences=(ses)=>({session:ses,preload:path.join(__dirname,'preload.cjs'),nodeIntegration:false,contextIsolation:true,sandbox:true,webSecurity:true,webviewTag:false,nodeIntegrationInSubFrames:true,allowRunningInsecureContent:false});
 function setupWindow(){
  if(setup&&!setup.isDestroyed()){setup.show();return setup;}
  setup=new BrowserWindow({width:680,height:860,minWidth:360,minHeight:500,autoHideMenuBar:true,backgroundColor:ground(),icon,webPreferences:preferences(session.fromPartition('setup'))});
+ boot('setup-window-created');
  setup.setMenu(null);setup.setMenuBarVisibility(false);
  setup.loadFile(shellFile);setup.webContents.setWindowOpenHandler(()=>({action:'deny'}));
  // EVERY DOCUMENT GETS THE CURRENT STATE ONCE IT HAS LOADED.
@@ -861,50 +974,33 @@ function setupWindow(){
  // reload, so the order of the window and the read no longer decides the screen.
  setup.webContents.on('did-finish-load',()=>publish({}));
  setup.webContents.on('will-navigate',(event,url)=>{if(url!==pathToFileURL(shellFile).href)event.preventDefault();});
+ // COMING BACK FROM STRIPE REFRESHES THE MENU. The payment page is the person's own browser,
+ // so the app is unfocused while they pay; a focus that finds the setup window is the one moment
+ // the list is certainly worth re-reading. Bounded, so alt-tabbing is not a request stream.
+ setup.on('focus',()=>{
+  if(!company?.authorized())return;
+  void refreshTailnet();
+  const now=Date.now();
+  if(now-lastInstanceRefresh<INSTANCE_FOCUS_MIN_MS)return;
+  lastInstanceRefresh=now;
+  void refreshInstances();
+ });
  setup.on('closed',()=>{setup=null;if(!win&&!quitting)app.quit();});return setup;
 }
 function persistent(){return safeStorage.isEncryptionAvailable()&&(!safeStorage.getSelectedStorageBackend||safeStorage.getSelectedStorageBackend()!=='basic_text');}
-/**
- * Show the connected window again on a document that is still theirs.
- *
- * THE SAME PERSON, RETURNING, ON A DOCUMENT WHOSE SESSION MAY BE GONE. A sign-out ends the instance's
- * PIN session too, and the app keeps the connected webContents across it; the shell attach is
- * ONE-SHOT per window, so nothing would ever load that window again. Measured 2026-12-06, twice: after
- * `su`-style sign-out and sign-in the window still showed the chrome document with the server's PIN
- * gate inside its `#shell-frame`, and a journey (and a person) waited 60 s for `#pin` in the window.
- *
- * So every re-entry releases the attach record and loads the server again — which is what decides
- * between the PIN gate and the chrome now. ONE load per re-entry, and there are exactly two doors:
- * `connect()` when the app relinks to the same account, and `connectTo()` when the person picks the
- * server they are already on. Both call this, so they cannot drift.
- */
-async function reopenConnectedWindow(){
- if(!win||win.isDestroyed())return;
- shellAttach.reset(win);
- await loadServerPage(win,await startURL(win)).catch(()=>{});
- if(setup&&!setup.isDestroyed())setup.close();
- win.show();win.focus();
+/** Drop this install's remembered PIN session for the current server. The next load is the gate. */
+async function forgetPin(){
+ try{if(activeSession&&config.server)await activeSession.cookies.remove(config.server,'sec_session');}catch{}
 }
-
 async function connect(){
  // A server switch ends the old connection's engine before anything else happens: a llama-server
  // started under the previous origin is no longer this window's, and its VRAM is not ours to hold.
  localAI?.syncTrust();
  if(!company?.authorized()){accountChanged();return;}
- if(win){
-  if(windowAccount===company.key()){await reopenConnectedWindow();return;}
-  const previous=win;win=null;previous.destroy();
- }
+ if(win){if(windowAccount===company.key()){if(setup)setup.close();await forgetPin();await win.loadURL(config.server.replace(/\/+$/,'')+'/?entry='+Date.now());win.show();return;}const previous=win;win=null;previous.destroy();}
  if(!config.server){publish({phase:'setup',title:'Your e-server.',error:''});setupWindow();return;}
- // A CONNECTION'S FACE DIES WITH THE CONNECTION — here, where a connection is really being built, and
- // never on the early returns above (showing a window that is already connected must not drop its
- // face). Nothing is read at this point: the face is read when the attach proves a PIN session for
- // this origin (attachShell), so a sign-out, a server switch and a window that never gets a session
- // all leave the pill on its letter tile rather than a stale face.
- accountFace=null;accountFaceReading=null;
  const remembered=persistent();
- // ONE AUTHOR FOR THIS NAME: `rememberedSession` reads the same partition on the app's own screens.
- const partition=connectionPartition(config.server);
+ const partition=(remembered?'persist:':'')+'server-'+crypto.createHash('sha256').update(config.server+'\0'+company.key()).digest('hex').slice(0,24);
  activeSession=session.fromPartition(partition);
  // A REMEMBERED ANSWER IS NOT A QUESTION. If this device has already answered for this instance
  // the person is never asked again; the camera simply stays as they chose. Only an instance this
@@ -912,6 +1008,10 @@ async function connect(){
  const decided=mediaDecision(config.server);
  mediaGrant=decided?{camera:decided==='granted',microphone:decided==='granted'}:{camera:null,microphone:null};
  permissionState={state:'',blurred:false};
+ // A PIN session is not a login that survives the client. Every launch and every server
+ // selection starts at the server's gate; the session cookie is minted by that gate and lives
+ // only for this connection.
+ await forgetPin();
  const oldVersion=config.serverVersions?.[config.server];
  if(oldVersion&&updateLevel(oldVersion,VERSION)!=='patch')await activeSession.clearCache();
  if(oldVersion&&updateLevel(oldVersion,VERSION)==='major')await activeSession.clearStorageData();
@@ -963,7 +1063,7 @@ async function connect(){
    }
    return answer((await askMedia()).camera===true);
   }
-  const choice=await dialog.showMessageBox(win,{type:'question',buttons:['Allow','Deny'],defaultId:1,cancelId:1,title:'e-server permission',message:`Allow your e-server to use ${permission==='display-capture'?'screen sharing':'notifications'}?`,detail:config.server});
+  const choice=await dialog.showMessageBox(win,{type:'question',buttons:['Allow','Deny'],defaultId:1,cancelId:1,title:'e-app permission',message:`Allow your e-server to use ${permission==='display-capture'?'screen sharing':'notifications'}?`,detail:config.server});
   if(choice.response===0&&['display-capture'].includes(permission))captureGranted=true;
   answer(choice.response===0);
  });
@@ -978,10 +1078,11 @@ async function connect(){
  },{useSystemPicker:true});
  activeSession.on('will-download',(event,item)=>{
   downloads++;item.once('done',()=>{downloads=Math.max(0,downloads-1);});
-  item.setSaveDialogOptions({title:'Save from e-server',defaultPath:path.join(app.getPath('downloads'),path.basename(item.getFilename()))});
+  item.setSaveDialogOptions({title:'Save from Media',defaultPath:path.join(app.getPath('downloads'),path.basename(item.getFilename()))});
  });
  const bounds=config.bounds&&[config.bounds.width,config.bounds.height].every(n=>Number.isFinite(n)&&n>=360)?config.bounds:{width:1280,height:900};
- win=new BrowserWindow({...bounds,minWidth:360,minHeight:500,autoHideMenuBar:true,backgroundColor:ground(),icon,title:'e-server',show:false,webPreferences:preferences(activeSession)});
+ win=new BrowserWindow({...bounds,minWidth:360,minHeight:500,autoHideMenuBar:true,backgroundColor:ground(),icon,title:'e-app',show:false,webPreferences:preferences(activeSession)});
+ boot('window-created');
  win.setMenu(null);win.setMenuBarVisibility(false);windowAccount=company.key();
  const current=win;
  startIdleLock(current,activeSession,config.server);startBuildWatch(current,activeSession,config.server);
@@ -1011,7 +1112,7 @@ async function connect(){
  });
  current.webContents.on('did-fail-load',(_,code,message,url,mainFrame)=>{if(mainFrame&&code!==-3){publish({phase:'offline',title:'Connection unavailable',message:'Connect to your private network or VPN, then try again.',error:message});setupWindow();current.hide();}});
  current.webContents.on('render-process-gone',()=>{stopFeed('the renderer went away');publish({phase:'offline',title:'Your e-server view stopped',message:'Reconnect to restore the server view.',error:''});setupWindow();current.hide();});
- current.once('ready-to-show',()=>{if(!company.authorized()){current.hide();return;}if(setup)setup.close();if(!process.argv.includes('--hidden-to-tray'))current.show();});
+ current.once('ready-to-show',()=>{boot('ready-to-show');if(!company.authorized()){current.hide();return;}if(setup)setup.close();if(!process.argv.includes('--hidden-to-tray'))current.show();});
  current.webContents.on('before-input-event',(event,input)=>{if(input.type==='keyDown'&&(input.control||input.meta)&&input.key===','){event.preventDefault();changeServer();}});
  current.on('close',event=>{if(!quitting&&tray){event.preventDefault();current.hide();}});
  // EVERY DOCUMENT OF THE CONNECTED WINDOW IS ONE PUBLISHING SESSION: started when it finishes
@@ -1021,9 +1122,38 @@ async function connect(){
  // listener per connection, removed with the window.
  shellCookieListener=(_event,cookie,_cause,removed)=>{
   if(removed||!cookie||cookie.name!=='sec_session'||!cookie.value)return;
-  if(activeSession)void attachShell(current);
+  if(activeSession){
+   // THE PIN CAN LAND WHILE AN EARLIER SHELL LOAD IS IN FLIGHT. That load may have reached
+   // the server before the cookie committed and been answered with the gate; the one-shot
+   // record would then suppress the retry for ever (measured 2026-11-14: the window URL was
+   // /desktop/chrome/ but the document was still the PIN form). A cookie arrival is the
+   // handover, so allow exactly one fresh shell load for it.
+   shellAttach.reset(current);
+   // LOAD THE SHELL ITSELF, not `attachShell`: the gate may currently be served AT the
+   // shell's own URL, so `attach` would see the address and call it already attached.
+   if(config.server)void loadServerPage(current,shellAttach.shellURL(config.server)).catch(()=>{});
+  }
  };
  activeSession.cookies.on('changed',shellCookieListener);
+ // THE PIN COOKIE MUST SURVIVE THE FRAME. The server sets `sec_session` SameSite=Lax; the chrome
+ // is a file:// document, so the framed server pages are cross-site and Chromium refuses to send a
+ // Lax cookie they set (measured 2026-11-09: the cookie existed, the server logged
+ // `session_cookie=False` for every /system request, and the PIN was asked again for ever). A
+ // desktop client's session cookie is deliberately third-party; store it as such, on the way in,
+ // so the page's own handoff/reload already sends it.
+ const normalizeSessionCookie=cookie=>{
+  if(!cookie||cookie.name!=='sec_session'||!cookie.value)return;
+  if(cookie.sameSite==='no_restriction'&&cookie.secure)return;
+  const ses=activeSession;if(!ses)return;
+  void (async()=>{
+   try{
+    // Electron ignores a set over an existing cookie with the same value; remove it first.
+    await ses.cookies.remove(config.server,'sec_session');
+    await ses.cookies.set({url:config.server,name:'sec_session',value:cookie.value,secure:true,httpOnly:true,sameSite:'no_restriction',expirationDate:cookie.expirationDate});
+   }catch{}
+  })();
+ };
+ activeSession.cookies.on('changed',(_event,cookie,_cause,removed)=>{if(!removed)normalizeSessionCookie(cookie);});
  current.once('closed',()=>{if(shellCookieListener&&activeSession)activeSession.cookies.removeListener('changed',shellCookieListener);shellCookieListener=null;});
  current.webContents.on('did-finish-load',async()=>{
   if(win!==current)return;
@@ -1046,8 +1176,10 @@ async function connect(){
  });
  current.on('closed',()=>{if(win===current)stopFeed('the window closed');if(win===current)win=null;if(restartOnClosed){void (async()=>{if(pendingServer){
   config.server=pendingServer;
-  // The person chose a server, so the relaunch opens THAT server rather than the list again.
-  config.openOnStart=pendingServer;}await save();restart();})().catch(error=>explain('Could not restart e-server',error));}});
+  // THE RELAUNCH OPENS THE INSTANCE MENU TOO, never the server it just switched from: the menu
+  // is the first screen of every signed-in boot (Owen, 2026-11-09), and the account's own list
+  // already offers the server it chose. A deep link is the one launch that connects directly.
+  }await save();restart();})().catch(error=>explain('Could not restart e-server',error));}});
  current.on('resize',()=>{if(!current.isMaximized()&&!current.isMinimized()){config.bounds=current.getBounds();void save();}});
  current.webContents.on('will-prevent-unload',async event=>{
   const result=await dialog.showMessageBox(current,{type:'warning',buttons:['Stay','Leave'],defaultId:0,cancelId:0,message:'This page has unsaved work or an active transfer. Leave anyway?'});
@@ -1104,8 +1236,8 @@ async function checkUpdate(startup=false,manual=false){
  try{
   const latest=await probe();
   if(updater.compare(latest,VERSION)>0){
-   if(startup){setupWindow();publish({phase:'checking',title:'Updating e-server',message:'Checking the latest desktop client.',error:''});}
-   await updater.update({current:VERSION,root:UPDATES,runtime:RUNTIME,inspect,apply:false,notify:startup?value=>publish({...value,title:'Updating e-server'}):()=>{}});
+   if(startup){setupWindow();publish({phase:'checking',title:'Updating e-app',message:'Checking the latest desktop client.',error:''});}
+   await updater.update({current:VERSION,root:UPDATES,runtime:RUNTIME,inspect,apply:false,notify:startup?value=>publish({...value,title:'Updating e-app'}):()=>{}});
    failures=0;
    if(startup){await updater.activateStaged({root:UPDATES,current:VERSION,runtime:RUNTIME,inspect});quitting=true;restart();return true;}
    await applyStaged(manual);
@@ -1146,6 +1278,9 @@ async function start(){
  if(process.platform!=='win32')await fs.chmod(HOME,0o700);
  try{config=JSON.parse(await fs.readFile(path.join(HOME,'settings.json'),'utf8'));if(config.server)config.server=serverOrigin(config.server,{development});}catch{config={};}
  if(fixture)config.server=serverOrigin(fixture,{development:true});
+ // The page's one filesystem capability, installed after `config` exists because every handler
+ // checks the configured e-server origin. Tokens live in userData and survive a reboot.
+ new MediaBridge({app,dialog,getWindow:()=>win,getOrigin:()=>config.server,serverFrame}).install(ipcMain);
  // THE LAST ANSWER THE ACCOUNT GAVE, before any window exists: `ground()` reads it for the frame
  // colour Electron paints ahead of the document, and the shell's own blocking script reads it
  // through the preload seam below. A machine with no cache and no session has none of this and
@@ -1153,20 +1288,42 @@ async function start(){
  themePreference=readThemeCache(THEME_CACHE);
  if(app.isPackaged)app.setAsDefaultProtocolClient('e-server');
  Menu.setApplicationMenu(null);
- try{tray=new Tray(icon);tray.setToolTip('e-server');tray.setContextMenu(Menu.buildFromTemplate(trayTemplate()));tray.on('click',show);}catch{}
- ipcMain.handle('client:state',event=>{local(event);return state;});
+ try{tray=new Tray(icon);tray.setToolTip('e-app');tray.setContextMenu(Menu.buildFromTemplate(trayTemplate()));tray.on('click',show);}catch{}
+ // THE APP'S OWN FRAMES ASK THIS: the setup shell and the connected chrome (both file://, main
+ // frame). It carries the account view and the server origin, never a token.
+ ipcMain.handle('client:state',event=>{if(!localFrame(event)&&!chromeFrame(event))throw Error('This action is only available in e-server.');return state;});
  // Choosing an e-server, from the list or from anywhere else. One path, so the switch
  // confirmation, the PIN session partition and the restart-on-switch cannot drift apart.
  ipcMain.handle('client:connect',(event,value)=>{local(event);company.require();return connectTo(value);});
+// THE PIN GATE'S WAY BACK. The server's own unlock screen is the only view with no navigation
+// control; without this a person who does not know the PIN is trapped. The request is accepted
+// from the server's frame only (serverFrame), closes that window's connection, and reopens the
+// account's e-server list. The PIN session is not remembered, so re-entering the same server
+// asks for the PIN again exactly as before.
+ipcMain.handle('client:back-to-servers',async event=>{
+ serverFrame(event);
+ const current=win;
+ win=null;windowAccount=null;activeSession=null;
+ if(current&&!current.isDestroyed())current.destroy();
+ await openServers();
+ return {ok:true};
+});
  ipcMain.handle('client:view',(event,value)=>{
-  local(event);if(!['servers','add'].includes(value))throw Error('Unknown view.');
+  local(event);if(!['servers','add','create','rename','change-plan'].includes(value))throw Error('Unknown view.');
   // The heading is the view's, and it is published from here so a second renderer (or a resume)
   // cannot show one view's title over another view's content.
-  // Both sentences are here, so returning to the list never leaves the add view's instruction
+  // Every sentence is here, so returning to the list never leaves another view's instruction
   // standing over the rows (measured: it did, in the same window).
-  publish({view:value,
-   title:value==='add'?'Add an e-server.':'Your e-servers.',
-   message:value==='add'?'Type the HTTPS address of an e-server you can reach.':'Choose an e-server to connect to. It will ask for its own PIN.'});
+  const copy={
+   servers:['Your e-servers.','Choose an e-server to connect to. It will ask for its own PIN.'],
+   add:['Add an e-server.','Type the HTTPS address of an e-server you can reach.'],
+   create:['Create a new e-server.','Choose a display name, a domain and a plan. The plan is paid through Stripe.'],
+   rename:['Rename your e-server.','Choose the display name other people will see.'],
+   'change-plan':['Change plan.','Choose the plan this instance should use.']}[value];
+  publish({view:value,title:copy[0],message:copy[1]});
+  // THE PLANS ARE READ WHEN THE PAGE NEEDS THEM, not on every list paint: a price list only
+  // matters to a person about to buy, and the catalogue may legitimately be absent.
+  if(value==='create'||value==='change-plan')void refreshPlans();
   return state;
  });
  // The list's four calls answer, they never reject into the page. `local(event)` still throws for
@@ -1175,9 +1332,24 @@ async function start(){
  // in Electron's plumbing ("Error invoking remote method ..."), which is not.
  const answered=work=>async(event,...args)=>{local(event);try{company.require();return await work(...args);}catch(error){return {ok:false,error:sentence(error)};}};
  ipcMain.handle('client:servers-refresh',answered(()=>refreshServers()));
+ ipcMain.handle('client:tailnet-refresh',answered(()=>refreshTailnet()));
  ipcMain.handle('client:servers-add',answered(payload=>addServer(payload||{})));
  ipcMain.handle('client:servers-remove',answered((id,label)=>removeServer(String(id||''),String(label||''))));
  ipcMain.handle('client:servers-use',answered(async id=>{await connectionsClient().touch(String(id||'')).catch(()=>{});return {ok:true};}));
+ // THE INSTANCE MENU'S OWN CALLS. Same door, same answer shape: a refusal is a sentence the view
+ // prints, never an IPC rejection wrapped in Electron's plumbing.
+ ipcMain.handle('client:instances-refresh',answered(()=>refreshInstances()));
+ ipcMain.handle('client:instance-plans',answered(()=>refreshPlans()));
+ ipcMain.handle('client:instance-create',answered(payload=>createInstance(payload||{})));
+ ipcMain.handle('client:instance-rename',answered((id,name)=>renameInstance(String(id||''),String(name||''))));
+ ipcMain.handle('client:instance-plan',answered((id,plan)=>changePlanInstance(String(id||''),String(plan||''))));
+ // THE SETUP BAR'S ACCOUNT ROWS. Before an instance is connected there is no server account
+ // document to frame; the Company account page is the one surface that owns My Profile,
+ // Linked Accounts and Settings, so the row opens it in the OS browser. The URL is fixed here
+ // and the caller names a row, never an address.
+ ipcMain.handle('client:account-page',answered(()=>openExternal('https://easter.company/account/')));
+ ipcMain.handle('client:instance-delete',answered(id=>deleteInstance(String(id||''))));
+ ipcMain.handle('client:instance-leave',answered(id=>leaveInstance(String(id||''))));
  // THE PERMISSION SCREEN'S TWO CALLS (desktop/preload.cjs wires them, so Diana's document carries
  // no script of ours): its answer, and the state to paint. Both are guarded to that one file.
  ipcMain.handle('client:permission-state',event=>{permissionFrame(event);return {...state,permission:permissionState};});
@@ -1198,7 +1370,9 @@ async function start(){
   // own document, and a palette is not a secret. Anything else still gets ''.
   const permissionDocument=win&&!win.isDestroyed()&&event.sender===win.webContents
    &&showingFile(win,permissionFile);
-  if(!permissionDocument&&(!setup||setup.isDestroyed()||event.sender!==setup.webContents))return;
+  const chromeDocument=win&&!win.isDestroyed()&&event.sender===win.webContents
+   &&shellAttach.isShell(win.webContents.getURL(),config.server);
+  if(!permissionDocument&&!chromeDocument&&(!setup||setup.isDestroyed()||event.sender!==setup.webContents))return;
   event.returnValue=themePreference||'';
  });
  // A window that has the person's attention again asks whether the account document changed (a
@@ -1219,8 +1393,8 @@ async function start(){
  // The server page's two bridge actions. `remote(event)` is the existing main-frame-only guard
  // (this exact window, this exact origin): any other renderer gets a refusal, not an answer, and
  // nothing here can be reached from the setup window or from a frame the app did not load.
- ipcMain.handle('client:handoff',(event,next)=>{remote(event);return bindCompanySession(next);});
- ipcMain.handle('client:signout',event=>{remote(event);return endCompanySession();});
+ ipcMain.handle('client:handoff',(event,next)=>{serverFrame(event);return bindCompanySession(next);});
+ ipcMain.handle('client:signout',event=>{serverFrame(event);return endCompanySession();});
  ipcMain.on('client:activity',event=>{try{remote(event);activity=Date.now();idleLock?.activity();}catch{}});
  // ── the live user feed's three doors (desktop/live-feed.cjs, desktop/preload.cjs) ────────────
  // All three are `remote(event)`: only the connected server's own main frame, in this window, may
@@ -1246,30 +1420,50 @@ async function start(){
  // are the other half; both are the app's log, and neither is chrome in the window.
  ipcMain.handle('client:feed-status',event=>{remote(event);return feedStatus;});
  ipcMain.on('client:signin-finished',event=>{try{remote(event);externalAuth=false;}catch{}});
+ boot('company-init-start');
  const accounts=await initializeCompany();
+ boot('company-init-done');
  ipcMain.handle('company:login',async(event,identifier,password)=>{local(event);await company.login(identifier,password);await afterCompany();return company.view();});
  ipcMain.handle('company:provider',async(event,provider)=>{local(event);if(!['microsoft','google','steam','discord'].includes(provider))throw Error('Choose a sign-in provider.');await company.signIn(provider);await afterCompany();return company.view();});
  ipcMain.handle('company:providers',event=>{local(event);return accounts.providers();});
  ipcMain.handle('company:finish',async(event,username,password)=>{local(event);await company.finish(username,password);await afterCompany();return company.view();});
  ipcMain.handle('company:cancel',event=>{local(event);company.cancel();});
- ipcMain.handle('company:signout',event=>{local(event);return signOutCompany();});
+ // SIGN OUT IS THE SAME ACTION IN BOTH DOCUMENTS. The setup shell and the connected chrome are
+ // both the app; the chrome's account menu calls this from a file:// main frame, which `local`
+ // (shell.html only) refused. Allow the app's own chrome, and nothing else.
+ ipcMain.handle('company:signout',event=>{
+  let setupFrame=false;
+  try{setupFrame=localFrame(event)&&event.senderFrame.url===pathToFileURL(shellFile).href;}catch{}
+  let chromeFrame=false;
+  try{chromeFrame=!!(win&&!win.isDestroyed()&&event.sender===win.webContents&&event.senderFrame===event.sender.mainFrame&&shellAttach.isShell(win.webContents.getURL(),config.server));}catch{}
+  if(!setupFrame&&!chromeFrame)throw Error('This action is only available in e-server.');
+  return signOutCompany();
+ });
  await company.restore();
+ boot('company-restored');
  // THE ENGINE'S TRUST LIST IS A FUNCTION, NOT A SNAPSHOT: `config.server` is the server this person
  // connected to, and it changes when they switch servers. Every bridge call re-reads it, and the
  // engine stops on navigation away from that origin, on window destroy and on quit.
  localAI=createLocalAI({app,ipcMain,BrowserWindow,debug:DEBUG_MODE,trustedOrigins:()=>[config.server].filter(Boolean)});
  // A previous run may have died holding VRAM: adopt its engine if it is still healthy, kill it if not.
  await localAI.recover().catch(()=>{});
+ boot('local-ai-recovered');
  ready=true;const link=process.argv.find(v=>v.startsWith('e-server:'));
  if(link){await receiveLink(link);if(!config.server)return;}
+ boot('update-check-start');
  if(await checkUpdate(true))return;
- // A relaunch that a server choice caused opens that server; every other start opens the list.
- const open=config.openOnStart;
- if(open&&open===config.server){delete config.openOnStart;await save();await connect();}
- else if(company?.authorized())await afterCompany();else await connect();
+ boot('update-check-done');
+ // THE INSTANCE MENU IS ALWAYS THE FIRST SCREEN OF A SIGNED-IN LAUNCH. Owen, 2026-11-09:
+ // "e-server instance selection menu should always be the first screen a signed in user sees
+ // once the app has booted or the user just signed in." So the remembered server is a memory the
+ // list offers, never a place the app opens on its own. `openOnStart` is retired here, and an
+ // older settings file that still carries it is cleaned on the way in.
+ if(config.openOnStart){delete config.openOnStart;await save();}
+ if(company?.authorized())await afterCompany();else await connect();
+ boot('first-window-requested');
  schedule();
 }
-app.on('before-quit',()=>{quitting=true;clearTimeout(pollTimer);auth?.abort();company?.cancel();
+app.on('before-quit',()=>{quitting=true;clearTimeout(pollTimer);instancePoller.stop();auth?.abort();company?.cancel();
  // the camera window is `show:false` and would otherwise keep the app's window count above zero
  try{if(captureWindow&&!captureWindow.isDestroyed())captureWindow.destroy();}catch{}
  captureWindow=null;captureReady=null;stopFeed('the app is quitting');});

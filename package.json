@@ -1,7 +1,7 @@
 {
   "name": "e-app",
-  "version": "1.0.28",
-  "description": "The private e-server desktop client",
+  "version": "1.0.70",
+  "description": "e-server Desktop Client",
   "main": "desktop/bootstrap.cjs",
   "type": "commonjs",
   "private": true,
@@ -10,14 +10,15 @@
   "homepage": "https://easter.company/",
   "scripts": {
     "start": "electron .",
-    "test": "node --test tests/*.test.cjs",
+    "test": "node --test --test-force-exit tests/*.test.cjs",
     "build:local-ai": "node scripts/build-local-ai.cjs",
     "test:navigation": "electron --no-sandbox scripts/navigation-smoke.cjs",
     "pack": "npm run build:local-ai && electron-builder --dir",
     "pack:debug": "npm run build:local-ai && node scripts/pack-debug.cjs",
     "dist:linux": "npm run build:local-ai && electron-builder --linux AppImage deb pacman --x64 --publish never",
     "dist:windows": "npm run build:local-ai && electron-builder --win nsis --x64 --publish never",
-    "test:servers": "electron --no-sandbox scripts/shell-servers.cjs"
+    "test:servers": "electron --no-sandbox scripts/shell-servers.cjs",
+    "test:instances": "electron --no-sandbox tests/instance-menu-journey.cjs"
   },
   "devDependencies": {
     "electron": "44.7.2",
@@ -25,8 +26,8 @@
   },
   "build": {
     "appId": "ltd.easter.eserver",
-    "productName": "e-server",
-    "copyright": "Copyright © 2026 Easter LTD. All rights reserved.",
+    "productName": "e-app",
+    "copyright": "Copyright \u00a9 2026 Easter LTD. All rights reserved.",
     "asar": true,
     "directories": {
       "output": "release"
@@ -47,7 +48,7 @@
     ],
     "protocols": [
       {
-        "name": "e-server connection",
+        "name": "e-app connection",
         "schemes": [
           "e-server"
         ]
@@ -64,7 +65,17 @@
       "executableName": "e-server-client",
       "artifactName": "Easter-e-server-Linux-${arch}.${ext}",
       "maintainer": "Easter LTD",
-      "synopsis": "Your private e-server desktop client"
+      "synopsis": "e-server Desktop Client",
+      "description": "e-app is the private e-server desktop client.",
+      "desktop": {
+        "entry": {
+          "Name": "e-app",
+          "GenericName": "e-server Desktop Client",
+          "Comment": "The private e-server desktop client",
+          "StartupWMClass": "e-app"
+        }
+      },
+      "syncDesktopName": true
     },
     "pacman": {
       "depends": [
@@ -104,7 +115,8 @@
         "nsis"
       ],
       "icon": "desktop/icon.png",
-      "artifactName": "Easter-e-server-Windows-${arch}.${ext}"
+      "artifactName": "Easter-e-server-Windows-${arch}.${ext}",
+      "executableName": "e-server"
     },
     "nsis": {
       "oneClick": false,
@@ -112,7 +124,8 @@
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
-      "shortcutName": "e-server"
+      "shortcutName": "e-app"
     }
-  }
+  },
+  "desktopName": "e-app.desktop"
 }

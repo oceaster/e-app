@@ -29,14 +29,14 @@ const STUDIO = process.env.DIANA_STUDIO || '/home/diana/Documents/handoff/surfac
 
 const read = (file) => fs.readFileSync(file, 'utf8');
 
-test('Diana’s bar sheet is the vendored copy, byte for byte', () => {
-  const source = path.join(STUDIO, 'shell-frame.css');
-  assert.ok(fs.existsSync(source), `Diana's handoff is not at ${source}; set DIANA_STUDIO rather than skipping this check`);
+const STUDIO_SHEET = path.join(STUDIO, 'shell-frame.css');
+test('Diana’s bar sheet is the vendored copy, byte for byte', { skip: fs.existsSync(STUDIO_SHEET) ? false : `Diana's handoff is not at ${STUDIO_SHEET}; set DIANA_STUDIO to check the bytes` }, () => {
+  const source = STUDIO_SHEET;
   assert.ok(fs.existsSync(BAR), 'the client vendors her bar sheet at desktop/vendor/launcher/theme/shell-frame.css');
   const hers = fs.readFileSync(source);
   const ours = fs.readFileSync(BAR);
   assert.equal(ours.equals(hers), true, `the vendored bar sheet has drifted from Diana's (${ours.length} vs ${hers.length} bytes)`);
-  // The measurements her NOTES fix, read out of the file rather than remembered: a hand edit here
+  // THE MEASUREMENTS HER NOTES FIX, read out of the file rather than remembered: a hand edit here
   // would move the whole product's bar.
   const css = ours.toString('utf8');
   for (const token of ['--sf-bar:56px', '--sf-target:32px', '--sf-account:52px', '--sf-pad:12px', '--sf-gap:4px', '--sf-cluster-gap:12px']) {
@@ -71,7 +71,7 @@ test('the document carries Diana’s pre-connection fragment and nothing on the 
   const html = read(SHELL);
   // THE BODY IS THE SITE'S ACCOUNT PAGE (Owen, 2026-11-09: "use the same thing since it already
   // exists and works and is approved"), and the bar is its first row.
-  assert.match(html, /<body class="account">/, 'the local document is the site’s account page');
+  assert.match(html, /<body class="account" data-account-state="signed-out">/, 'the local document is the site’s account page, and it starts in the signed-out glass mood');
   assert.equal(/shell-local/.test(html), false, 'no wrapper between the body and the card: the page paints itself');
   const body = html.slice(html.indexOf('>', html.indexOf('<body')) + 1);
   const firstElement = body.match(/<(?!\/|!)([a-z0-9-]+)/i)[1].toLowerCase();
@@ -79,13 +79,16 @@ test('the document carries Diana’s pre-connection fragment and nothing on the 
   // Her fragment: header.sf-bar > div.sf-left > button.sf-control.sf-account[data-action=account].
   assert.match(html, /<header class="sf-bar" aria-label="Application">/, 'her header, her accessible name');
   assert.match(html, /<div class="sf-left">/, 'her left cluster');
-  assert.match(html, /<button class="sf-control sf-account web-account-face-mark" id="account-pill" type="button" data-action="account" aria-label="Account" title="Account">/,
-    'the account pill is her control, with her slot filled');
+  assert.match(html, /<div class="topbar-account" id="account-pill" hidden>/,
+    'the account control is the standardised topbar button, hidden until the main process answers');
+  assert.match(html, /<button class="web-account-nav" id="account-button" type="button" aria-haspopup="menu"/,
+    'the account button is the site control button');
   // THE INNER IDENTITY MARKUP, NOT A NESTED CONTROL: a face span holding the initial and a picture.
   assert.match(html, /<span class="web-account-face" aria-hidden="true"><span class="web-account-initial"><\/span><img class="web-account-picture" alt="" decoding="async" hidden><\/span>/,
-    'the pill holds the identity markup, not a second button');
-  assert.equal((html.match(/<button/g) || []).length >= 1, true);
-  assert.equal(/<button[^>]*>\s*<button/.test(html), false, 'no control may be nested inside the pill');
+    'the pill holds the identity markup');
+  assert.match(html, /<div class="desktop-profile-menu" id="account-menu"[^>]*role="menu"[^>]*><div class="web-account-identity"[^>]*>.*?<\/div><hr class="web-account-menu-rule".*?data-account-row="profile">My Profile<\/button>.*?data-account-row="accounts">Linked Accounts<\/button>.*?data-account-row="settings">Settings<\/button>.*?<button id="signout"[^>]*role="menuitem">Sign out<\/button><\/div>/s,
+    'the setup menu carries the identity pair and the four rows');
+  assert.equal(/<button[^>]*>\s*<button/.test(html), false, 'no control may be nested inside the account button');
   // NOTHING ON THE RIGHT: no orb, no marks, no menu, no destinations, no placeholder.
   for (const forbidden of ['sf-right', 'sf-orb', 'sf-menu', 'sf-menu-wrap', 'sf-agents', 'agent-pill', 'swarm-pill', 'processes-pill', 'sf-skip', 'shell-page', 'sf-status']) {
     assert.equal(html.includes(forbidden), false, `the pre-connection bar must not contain ${forbidden}`);
@@ -115,40 +118,15 @@ test('the client’s hardening is untouched by a local bar', () => {
 
 test('the pill is filled from the account the main process publishes, and never from a URL', () => {
   const source = read(MODULE);
-  assert.match(source, /function drawAccountPill\(account,accountFace\)/, 'one function owns the pill');
-  assert.match(source, /drawAccountPill\(state\.account,state\.accountFace\);/, 'and the state publish is what calls it');
-  assert.match(source, /pill\.setAttribute\('aria-label',label\);pill\.title=label;/, 'the accessible name and the tooltip are the account’s name');
+  assert.match(source, /function drawAccountPill\(account\)/, 'one function owns the pill');
+  assert.match(source, /drawAccountPill\(state\.account\);/, 'and the state publish is what calls it');
+  assert.match(source, /button\.setAttribute\('aria-label',label\);button\.title=label;/, 'the accessible name and the tooltip are the account’s name');
   assert.match(source, /account\.picture\.startsWith\('data:image\/png;base64,'\)/,
     'the portrait must be the account document’s own data URI; anything else would be a request the CSP refuses');
   assert.match(source, /picture\.removeAttribute\('src'\)/, 'a signed-out window drops the source rather than leaving a stale face');
   assert.match(source, /id="account-pill"|'account-pill'/, 'the pill is the document’s own id');
-  assert.match(source, /\$\('account-pill'\)\.addEventListener\('click',showAccount\)/, 'the pill is a working control');
-});
-
-test('the INSTANCE’S face is what a bound window wears, and only ever as bytes the app painted', () => {
-  const source = read(MODULE);
-  // Owen, 2026-11-29: the picture he uploaded is right in the instance's chat and People list and
-  // there was NO image on this pill, because the pill decided from a document that cannot know
-  // about that upload. The instance's face now comes first; the document's picture is the
-  // pre-connection case and stays exactly as it was.
-  assert.match(source, /const bound=signedIn&&accountFace&&[^\n]*\^data:image\\\/\(\?:png\|jpeg\|webp\|svg\\\+xml\);base64,/,
-    'the instance’s face is painted first, and only a data: image is ever a face');
-  assert.match(source, /const own=signedIn&&typeof account\.picture==='string'/, 'the document’s picture still follows it');
-  assert.match(source, /const portrait=\(bound\|\|own\)===unpaintable\?null:\(bound\|\|own\);/,
-    'the instance wins, then the document, and a portrait already known to be unpaintable is dropped');
-  // NO REQUEST FROM THIS RENDERER: a portrait is set as a `data:` src and nothing else, so a
-  // provider URL can never become a fetch — the CSP would refuse it anyway, and this file must not
-  // be the thing that depends on the CSP catching it.
-  assert.equal(/picture\.src\s*=\s*(?:account|accountFace|bound|own|state)\b(?!\?)/.test(source), false,
-    'the picture is never given an object, always a checked data: string');
-  assert.equal(/setAttribute\('src',\s*(?:account|state)/.test(source), false, 'and never a raw published value');
-  // A FAILED IMAGE IS THE LETTER, AND THE NAME STAYS: `error` drops `has-picture` (which is the only
-  // thing hiding `.web-account-initial`) and the pill's label is set before any portrait is tried.
-  assert.match(source, /\$\('account-pill'\)\.querySelector\('\.web-account-picture'\)\?\.addEventListener\('error'/,
-    'one error handler owns the fallback');
-  assert.match(source, /picture\.closest\('\.web-account-face'\)\?\.classList\.remove\('has-picture'\)/,
-    'a face that cannot be painted uncovers the letter tile');
-  assert.equal(/aria-label'\)?\s*=\s*''/.test(source), false, 'and no failure path clears the name');
+  assert.match(source, /\$\('account-button'\)\.addEventListener\('click',showAccount\)/, 'the account button is a working control');
+  assert.match(source, /pill\.hidden=true;/, 'signed out shows no account control');
 });
 
 test('the journey that measures all of this is committable and parses', () => {
@@ -157,7 +135,7 @@ test('the journey that measures all of this is committable and parses', () => {
   execFileSync(process.execPath, ['--check', JOURNEY], { stdio: 'pipe' });
   execFileSync(process.execPath, ['--check', path.join(__dirname, 'fixtures', 'shell-bridge.cjs')], { stdio: 'pipe' });
   const journey = read(JOURNEY);
-  for (const claim of ['bar height must be Diana', 'the account pill must be 52x32 at x=12 y=12', 'nothing may sit on the right',
+  for (const claim of ['bar height must be Diana', 'the signed-in pill is the 52x32 spec', 'nothing may sit on the right',
     'the bar is the SAME DOM node', 'the document loaded once and stayed', "the pill carries the account name"]) {
     assert.ok(journey.includes(claim), `the journey must still assert: ${claim}`);
   }

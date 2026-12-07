@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en" class="web-mode">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<!-- THE e-app OWNS THIS DOCUMENT. Owen, 2026-11-09: "simply remove the top nav bar from e-server,
+     and make sure all it's code and functionality is moved to e-app." It is a file in app.asar, not
+     an e-server route: the bar and the one frame are ours, the pages are the server's.
+     CSP: `frame-src https:` is the one allowance a chrome that frames an instance needs; the code
+     below only ever points the frame at the configured instance origin plus a registry href. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; frame-src https: http://127.0.0.1:* http://localhost:*; connect-src 'self'">
+<title>e-server</title>
+<link rel="stylesheet" href="vendor/launcher/theme/theme.css">
+<link rel="stylesheet" href="vendor/launcher/theme/launcher-bindings.css">
+<link rel="stylesheet" href="vendor/launcher/theme/launcher-light.css">
+<link rel="stylesheet" href="vendor/launcher/theme/launcher-light-adapter.css">
+<link rel="stylesheet" href="vendor/launcher/theme/shell-frame.css">
+<link rel="stylesheet" href="vendor/launcher/theme/account-control.css">
+<link rel="stylesheet" href="/profiles/assets/account-host.css">
+<link rel="stylesheet" href="chrome-adapter.css">
+<link rel="stylesheet" href="/dialog/assets/dialog.css">
+<link rel="stylesheet" href="/profiles/assets/profile.css">
+<script src="vendor/launcher/theme/theme-early.js"></script>
+<script src="chrome-boot.js" defer></script>
+<script src="chrome-host.js" defer></script>
+</head>
+<body class="shell-frame" data-connection="connected" data-content-state="loading">
+<a class="sf-skip" href="#shell-content" data-action="focus-content">Skip to content</a>
+<header class="sf-bar" id="shell-bar" aria-label="Application">
+ <div class="sf-left">
+  <div class="topbar-account" id="shell-account" data-account-name="" data-account-username="" data-account-avatar="" data-microsoft="1"></div>
+  <nav class="sf-agents" aria-label="Agent views">
+   <a class="sf-control agent-pill" href="/agent/harness" data-destination="agents" aria-label="Agents" title="Agents"><svg class="harness-mark" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path class="harness-outline" d="M12 3 22 21H2Z"/><path class="harness-trace" pathLength="60" d="M12 3 22 21H2Z"/><circle class="harness-core" cx="12" cy="15" r="2.2"/></svg><span class="harness-label agent-pill-word">Agents</span></a>
+   <a class="sf-control swarm-pill" href="/agent/harness/epsilons" data-destination="swarm" aria-label="Swarm" title="Swarm"><svg class="epsilon-mark" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path class="epsilon-outline" d="M18 5.5C15 2.5 6 3.5 6 8.3C6 10.5 8.4 12 12 12H16M12 12C8.2 12 5 13.3 5 16.4C5 21 14 22 18.5 18.3"/><path class="epsilon-trace" pathLength="80" d="M18 5.5C15 2.5 6 3.5 6 8.3C6 10.5 8.4 12 12 12H16M12 12C8.2 12 5 13.3 5 16.4C5 21 14 22 18.5 18.3"/><circle class="epsilon-core" cx="12" cy="12" r="1.7"/><g class="epsilon-orbit"><circle cx="4" cy="5" r="1"/><circle cx="21" cy="10" r=".8"/><circle cx="17" cy="22" r=".8"/></g></svg><span class="epsilon-label agent-pill-word">Swarm</span></a>
+   <a class="sf-control processes-pill" href="/agent/harness/processes" data-destination="processes" data-process-state="quiet" aria-label="Processes" title="Processes"><svg class="zeta-mark" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path class="zeta-outline" d="M5 5H19L5 19H19"/><path class="zeta-trace" pathLength="60" d="M5 5H19L5 19H19"/><circle class="zeta-core" cx="12" cy="12" r="1.7"/></svg><span class="processes-pill-label">Processes</span></a>
+  </nav>
+ </div>
+ <nav class="sf-right" aria-label="Application views">
+  <a class="sf-control" id="nav-messages" href="/agent/harness/people" data-destination="messages" aria-label="Messages" title="Messages"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a7 7 0 0 1-7 7H8l-4 3v-4.2A7 7 0 0 1 9 4h4a7 7 0 0 1 7 7z"/><path d="M8 10h8M8 14h5"/></svg></a>
+  <a class="sf-control" id="nav-storage" href="/system/file-storage" data-destination="storage" aria-label="File Storage" title="File Storage"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></a>
+  <div class="sf-menu-wrap">
+   <button class="sf-control" id="shell-menu-button" type="button" aria-label="Menu" title="Menu" aria-expanded="false" aria-controls="shell-menu" data-action="toggle-menu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
+   <div class="sf-menu" id="shell-menu" hidden>
+          <a href="/system" data-destination="system">System</a>
+          <a href="/security/monitors" data-destination="security">Security</a>
+          <a href="/system/billing" data-destination="billing">Billing</a>
+          <a href="/system/events" data-destination="events">Events</a>
+          <a href="/system/permissions" data-destination="permissions">Permissions</a>
+   </div>
+  </div>
+ </nav>
+</header>
+<main class="sf-content" id="shell-content" tabindex="-1" aria-label="Page content" aria-busy="true">
+ <section class="sf-status" id="shell-status" aria-labelledby="shell-status-heading">
+  <div class="sf-status-inner">
+   <h1 id="shell-status-heading" tabindex="-1">Opening</h1>
+   <p id="shell-status-detail">Waiting for the page.</p>
+   <button type="button" data-action="retry-content" hidden>Try again</button>
+  </div>
+ </section>
+ <iframe id="shell-frame" name="shell-frame" title="Page content" src="about:blank" loading="eager" referrerpolicy="same-origin" hidden></iframe>
+</main>
+<p id="shell-announce" class="sf-announce" role="status" aria-live="polite" aria-atomic="true"></p>
+<div class="sf-loading" id="shell-loading" role="status" aria-live="polite" hidden><span class="sf-loading-spinner" aria-hidden="true"></span><span>Loading…</span></div>
+<script src="account-mount.js" defer></script>
+</body>
+</html>

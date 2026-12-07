@@ -19,7 +19,6 @@ test('the app ships the client and not its readable sources', () => {
     'package.json',
     'desktop/main.cjs',
     'desktop/shell.html',
-    'desktop/instance-face.cjs',
     'desktop/local-ai/dist/local-ai.cjs',
     'desktop/local-ai/ATTRIBUTION.md',
   ]) {

@@ -1,7 +1,76 @@
 # e-app backlog
 
+## `main` is the real line again, and release lineage is a gate (2026-12-07)
+
+The client shipped 1.0.70 while `main` read 1.0.28: all 71 commits after 2026-11-08, and every
+tag from 1.0.29 to 1.0.70, lived only on `ticket/chrome-owns-bar`. An installed app was newer than
+the branch of record, and nothing measured it. Merged here (`--no-ff`), so `main` carries the
+chrome-owns-bar line and `package.json` reads 1.0.70.
+
+`scripts/check-version-lineage.cjs` is the gate that would have caught it, and `npm test` runs it
+from `tests/version-lineage.test.cjs`: every `client-v*` tag must be an ancestor of the branch of
+record (default `origin/main`), and that branch's `package.json` may never read below the newest
+tag. It says so by name when it cannot measure (a shallow clone carries no tags) rather than
+passing silently, and its fixtures build the exact defect — a tag on an unmerged branch, a stale
+`package.json` — and require it to refuse them.
+
+Leftovers of the abandoned main line are gone with it: `desktop/instance-face.cjs` and its test
+(the chrome's own `shell.mjs` paints the face), and the stale `release/` tree whose packed gates
+were measuring yesterday's artifact instead of this morning's code. Those two packed tests SKIP
+without a packed app; that is honest, and `npm run pack` before a release is what measures it.
+
 Pending work for the desktop client, with what "done" means. Rules live in `README.md` and
 `docs/COMPANY_LOGIN.md`; this file is what is left, not what is true.
+
+## The instance menu (2026-11-09, client built and measured; the cloud half is NOT deployed)
+
+Owen, 2026-11-09, in one message: the top bar is glassy while nobody is signed in and must look
+exactly like the legacy SSR bar (whose server-side copy is removed); the login page must respond;
+the instance menu is always the first screen after boot or sign-in; every instance has a display
+name and a domain; the owner can rename, delete (plan cancels at the end of the paid period) and
+create one through a plan + Stripe page; a member can leave, which removes that account's records
+and the row.
+
+Landed in this tree: the pre-connection fragment restored (the missing `#account-pill` was the
+login page's crash: `shell.mjs` threw before it ever subscribed to state), the signed-out glass
+(`shell-bar-adapter.css`, keyed on `body[data-account-state]`), `desktop/instances.cjs` (the
+frozen `/v2/accounts/instances` + `/v2/accounts/instance-plans` contract), the six IPC calls, the
+merged menu (cloud instances join the account's connections by hostname), the create and rename
+pages, and the removal of the `openOnStart` auto-connect so a boot always lands on the menu.
+Measured: `tests/instance-menu-journey.cjs` (real window: rows, role actions, both pages, the
+glass) and `tests/instances.test.cjs` (the transport); `npm test` green.
+
+STILL OWED, in the order it blocks the feature:
+
+1. **The cloud routes are DEPLOYED (2026-11-09).** `EasterServerCloudStack` is
+   UPDATE_COMPLETE with **20** routes (the subscription webhook is the twentieth); all six
+   instance-menu routes answer 401 `invalid_session` unauthenticated, so they are live. The owner-index migration has run (account 3 ->
+   `easter-server`). The client's "not available yet" sentence is now the fallback for a
+   service that is down, not the normal state.
+2. **The test catalogue is CONFIGURED** from easter.company's plan carousel: Personal
+   $39.99, Professional $99.99, Family $18.99 (the minimum subscription, pay-as-you-go).
+   `GET /v2/accounts/instance-plans` answers `configured: true`, `mode: test`, and a
+   subscription Checkout Session was opened and expired against the real test key. Business is
+   deliberately unset (custom/contact plan). The production switch is a catalogue in
+   `production` mode plus `EASTER_STRIPE_MODE=production`; no app change.
+3. **The billing lifecycle is LIVE, and the client follows it (1.0.29, 2026-11-09).** The
+   cloud webhook activates a paid instance (measured: a test-card Checkout moved a real row
+   `pending -> active` in about five seconds), and the hourly cloud reaper purges an instance
+   once its recorded deadline arrives. The client polls while any row is `pending`
+   (`desktop/instances-poll.cjs`, bounded to 10 minutes, stops when none is) so the menu
+   flips to the plan without a manual refresh, and `DELETE` still records
+   `cancel_at_period_end` + `deletion.scheduledFor`. **One external blocker:** the current
+   Stripe key is agent-tagged, so Stripe pauses the cancellation call for human approval; a
+   non-agent key (or approving the request in the Dashboard) is required before the live
+   delete step completes. The hosting plane still does not provision a running e-server, so
+   an "active" instance is a record + plan, not a deployed box.
+4. **No cap on plans per account** (Owen, 2026-11-09). The cloud's one-instance claim and its
+   `account_owns_an_instance` refusal are deleted, so the menu's create action is honest for an
+   account that already owns an instance; several owned instances are listed together.
+5. **The legacy bar's visual parity** is Diana's vendored sheet, byte for byte, and the chrome
+   already draws it; the server's `/shell` route is gone and `/shell` answers 404. What is still
+   worth measuring is the connected chrome against the pre-removal server bar on a real instance,
+   which this session could not do because AWS and the live client credentials were unavailable.
 
 ## Live user feeds: the client half (2026-11-06, on `ticket/eapp-live-feeds`, not merged)
 

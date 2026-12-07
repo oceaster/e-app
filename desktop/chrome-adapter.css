@@ -1,0 +1,330 @@
+/* THE HOST'S HALF OF THE e-app'S OWN CHROME — and the only stylesheet this document adds to
+ * Diana's. Her sheet (desktop/vendor/launcher/theme/shell-frame.css, `cmp` clean) is the design:
+ * the 56px row, the 52x32 pill at 12,12, the 32px controls, the wait pane, the gradient ground.
+ * What is here is only what her sheet cannot know about a document that lives in `app.asar`:
+ *
+ * 1. THE ANNOUNCEMENT LINE the controller appends (`p.sf-live`): visually hidden, because it is
+ *    for a screen reader and a painter must not see it.
+ * 2. THE FACE INSIDE HER PILL SLOT: the existing account control's inner identity markup, whose
+ *    rules live in the launcher site's web.css — not vendored here — copied value for value
+ *    (site/web.css:25-35).
+ * 3. NOTHING ELSE. No colour, no size and no spacing of her bar is restated.
+ */
+.sf-live {
+  position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0;
+  overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; border: 0;
+}
+.sf-account .web-account-face {
+  position: relative; flex: none; display: grid; place-items: center;
+  width: var(--sf-target); height: var(--sf-target);
+  border-radius: 4px; overflow: hidden;
+  background: #536b66; color: #eedbb2;
+  font-size: 20px; font-weight: 700; line-height: 1; text-transform: uppercase;
+}
+.sf-account .web-account-face-mark { background: #536b66 url(icon.png) center/76% no-repeat; }
+.sf-account .web-account-face.has-picture .web-account-initial { visibility: hidden; }
+.sf-account .web-account-picture { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+
+/* THE THREE MARKS, PAINTED BY THE RULES THEY WERE DRAWN FOR. The server used to ship these with
+   its pages; the chrome does not load those pages' sheets, so the raw SVG defaulted to filled
+   shapes (measured 2026-11-09). These are the legacy rules, value for value, recovered from
+   api/page_utils.py's HARNESS_CSS and api/worker_nav.py's epsilon block at e-server
+   e3a4e7151d^ (the commit that deleted the bar's host half), plus
+   api/profile_assets/processes-pill.css for Zeta. THE PILL CLASSES DIFFER ONLY IN NAME: the
+   server's `.harness-button` / `.epsilon-button` are this document's `.agent-pill` /
+   `.swarm-pill`, and `.processes-pill` is unchanged.
+
+   AT REST the marks are exactly the bar the legacy server drew: Delta's outline at .55 with its
+   core dot at .55 and a 2px glow, Epsilon's orbit hidden, Zeta's core hidden and its outline at
+   .25 (quiet). The state rules are ported whole even though the chrome does not yet poll for a
+   state, so a state painted later looks the way it always did. */
+
+/* ── Delta: the Agents pill ─────────────────────────────────────────────────────────────── */
+.sf-bar .harness-mark {
+  display: block; width: var(--sf-mark); height: var(--sf-mark);
+  overflow: visible; fill: none; stroke: currentColor;
+  stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round;
+}
+.sf-bar .harness-outline { opacity: .55; }
+.sf-bar .harness-trace { opacity: 0; stroke-width: 2; stroke-dasharray: 12 48; }
+.sf-bar .harness-core {
+  stroke: none; fill: currentColor; opacity: .55;
+  transform-origin: 12px 15px; filter: drop-shadow(0 0 2px currentColor);
+}
+.sf-bar .agent-pill[data-state="running"] { color: var(--sf-accent); }
+.sf-bar .agent-pill[data-state="running"] .harness-trace { opacity: 1; }
+.sf-bar .agent-pill[data-state="running"] .harness-core { opacity: 1; }
+.sf-bar .agent-pill[data-state="idle"] { color: var(--sf-accent); }
+.sf-bar .agent-pill[data-state="idle"] .harness-outline { opacity: .85; }
+.sf-bar .agent-pill[data-state="idle"] .harness-core {
+  opacity: 1; fill: #e8ddff;
+  filter: drop-shadow(0 0 2px currentColor) drop-shadow(0 0 4px var(--sf-accent));
+}
+.sf-bar .agent-pill[data-state="closed"] .harness-core { opacity: .2; }
+
+/* ── Epsilon: the Swarm pill ────────────────────────────────────────────────────────────── */
+.sf-bar .epsilon-mark {
+  display: block; width: var(--sf-mark); height: var(--sf-mark);
+  overflow: visible; fill: none; stroke: currentColor;
+  stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round;
+}
+.sf-bar .epsilon-outline { opacity: .55; }
+.sf-bar .epsilon-trace { opacity: 0; stroke-width: 2; stroke-dasharray: 12 68; }
+.sf-bar .epsilon-core {
+  fill: currentColor; stroke: none; opacity: .25;
+  filter: drop-shadow(0 0 3px currentColor);
+}
+.sf-bar .epsilon-orbit { fill: currentColor; stroke: none; opacity: 0; transform-origin: 12px 12px; }
+.sf-bar .swarm-pill[data-state="running"],
+.sf-bar .swarm-pill[data-state="idle"] { color: var(--sf-accent); }
+.sf-bar .swarm-pill[data-state="running"] .epsilon-trace,
+.sf-bar .swarm-pill[data-state="running"] .epsilon-orbit { opacity: 1; }
+.sf-bar .swarm-pill[data-state="running"] .epsilon-core,
+.sf-bar .swarm-pill[data-state="idle"] .epsilon-core { opacity: 1; }
+.sf-bar .swarm-pill[data-state="idle"] .epsilon-core { fill: #e8ddff; }
+.sf-bar .swarm-pill[data-state="queued"] { color: #e3b341; }
+.sf-bar .swarm-pill[data-state="queued"] .epsilon-core { opacity: 1; }
+
+/* ── Zeta: the Processes pill ───────────────────────────────────────────────────────────── */
+.sf-bar .zeta-mark {
+  display: block; width: var(--sf-mark); height: var(--sf-mark);
+  overflow: visible; fill: none; stroke: currentColor;
+  stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round;
+  transform-origin: center;
+}
+.sf-bar .zeta-outline { opacity: .55; }
+.sf-bar .zeta-trace { stroke-dasharray: 12 48; opacity: 0; }
+.sf-bar .zeta-core {
+  fill: currentColor; stroke: none; opacity: 0;
+  transform-box: view-box; transform-origin: 12px 12px;
+}
+.sf-bar .processes-pill[data-process-state="running"],
+.sf-bar .processes-pill[data-process-state="idle"],
+.sf-bar .processes-pill[data-process-state="queued"] { color: var(--sf-accent); }
+.sf-bar .processes-pill[data-process-state="running"] .zeta-core { opacity: 1; }
+.sf-bar .processes-pill[data-process-state="idle"] .zeta-core {
+  fill: none; stroke: currentColor; stroke-width: 1.6; opacity: 1;
+}
+.sf-bar .processes-pill[data-process-state="queued"] .zeta-core { opacity: .65; }
+.sf-bar .processes-pill[data-process-state="quiet"] .zeta-outline { opacity: .25; }
+
+/* THE MOTION IS PART OF THE MARK, not a decoration added here: the same keyframes, the same
+   durations, and the same reduced-motion fence the legacy sheets used. */
+@media (prefers-reduced-motion: no-preference) {
+  .sf-bar .agent-pill[data-state="running"] .harness-trace { animation: delta-trace 1.5s linear infinite; }
+  .sf-bar .agent-pill[data-state="running"] .harness-core { animation: delta-orbit 2.4s linear infinite; }
+  .sf-bar .agent-pill[data-state="idle"] .harness-mark { animation: delta-breathe 3.6s ease-in-out infinite; }
+  .sf-bar .agent-pill[data-state="closed"] .harness-outline { animation: delta-rest 8s ease-in-out infinite; }
+
+  .sf-bar .swarm-pill[data-state="running"] .epsilon-trace { animation: epsilon-trace 1.8s linear infinite; }
+  .sf-bar .swarm-pill[data-state="running"] .epsilon-orbit { animation: epsilon-orbit 3.2s linear infinite; }
+  .sf-bar .swarm-pill[data-state="idle"] .epsilon-mark { animation: epsilon-breathe 4s ease-in-out infinite; }
+  .sf-bar .swarm-pill[data-state="queued"] .epsilon-core { animation: epsilon-breathe 2s ease-in-out infinite; }
+  .sf-bar .swarm-pill[data-state="closed"] .epsilon-outline { animation: epsilon-breathe 8s ease-in-out infinite; }
+
+  .sf-bar .processes-pill[data-process-state="running"] .zeta-trace { opacity: 1; animation: zeta-travel 1.65s linear infinite; }
+  .sf-bar .processes-pill[data-process-state="running"] .zeta-core { animation: zeta-shuttle 2.8s ease-in-out infinite; }
+  .sf-bar .processes-pill[data-process-state="idle"] .zeta-mark { animation: zeta-idle 3.8s ease-in-out infinite; }
+  .sf-bar .processes-pill[data-process-state="queued"] .zeta-core { animation: zeta-queued 2s ease-in-out infinite; }
+  .sf-bar .processes-pill[data-process-state="quiet"] .zeta-outline { animation: zeta-quiet 8s ease-in-out infinite; }
+}
+@keyframes delta-trace { to { stroke-dashoffset: -60; } }
+@keyframes delta-orbit {
+  0%, 100% { transform: perspective(70px) translate3d(-10px, 0, 0) scale(.85); opacity: .85; }
+  12.5% { transform: perspective(70px) translate3d(-7.1px, -5px, -5px) scale(.7); opacity: .6; }
+  25% { transform: perspective(70px) translate3d(0, -7px, -7px) scale(.6); opacity: .4; }
+  37.5% { transform: perspective(70px) translate3d(7.1px, -5px, -5px) scale(.7); opacity: .6; }
+  50% { transform: perspective(70px) translate3d(10px, 0, 0) scale(.85); opacity: .85; }
+  62.5% { transform: perspective(70px) translate3d(7.1px, 5px, 5px) scale(1.05); opacity: 1; }
+  75% { transform: perspective(70px) translate3d(0, 7px, 7px) scale(1.2); opacity: 1; }
+  87.5% { transform: perspective(70px) translate3d(-7.1px, 5px, 5px) scale(1.05); opacity: 1; }
+}
+@keyframes delta-breathe { 0%, 100% { opacity: .6; transform: scale(.96); } 50% { opacity: 1; transform: scale(1.04); } }
+@keyframes delta-rest { 0%, 100% { opacity: .35; } 50% { opacity: .6; } }
+@keyframes epsilon-trace { to { stroke-dashoffset: -80; } }
+@keyframes epsilon-orbit { to { transform: rotate(360deg); } }
+@keyframes epsilon-breathe { 0%, 100% { opacity: .45; } 50% { opacity: 1; } }
+@keyframes zeta-travel { to { stroke-dashoffset: -60; } }
+@keyframes zeta-shuttle { 0%, 100% { transform: translate(5px, -5px); } 50% { transform: translate(-5px, 5px); } }
+@keyframes zeta-idle { 0%, 100% { opacity: .6; transform: scale(.96); } 50% { opacity: 1; transform: scale(1.04); } }
+@keyframes zeta-queued { 0%, 100% { opacity: .4; } 50% { opacity: 1; } }
+@keyframes zeta-quiet { 0%, 100% { opacity: .2; } 50% { opacity: .35; } }
+
+/* DISCLOSURES ABOVE THE FRAMED PAGE. The content iframe is its own compositing layer; a
+   dropdown that shares a layer with the bar can be painted under it (measured 2026-11-09:
+   both the Menu and the account menu opened behind the page). The bar is raised above the
+   content, and both disclosures above the bar. */
+.sf-bar { z-index: calc(var(--sf-layer) + 3); }
+.sf-menu { z-index: calc(var(--sf-layer) + 4); }
+.desktop-profile-menu {
+  position: fixed !important;
+  z-index: 2147483000 !important;
+}
+
+/* ── THE BAR'S FACE, RESTORED (2026-11-12) ────────────────────────────────────────────────
+   The chrome document is not a launcher page, so it never carried the `.web-mode` class the
+   shared account menu reads its four tokens from. The menu painted `var(--app-panel)` with no
+   value: a transparent panel over the live page, and the agent marks behind it stopped taking
+   clicks. These are the same tokens, bound to the shell's own palette; `.web-mode` on <html>
+   makes the vendored component resolve them too. */
+:root {
+  --app-panel: var(--sf-panel);
+  --app-border: var(--sf-line);
+  --app-muted: var(--sf-muted);
+  --app-gold: var(--sf-accent);
+}
+.desktop-profile-menu {
+  background: var(--sf-panel);
+  color: var(--sf-ink);
+  border-color: var(--sf-line);
+  box-shadow: 0 12px 32px var(--ec-shadow-color, #0008);
+  z-index: 50;
+}
+/* The old pill was the person, not a lone initial in a box. */
+.sf-bar .sf-account {
+  width: auto; min-width: var(--sf-account); max-width: 220px;
+  padding-inline: 7px; gap: 8px;
+}
+.sf-bar .sf-account .web-account-name {
+  max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  color: var(--sf-ink); font-size: 12px; font-weight: 600; line-height: 1;
+}
+.sf-bar .sf-account .web-account-face {
+  width: 24px; height: 24px; border-radius: 6px;
+  background: var(--sf-accent); color: var(--ec-on-accent, var(--sf-panel));
+  font-size: 13px; font-weight: 700;
+}
+/* A hovered or current control is a state, not a second border. The old gold outline on every
+   mouse-over read as a selection ring that would not go away. */
+.sf-bar .sf-control:hover,
+.sf-bar .sf-control:focus:hover {
+  border-color: var(--sf-line);
+  background: var(--ec-panel-soft, var(--sf-panel));
+  color: var(--sf-ink);
+}
+.sf-bar .sf-control[aria-current="page"] {
+  border-color: var(--sf-line);
+  background: var(--ec-accent-wash, transparent);
+  color: var(--sf-accent);
+  box-shadow: none;
+}
+.sf-bar .sf-control:focus-visible {
+  outline: none;
+  background: var(--ec-accent-wash, transparent);
+  color: var(--sf-accent);
+  border-color: var(--sf-line);
+}
+.sf-orb { display: none !important; }
+
+/* THE CONTENT REGION IS THE WINDOW BELOW THE BAR, EDGE TO EDGE. The grid already says
+   `56px minmax(0,1fr)`; these lines remove the last places a shorter iframe or a body that
+   only grew to its content could leave a strip of chrome background at the bottom. */
+html, body.shell-frame { height: 100%; min-height: 100%; }
+body.shell-frame { height: 100dvh; }
+.sf-content { min-height: 0; height: 100%; }
+#shell-frame { display: block; width: 100%; height: 100%; min-height: 0; }
+
+/* THE ANNOUNCER IS NOT A GRID ROW. `chrome.html` carries a status paragraph after the content
+   region; as a normal body child it became an implicit 28px third row (measured 2026-11-14), so
+   every page ended above the window bottom. It is visually hidden like the live region. */
+.sf-announce {
+  position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0;
+  overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%);
+  white-space: nowrap; border: 0;
+}
+
+
+/* ── COMPACT BAR ────────────────────────────────────────────────────────────────────────
+   The bar was 56px with a 32px target and a full border around every control, which made
+   five small icons read as five boxes. It is 48px with 28px targets; a control has no box
+   at rest and only gains its line on hover, focus or the current page. The account pill
+   keeps its own border because it is the one persistent identity control. */
+.shell-frame {
+  --sf-bar: 48px;
+  --sf-target: 28px;
+  --sf-account: 44px;
+  --sf-mark: 20px;
+  --sf-gap: 3px;
+  --sf-pad: 10px;
+}
+.sf-bar .sf-control {
+  border-color: transparent;
+  background: transparent;
+}
+.sf-bar .sf-control:hover,
+.sf-bar .sf-control:focus-visible,
+.sf-bar .sf-control[aria-current="page"] {
+  border-color: var(--sf-line);
+  background: var(--ec-panel-soft, var(--sf-panel));
+  color: var(--sf-ink);
+}
+.sf-bar .sf-control[aria-current="page"] {
+  background: var(--ec-accent-wash, transparent);
+  color: var(--sf-accent);
+}
+.sf-bar .web-account-nav {
+  height: 32px;
+  padding: 0 9px 0 4px;
+  gap: 6px;
+}
+
+/* The page-transition indicator: a quiet floating pill, not an interstitial. It sits
+   over the page, never takes pointer events, and exists only while a frame navigation
+   is in flight. */
+.sf-loading {
+  position: fixed;
+  right: 18px;
+  bottom: 18px;
+  z-index: calc(var(--sf-layer) + 4);
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border: 1px solid var(--sf-line);
+  border-radius: 999px;
+  background: var(--sf-panel);
+  color: var(--sf-muted);
+  font: 500 12px/1.2 var(--sf-font);
+  box-shadow: 0 8px 24px var(--ec-shadow-color, #0006);
+  pointer-events: none;
+}
+.sf-loading[hidden] { display: none !important; }
+.sf-loading-spinner {
+  width: 12px;
+  height: 12px;
+  border: 2px solid var(--sf-line);
+  border-top-color: var(--sf-accent);
+  border-radius: 50%;
+  animation: sf-loading-spin .75s linear infinite;
+}
+@keyframes sf-loading-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .sf-loading-spinner { animation: none; } }
+
+/* ── THE SITE'S DIALOG TOKENS ─────────────────────────────────────────────────────────────
+   dialog.css, account-control.css and profile.css are the website's own sheets; they read
+   --card/--text/--border/--muted/--purple and the --modal-scrim/--modal-blur pair. The chrome
+   speaks --sf-*, so without these mappings every account dialog fell back to browser colours
+   and its backdrop had no scrim or blur. */
+.shell-frame {
+  --card: var(--sf-panel);
+  --bg: var(--sf-panel);
+  --text: var(--sf-ink);
+  --border: var(--sf-line);
+  --muted: var(--sf-muted);
+  --purple: var(--sf-accent);
+  --modal-scrim: rgba(6, 19, 27, .62);
+  --modal-blur: 5px;
+}
+html[data-easter-theme="light"] .shell-frame {
+  --modal-scrim: rgba(40, 52, 82, .5);
+}
+
+/* A selected flyout row is a wash, not an underlined tab. The shared sheet drew the
+   current destination with an inset gold underline because the bar's own controls are
+   tab-like; inside the menu that line reads as a stray border under the label. */
+.sf-menu a[aria-current="page"] {
+  border-color: transparent;
+  box-shadow: none;
+  background: var(--ec-accent-wash, transparent);
+  color: var(--sf-accent);
+}

@@ -61,8 +61,8 @@ const MEASURE = `(() => {
     barBorderBottom: bar ? getComputedStyle(bar).borderBottomWidth : null,
     barBackground: bar ? getComputedStyle(bar).backgroundColor : null,
     pill: rect(pill),
-    pillLabel: pill ? pill.getAttribute('aria-label') : null,
-    pillTitle: pill ? pill.getAttribute('title') : null,
+    pillLabel: document.getElementById('account-button')?.getAttribute('aria-label') || null,
+    pillTitle: document.getElementById('account-button')?.getAttribute('title') || null,
     pillState: pill ? pill.dataset.state : null,
     face: rect(face),
     faceText: face ? face.textContent : null,
@@ -126,16 +126,16 @@ async function main() {
   assert.equal(signedOut.bodyClass.trim(), 'account', `the document is the site’s account page, measured class="${signedOut.bodyClass}"`);
   assert.ok(signedOut.bar, 'the bar must be present while signed out');
   assert.equal(signedOut.bar.height, 56, `bar height must be Diana's 56px, measured ${signedOut.bar && signedOut.bar.height}`);
-  assert.deepEqual(signedOut.pill, { x: 12, y: 12, width: 52, height: 32 }, `the account pill must be 52x32 at x=12 y=12, measured ${JSON.stringify(signedOut.pill)}`);
+  assert.equal(signedOut.pill.width, 0, `signed out, the account pill is hidden, measured ${JSON.stringify(signedOut.pill)}`);
   assert.equal(signedOut.rightCluster, false, 'nothing may sit on the right before an instance is connected');
   assert.equal(signedOut.orb, false, 'no orb: there is no instance whose state could be read');
   assert.equal(signedOut.marks, 0, 'no agent marks, no menu and no destinations before an instance is connected');
   assert.equal(signedOut.menu, false, 'no menu before an instance is connected');
-  assert.deepEqual(signedOut.barFocusables, ['account-pill'], `the only focusable thing in the bar is the account pill, found ${JSON.stringify(signedOut.barFocusables)}`);
+  assert.deepEqual(signedOut.barFocusables, [], `with no account, the bar has no focusable control, found ${JSON.stringify(signedOut.barFocusables)}`);
   assert.ok(signedOut.panels.card, 'the sign-in card is still the screen');
   assert.equal(signedOut.local.y, 56, `the page content starts at the bar's own edge, measured y=${signedOut.local && signedOut.local.y}`);
   assert.equal(signedOut.localScroll.overflowY, 'auto', 'the page owns its scrolling in its own row');
-  assert.equal(signedOut.pillLabel, 'Account', 'signed out, the pill is just the account control');
+  assert.equal(signedOut.pillLabel, null, 'signed out, there is no account control');
 
   const barId = await win.webContents.executeJavaScript(`(() => { const bar = document.querySelector('.sf-bar'); bar.__journeyId = 'bar-' + Date.now(); return bar.__journeyId; })()`, true);
   report.barNodeId = barId;
@@ -146,28 +146,48 @@ async function main() {
   report.states.signedIn = signedIn;
   report.shots.push(await shot('680x860-servers'));
   assert.equal(signedIn.bar.height, 56, 'the bar is the same height on the instance list');
-  assert.deepEqual(signedIn.pill, signedOut.pill, 'the account pill sits in exactly the same box on both screens');
+  assert.deepEqual(signedIn.pill, { x: 12, y: 12, width: 52, height: 32 }, 'the signed-in pill is the 52x32 spec');
   assert.deepEqual(signedIn.bar, signedOut.bar, 'the bar itself did not move between the screens');
   assert.equal(signedIn.barNodeIdentity, barId, 'the bar is the SAME DOM node, not a redrawn one');
   assert.equal(signedIn.pillLabel, 'Owen Easter', 'the pill carries the account name as its accessible name');
   assert.equal(signedIn.pillTitle, 'Owen Easter', 'and as its tooltip');
   assert.equal(signedIn.faceText, 'O', 'the face is the first letter of the name when the account carries no picture');
   assert.equal(signedIn.panels.rows, 2, 'the e-server list still draws its rows');
-  assert.equal(signedIn.panels.accountRow, true, 'the account row this window already had is unchanged');
   assert.equal(signedIn.rightCluster, false, 'still nothing on the right');
-  assert.deepEqual(signedIn.barFocusables, ['account-pill'], 'still the account pill is the bar’s only control');
+  assert.deepEqual(signedIn.barFocusables, ['account-button'], 'still the account button is the bar’s only control');
   assert.equal(signedIn.localScroll.overflowY, 'auto', 'the list scrolls in the page’s row, not the document');
   assert.equal(signedIn.documentScroll.bodyScroll <= signedIn.viewport.height + 1, true,
     `the document itself must not grow taller than the window (body ${signedIn.documentScroll.bodyScroll} vs ${signedIn.viewport.height})`);
 
+  // ── a Minecraft skin is the fallback when the account has no picture ─────────────────────
+  const SKIN='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAAAgCAYAAACinX6EAAAASUlEQVR4nO3QQQ3AIBREQYoaJOD/VAm4AQdw6zZh5gr5edlSAIBbPacPb2tz997HON74s5oOSDNAOiDNAOmANAOkAwAAAAC+tgDv0AQQ/kGxGgAAAABJRU5ErkJggg==';
+  await push({ account: { ...ACCOUNT, picture: null, skin: SKIN, microsoftLinked: true } });
+  await settle(500);
+  const skinFace = await win.webContents.executeJavaScript(`(() => {
+    const picture = document.querySelector('#account-button .web-account-picture');
+    return { hidden: picture.hidden, head: picture.classList.contains('web-account-head'), src: picture.src.slice(0, 30) };
+  })()`, true);
+  assert.equal(skinFace.hidden, false, 'a skin with no picture paints a face');
+  assert.equal(skinFace.head, true, 'the cropped head keeps the pixel-art class');
+  assert.match(skinFace.src, /^data:image\/png;base64,/, 'and the crop is an inline PNG');
+
   // ── the pill works: it takes the person to the account this window shows ────────────────────
   const focused = await win.webContents.executeJavaScript(`(() => {
-    document.getElementById('account-pill').click();
+    document.getElementById('account-button').click();
     const active = document.activeElement;
-    return { id: active && active.id, text: active ? (active.textContent || '').trim().slice(0, 60) : '' };
+    const menu = document.getElementById('account-menu');
+    return { id: active && active.id, text: active ? (active.textContent || '').trim().slice(0, 60) : '',
+      open: !!menu && !menu.hidden, rows: menu ? [...menu.querySelectorAll('[role=menuitem]')].map((b) => b.textContent) : [] };
   })()`, true);
   report.pillAction = focused;
-  assert.equal(focused.id, 'account-status', `pressing the pill must land on the account row, focus went to ${focused.id || focused.text}`);
+  assert.equal(focused.open, true, 'pressing the account button opens the account menu');
+  assert.deepEqual(focused.rows, ['My Profile', 'Linked Accounts', 'Settings', 'Sign out'], 'the four account rows, in the established order');
+  assert.equal(focused.text, 'My Profile', `focus lands on the first row, went to ${focused.text}`);
+  const asked = await win.webContents.executeJavaScript(`(() => {
+    document.querySelector('[data-account-row="profile"]').click();
+    return window.__barTest.calls().filter((call) => call[0] === 'accountPage');
+  })()`, true);
+  assert.deepEqual(asked.at(-1), ['accountPage', 'profile'], 'My Profile asks the app for the Company account page');
 
   // ── the add view, and a list that failed ───────────────────────────────────────────────────
   await push({ view: 'add' });
@@ -175,7 +195,7 @@ async function main() {
   report.states.add = addView;
   report.shots.push(await shot('680x860-add'));
   assert.equal(addView.panels.addView, true, 'the add view is the screen');
-  assert.deepEqual(addView.pill, signedOut.pill, 'and the pill is in the same place again');
+  assert.deepEqual(addView.pill, { x: 12, y: 12, width: 52, height: 32 }, 'the pill is the same 52x32 control');
   assert.equal(addView.barNodeIdentity, barId, 'the bar survives the view change');
 
   await push({ view: 'servers', servers: { state: 'error', rows: [], error: 'Your e-servers did not load. Try again.', fallback: '' } });
@@ -193,7 +213,8 @@ async function main() {
   report.shots.push(await shot('680x860-sign-in-failed'));
   assert.equal(signInFailed.bar.height, 56, 'a failed sign-in keeps the bar');
   assert.equal(signInFailed.barNodeIdentity, barId, 'and the same node');
-  assert.equal(signInFailed.pillLabel, 'Account', 'the pill is the account control again');
+  assert.equal(signInFailed.pill.width, 0, 'a failed sign-in has no account control');
+  assert.equal(signInFailed.pillLabel, null, 'and no account label');
   assert.equal(signInFailed.panels.card, true, 'the sign-in screen is still the screen');
   assert.equal(await win.webContents.executeJavaScript(`(() => { const e = document.getElementById('account-error'); return { hidden: e.hidden, text: e.textContent.trim() }; })()`, true)
     .then((alert) => alert.hidden === false && alert.text === 'Sign-in cancelled.'), true,
@@ -207,7 +228,7 @@ async function main() {
   report.shots.push(await shot('360x500-list-error'));
   assert.equal(narrow.viewport.width, 360, `the window must measure 360 wide, measured ${narrow.viewport.width}`);
   assert.equal(narrow.bar.height, 56, 'the bar is still 56px at 360');
-  assert.deepEqual(narrow.pill, { x: 12, y: 12, width: 52, height: 32 }, `the pill is still 52x32 at x=12 y=12 at 360, measured ${JSON.stringify(narrow.pill)}`);
+  assert.equal(narrow.pill.width, 0, `at 360 the signed-out pill is still hidden, measured ${JSON.stringify(narrow.pill)}`);
   assert.equal(narrow.documentScroll.bodyScroll <= narrow.viewport.height + 1, true,
     `at 360x500 the document must not grow past the window (body ${narrow.documentScroll.bodyScroll} vs ${narrow.viewport.height})`);
   assert.equal(narrow.rightCluster, false, 'nothing appears on the right at 360 either');
@@ -221,7 +242,8 @@ async function main() {
   report.shots.push(await shot('680x860-signed-out-again'));
   assert.equal(back.bar.height, 56, 'a sign-out does not take the bar away');
   assert.equal(back.barNodeIdentity, barId, 'and does not redraw it');
-  assert.equal(back.pillLabel, 'Account', 'the pill is the account control again');
+  assert.equal(back.pill.width, 0, 'signing out hides the account control again');
+  assert.equal(back.pillLabel, null, 'and clears its label');
   assert.equal(back.panels.card, true, 'and the sign-in screen is back');
 
   // ── nothing above reloaded the document ────────────────────────────────────────────────────

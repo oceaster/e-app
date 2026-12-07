@@ -1,12 +1,25 @@
 'use strict';
 const {contextBridge,ipcRenderer}=require('electron');
-if(location.protocol==='file:'){
+const chromeDocument=location.protocol!=='file:'&&location.pathname==='/desktop/chrome/';
+if(location.protocol==='file:'||chromeDocument){
  contextBridge.exposeInMainWorld('eServerSetup',{
-  connect:origin=>ipcRenderer.invoke('client:connect',origin),state:()=>ipcRenderer.invoke('client:state'),
+  connect:origin=>ipcRenderer.invoke('client:connect',origin),backToServers:()=>ipcRenderer.invoke('client:back-to-servers'),state:()=>ipcRenderer.invoke('client:state'),
   // The account-scoped list of e-servers. The renderer never sees the Company session or the
   // accounts origin: it names an address, a row or a view, and the main process owns the rest.
   view:value=>ipcRenderer.invoke('client:view',value),refresh:()=>ipcRenderer.invoke('client:servers-refresh'),
   addServer:payload=>ipcRenderer.invoke('client:servers-add',payload),removeServer:(id,label)=>ipcRenderer.invoke('client:servers-remove',id,label),
+  // THE INSTANCE MENU (Owen, 2026-11-09). The page names an instance, a display name, a domain
+  // or a plan; the Company session, the accounts origin and the Stripe URL stay in the main
+  // process. `plans` and `instances` are reads and answer with the published state.
+  instances:()=>ipcRenderer.invoke('client:instances-refresh'),plans:()=>ipcRenderer.invoke('client:instance-plans'),
+  createInstance:payload=>ipcRenderer.invoke('client:instance-create',payload),
+  renameInstance:(id,name)=>ipcRenderer.invoke('client:instance-rename',id,name),
+  changePlan:(id,plan)=>ipcRenderer.invoke('client:instance-plan',id,plan),
+  // The setup bar's account rows open the Company account page in the OS browser: there is
+  // no instance yet whose own account document could be framed.
+  accountPage:surface=>ipcRenderer.invoke('client:account-page',surface),
+  deleteInstance:id=>ipcRenderer.invoke('client:instance-delete',id),
+  leaveInstance:id=>ipcRenderer.invoke('client:instance-leave',id),
   retry:()=>ipcRenderer.invoke('client:retry'),download:()=>ipcRenderer.invoke('client:installer'),
   login:(identifier,password)=>ipcRenderer.invoke('company:login',identifier,password),
   provider:provider=>ipcRenderer.invoke('company:provider',provider),providers:()=>ipcRenderer.invoke('company:providers'),
@@ -121,6 +134,27 @@ if(location.protocol==='file:'){
   ipcRenderer.on('client:state',(_event,next)=>{paintTheme(next);paint(next);});
   ipcRenderer.invoke('client:permission-state').then(next=>{paintTheme(next);paint(next);}).catch(()=>{});
  }
+ // ── THE CHROME'S ACCOUNT ROWS (ticket d3152e08) ──────────────────────────────────────────
+ // The e-app's own chrome (`desktop/chrome.html`) draws the bar, and its pill opens the owner's
+ // four rows: My Profile / Linked Accounts / Settings / Sign out. The rows call these four hooks,
+ // and each one opens a surface that ALREADY EXISTS — nothing new is drawn here:
+ //   * profile and accounts open the e-server's own account document inside the chrome's frame
+ //     (the surface the client's sign-in screen mounts, `site/account/index.html`, served by the
+ //     instance), for the section each names;
+ //   * settings opens the instance's own settings page in the same frame;
+ //   * sign out is the app's existing sign-out call, so the window returns to the connect
+ //     document exactly as it does from the tray menu and the page's own menu.
+ // The three frame destinations cross as a MESSAGE to the chrome's controller, because that is
+ // what owns the frame and its navigation state (and what keeps a nav from loading this document).
+ // The sign-out crosses as the app's own IPC, unchanged. contextIsolation stays on, the renderer
+ // never sees the Company session, and the CSP of the chrome is not widened for any of it.
+ contextBridge.exposeInMainWorld('eServerChrome',{
+  profile:()=>window.postMessage({type:'e-app:chrome-row',surface:'profile'},'*'),
+  accounts:()=>window.postMessage({type:'e-app:chrome-row',surface:'accounts'},'*'),
+  settings:()=>window.postMessage({type:'e-app:chrome-row',surface:'settings'},'*'),
+  signOut:()=>ipcRenderer.invoke('company:signout')
+ });
+
 }else{
  contextBridge.exposeInMainWorld('eServerClient',{
   openExternal:value=>ipcRenderer.invoke('client:external',value),microsoft:()=>ipcRenderer.invoke('client:microsoft'),
@@ -132,7 +166,7 @@ if(location.protocol==='file:'){
   // three. Each answers a promise the page awaits, and main.cjs answers only the connected
   // server's main frame (remote(event)), so a frame that is not this page gets a refusal rather
   // than an answer.
-  bindSession:next=>ipcRenderer.invoke('client:handoff',next),signOut:()=>ipcRenderer.invoke('client:signout')
+  bindSession:next=>ipcRenderer.invoke('client:handoff',next),signOut:()=>ipcRenderer.invoke('client:signout'),backToServers:()=>ipcRenderer.invoke('client:back-to-servers')
  });
  // ── the one line this window draws itself ───────────────────────────────────────────────
  // Owen, 2026-11-03: a fix shipped, deployed and verified, and his window kept drawing the OLD
@@ -443,3 +477,24 @@ button:focus-visible { outline: 2px solid var(--build-ink); outline-offset: 1px;
   });
 })();
 // ===== end local-ai bridge ==================================================================
+
+
+// ===== media file bridge ===================================================================
+// Only the configured e-server origin, and only opaque-handle operations. The main process
+// re-checks the frame origin on every call; this gate just avoids exposing an API to pages
+// that could never use it.
+(() => {
+  if (location.protocol !== 'https:') return;
+  const { contextBridge, ipcRenderer } = require('electron');
+  let origin = '';
+  try { origin = String(ipcRenderer.sendSync('media:origin') || ''); } catch (_) { origin = ''; }
+  if (!origin || location.origin !== origin) return;
+  contextBridge.exposeInMainWorld('eServerMedia', {
+    pick: () => ipcRenderer.invoke('media:pick'),
+    save: (name, size) => ipcRenderer.invoke('media:save', name, size),
+    read: (handle, offset, length) => ipcRenderer.invoke('media:read', handle, offset, length),
+    write: (handle, offset, data) => ipcRenderer.invoke('media:write', handle, offset, data),
+    pending: () => ipcRenderer.invoke('media:pending'),
+    release: (handle) => ipcRenderer.invoke('media:release', handle),
+  });
+})();
