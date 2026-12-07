@@ -22,6 +22,28 @@ without a packed app; that is honest, and `npm run pack` before a release is wha
 Pending work for the desktop client, with what "done" means. Rules live in `README.md` and
 `docs/COMPANY_LOGIN.md`; this file is what is left, not what is true.
 
+## Two top bars at once: the chooser now hides the connection (2026-12-07)
+
+Owen, on the installed 1.0.70, verbatim: "there's now 2 top nav bars visible within e-app, and when
+clicking the top one the bottom one disapears, both nav bars are the same but have different user
+buttons."
+
+Both halves of the client draw a bar, and both were on screen at the same time. `openServers()` —
+the tray menu's "Change e-server", the account menu, every path into the e-server chooser — showed
+`desktop/shell.html` (the launcher's own window, with its `#account-pill`) and left the connected
+window showing the chrome's `#shell-bar` underneath it. Same bar, two account buttons, and the
+chooser closing took the other one away, which is exactly the sentence above.
+
+Fixed in `desktop/main.cjs`: opening the chooser hides the connected window and remembers it, and a
+chooser that closes without connecting shows it again (the app still quits on its last window when
+there is no connection). `show()` raises a visible chooser first, so a second launch or a tray
+press cannot raise the hidden connection over it. `tests/one-bar.test.cjs` is the gate: the hide
+happens before the show, only the chooser loads `desktop/shell.html`, the connected window opens
+`/desktop/chrome/`, and the chrome in this asar is the server's `api/profile_assets/desktop_chrome.zip`
+byte for byte (all 14 files, measured 2026-12-07).
+
+Needs a release to reach an installed client: this is not live yet.
+
 ## The instance menu (2026-11-09, client built and measured; the cloud half is NOT deployed)
 
 Owen, 2026-11-09, in one message: the top bar is glassy while nobody is signed in and must look

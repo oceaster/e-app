@@ -148,7 +148,13 @@ if(!app.requestSingleInstanceLock()){app.quit();}else{
  app.on('open-url',(event,url)=>{event.preventDefault();void receiveLink(url);});
  app.whenReady().then(start).catch(error=>{explain('e-app could not start',error);app.quit();});
 }
-function show(){if(!company?.authorized()){setupWindow();return;}const target=win||setup;if(target){target.show();target.focus();}}
+// ONE BAR AT A TIME. The chooser is the launcher's own window and paints the launcher's bar; the
+// connected window paints the chrome's. Both on screen at once is two identical bars with two
+// different account buttons (reported 2026-12-07: "there's now 2 top nav bars visible within e-app,
+// and when clicking the top one the bottom one disapears"), so whatever opens the chooser puts the
+// connection away first and closing it without choosing brings it back.
+let chooserHides=null;
+function show(){if(!company?.authorized()){setupWindow();return;}const chooser=setup&&!setup.isDestroyed()&&setup.isVisible()?setup:null;const target=chooser||win||setup;if(target){target.show();target.focus();}}
 /** THE DEVICE-INSTANCE PERMISSION RELATIONSHIP IS PERSISTENT. Owen, 2026-11-06: "the
  *  device-instance permission relationship should be persistent and the user should not be
  *  prompted again". It is keyed by the e-server ORIGIN and stored with the rest of this install's
@@ -464,6 +470,8 @@ async function openServers(){
  // wrong palette while the person looks at them.
  void readAccountTheme();
  publish({phase:'setup',view:'servers',title:'Your e-servers.',message:'Choose an e-server to connect to. It will ask for its own PIN.',error:''});
+ // THE CONNECTION STEPS ASIDE FOR THE CHOOSER, and only for as long as it is up.
+ if(win&&!win.isDestroyed()){chooserHides=win;win.hide();}
  setupWindow();await Promise.all([refreshServers(),refreshInstances(),refreshTailnet()]);
 }
 function stopIdleLock(){
@@ -985,7 +993,13 @@ function setupWindow(){
   lastInstanceRefresh=now;
   void refreshInstances();
  });
- setup.on('closed',()=>{setup=null;if(!win&&!quitting)app.quit();});return setup;
+ setup.on('closed',()=>{
+  setup=null;
+  // A chooser that closed without a new connection leaves the old one exactly as it was.
+  const back=chooserHides;chooserHides=null;
+  if(back&&!back.isDestroyed()&&back===win&&!quitting){back.show();back.focus();return;}
+  if(!win&&!quitting)app.quit();
+ });return setup;
 }
 function persistent(){return safeStorage.isEncryptionAvailable()&&(!safeStorage.getSelectedStorageBackend||safeStorage.getSelectedStorageBackend()!=='basic_text');}
 /** Drop this install's remembered PIN session for the current server. The next load is the gate. */
