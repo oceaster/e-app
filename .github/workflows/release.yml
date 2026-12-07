@@ -18,6 +18,10 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v6
+        with:
+          # The release-lineage gate reads tags and history: a depth-1 clone carries neither and
+          # would pass by being unable to look (tests/version-lineage.test.cjs says so out loud).
+          fetch-depth: 0
       - uses: actions/setup-node@v6
         with:
           node-version: '24'
