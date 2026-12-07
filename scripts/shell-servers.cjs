@@ -57,15 +57,31 @@ function publish(){if(win&&!win.isDestroyed())win.webContents.send('client:state
 
 let win=null;
 const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+// NOTHING IN THIS GATE MAY WAIT FOR EVER, AND EVERY WAIT MUST SAY WHAT IT WAS WAITING FOR.
+// Measured 2026-12-07: this gate ran green for two steps on the packaged app, then went silent for
+// seven minutes and was killed by the workflow's own bound, with no line saying which read never
+// answered. `executeJavaScript` on a renderer that is wedged never settles — it does not reject —
+// so the `tries` loop below could not bound it. Each page read is now raced against a clock, and
+// every one of them names itself when it loses.
+let progress='(the document)';
+const lastProgress=()=>progress;
+function bounded(promise,ms,what){
+ let timer;
+ return Promise.race([
+  promise,
+  new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error(what+' did not answer in '+ms+'ms')),ms);}),
+ ]).finally(()=>clearTimeout(timer));
+}
 async function until(description,check,{tries=80}={}){
+ progress=description;
  for(let attempt=0;attempt<tries;attempt++){
-  const answer=await win.webContents.executeJavaScript(check).catch(()=>false);
+  const answer=await bounded(win.webContents.executeJavaScript(check),10000,'reading the page while waiting for '+description).catch(()=>false);
   if(answer)return answer;
   await wait(50);
  }
  throw Error('timed out waiting for '+description);
 }
-const read=expression=>win.webContents.executeJavaScript(expression);
+const read=expression=>bounded(win.webContents.executeJavaScript(expression),10000,'reading '+expression.slice(0,60)+' ('+lastProgress()+')');
 async function shot(name){
  if(!shotsAt)return;
  win.setContentSize(680,900);
@@ -73,6 +89,14 @@ async function shot(name){
  const image=await win.webContents.capturePage();
  fs.writeFileSync(path.join(shotsAt,name+'.png'),image.toPNG());
 }
+
+// THE LAST LINE THIS GATE PRINTS IS THE ONE THAT MATTERS: a wedged renderer must cost five minutes
+// and a sentence, not a 45-minute job timeout and a shrug.
+const watchdog=setTimeout(()=>{
+ console.error('WATCHDOG: this gate never finished; it was last waiting for '+lastProgress());
+ try{win?.destroy();}catch{}
+ process.exit(4);
+},300000);
 
 app.whenReady().then(async()=>{
  nativeTheme.themeSource='dark';
@@ -109,8 +133,9 @@ app.whenReady().then(async()=>{
  win=new BrowserWindow({width:680,height:900,show:false,useContentSize:true,webPreferences:{preload:path.join(ROOT,'desktop','preload.cjs'),nodeIntegration:false,contextIsolation:true,sandbox:true}});
  win.showInactive();
  const loaded=new Promise(resolve=>win.webContents.once('did-finish-load',resolve));
- await win.loadFile(SHELL);
- await loaded;
+ progress='the shell document to load';
+ await bounded(win.loadFile(SHELL),60000,'loading desktop/shell.html');
+ await bounded(loaded,60000,'desktop/shell.html finishing its first load');
 
  // ── 1. after sign-in the person lands on the list, not on the last server ────────────────
  await until('the list to paint',`document.querySelector('#client-servers').hidden===false && document.querySelectorAll('.server-row').length===2`);
@@ -516,7 +541,8 @@ app.whenReady().then(async()=>{
  console.log('      state (loading, empty, error with the last server) paints what it says;');
  console.log('      and a window whose page predates the server\'s build is told so, and reloads.');
  if(shotsAt)console.log('screenshots: '+shotsAt);
-}).catch(error=>{console.error(error);process.exitCode=1;}).finally(()=>{
+}).catch(error=>{console.error(error,'(last waiting for '+lastProgress()+')');process.exitCode=1;}).finally(()=>{
+ clearTimeout(watchdog);
  win?.destroy();
  try{fs.rmSync(home,{recursive:true,force:true});}catch{}
  app.exit(process.exitCode||0);

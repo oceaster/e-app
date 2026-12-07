@@ -1,5 +1,29 @@
 # e-app backlog
 
+## The release pipeline hung for a day, and now it says where (2026-12-07)
+
+Every run of `.github/workflows/release.yml` between 2026-12-06 14:44 and 2026-12-07 12:09 burned
+the job's default 360-minute timeout and published nothing — eleven runs, both platforms, six hours
+each. Nothing could be released, and each attempt cost a day.
+
+Two causes, both found from the step log of a bounded run:
+
+`scripts/smoke.cjs` killed its child and returned while the spawned app's piped stdio still held
+Node's event loop open, so the step never finished even after printing its assertion. It now asks
+(SIGTERM), waits five seconds, insists (SIGKILL), destroys the pipes, and exits explicitly — and it
+names the CDP targets it saw when the first screen is missing.
+
+`scripts/shell-servers.cjs` then went silent for seven minutes inside `executeJavaScript` on a
+wedged renderer, which never rejects (the existing eighty-try loop could not bound it). Every page
+read is now raced against a clock that names what it was waiting for, and a five-minute watchdog
+prints the last thing the gate waited for and ends the process. Same for the window's own load.
+
+The jobs are bounded at 45 minutes, the packaged checks at 420 seconds each (Linux only: `timeout`
+is not a PowerShell command), and the unit gate at 20 minutes — a hundred times the measured 8 s.
+
+Next: the release still needs a green run. If `test:servers` fails again, the log now names the
+read, which is the evidence this took a day to get.
+
 ## `main` is the real line again, and release lineage is a gate (2026-12-07)
 
 The client shipped 1.0.70 while `main` read 1.0.28: all 71 commits after 2026-11-08, and every
