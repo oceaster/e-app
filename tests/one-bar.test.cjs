@@ -32,14 +32,19 @@ function body(name) {
   return end === -1 ? rest : rest.slice(0, end);
 }
 
-test('the chooser puts a live connection away before it is shown', () => {
+test('the chooser puts a live connection away, at its one door', () => {
+  // 1.0.71 hid the connection inside openServers() only, and the report came back unchanged: the
+  // chooser is opened from other paths (a failed connection, a retry, the second-instance wake,
+  // the update pane), and every one of them ends up in setupWindow().
+  const setup = body('setupWindow');
+  const hide = setup.indexOf('win.hide()');
+  const show = setup.indexOf('setup.show()');
+  assert.ok(hide !== -1, 'showing the chooser must hide a live connection');
+  assert.ok(hide < show, 'the connection is hidden BEFORE the chooser is raised');
+  assert.match(setup, /chooserHides=win/, 'the hidden window is remembered so it can come back');
+  assert.match(setup, /win\.isVisible\(\)/, 'a hidden connection is left alone');
   const open = body('openServers');
-  const hide = open.indexOf('win.hide()');
-  const show = open.indexOf('setupWindow()');
-  assert.ok(hide !== -1, 'opening the chooser must hide the connected window');
-  assert.ok(hide < show, 'the connection must be hidden BEFORE the chooser is shown, not after');
-  assert.match(open, /chooserHides=win/, 'the hidden window is remembered so it can come back');
-  assert.match(open, /!win\.isDestroyed\(\)/, 'a destroyed window is not hidden');
+  assert.ok(!/win\.hide\(\)/.test(open), 'and there is exactly one place that does it');
 });
 
 test('a chooser that closes without connecting brings the connection back', () => {
@@ -52,10 +57,13 @@ test('a chooser that closes without connecting brings the connection back', () =
   assert.match(handler, /if\(!win&&!quitting\)app\.quit\(\);/, 'with no connection at all the app still quits with its last window');
 });
 
-test('the chooser wins over a connection for focus, so a second launch cannot raise the hidden bar', () => {
+test('the chooser wins over a connection for focus, and raising either puts the other away', () => {
   const show = body('show');
   assert.match(show, /setup\.isVisible\(\)\?setup:null/, 'a visible chooser is the window to raise');
   assert.match(show, /chooser\|\|win\|\|setup/, 'the chooser is preferred, then the connection');
+  assert.match(show, /if\(target===win\)closeChooser\(\)/, 'raising the connection closes the chooser');
+  assert.match(show, /if\(target===setup&&win/, 'raising the chooser takes the connection with it');
+  assert.match(show, /\{chooserHides=win;win\.hide\(\);\}/, 'the connection is remembered and hidden');
 });
 
 test('only the chooser loads the launcher document: the connected window is the chrome', () => {

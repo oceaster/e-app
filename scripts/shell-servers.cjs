@@ -109,6 +109,14 @@ app.whenReady().then(async()=>{
  // printed "called ipcRenderer.sendSync() with 'theme:cached' channel without listeners".
  // A stub that answers the channels the real main registers is the whole contract of this file.
  ipcMain.on('theme:cached',event=>{event.returnValue='system';});
+ // A SYNCHRONOUS IPC WITH NO LISTENER DOES NOT FAIL — IT BLOCKS THE RENDERER FOR EVER. The real
+ // main process answers this one (desktop/main.cjs: `ipcMain.on('localai:isTrusted', ...)`); the
+ // stub did not, and `desktop/preload.cjs` asks it while the page is still loading, so this gate
+ // wedged on its own first load for seven silent minutes (measured 2026-12-07).
+ ipcMain.on('localai:isTrusted',event=>{event.returnValue=false;});
+ ipcMain.handle('localai:capabilities',()=>({tiers:[],available:false}));
+ ipcMain.handle('localai:status',()=>({state:'idle'}));
+ ipcMain.handle('localai:endpoint',()=>null);
  ipcMain.handle('client:theme-refresh',()=>({ok:true,theme:'system'}));
  ipcMain.handle('client:view',(event,value)=>{calls.push(['view',value]);state={...state,view:value};publish();return state;});
  ipcMain.handle('client:servers-refresh',()=>{calls.push(['refresh']);return {ok:true};});

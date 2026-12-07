@@ -154,7 +154,16 @@ if(!app.requestSingleInstanceLock()){app.quit();}else{
 // and when clicking the top one the bottom one disapears"), so whatever opens the chooser puts the
 // connection away first and closing it without choosing brings it back.
 let chooserHides=null;
-function show(){if(!company?.authorized()){setupWindow();return;}const chooser=setup&&!setup.isDestroyed()&&setup.isVisible()?setup:null;const target=chooser||win||setup;if(target){target.show();target.focus();}}
+function show(){
+ if(!company?.authorized()){setupWindow();return;}
+ // A VISIBLE CHOOSER WINS THE WAKE, AND IT TAKES THE CONNECTION WITH IT. Raising the connection
+ // beside a visible chooser is the same double bar from the other direction.
+ const chooser=setup&&!setup.isDestroyed()&&setup.isVisible()?setup:null;
+ const target=chooser||win||setup;
+ if(target===win)closeChooser();
+ if(target===setup&&win&&!win.isDestroyed()&&win.isVisible()){chooserHides=win;win.hide();}
+ if(target){target.show();target.focus();}
+}
 /** THE DEVICE-INSTANCE PERMISSION RELATIONSHIP IS PERSISTENT. Owen, 2026-11-06: "the
  *  device-instance permission relationship should be persistent and the user should not be
  *  prompted again". It is keyed by the e-server ORIGIN and stored with the rest of this install's
@@ -470,8 +479,7 @@ async function openServers(){
  // wrong palette while the person looks at them.
  void readAccountTheme();
  publish({phase:'setup',view:'servers',title:'Your e-servers.',message:'Choose an e-server to connect to. It will ask for its own PIN.',error:''});
- // THE CONNECTION STEPS ASIDE FOR THE CHOOSER, and only for as long as it is up.
- if(win&&!win.isDestroyed()){chooserHides=win;win.hide();}
+ // THE CONNECTION STEPS ASIDE FOR THE CHOOSER (setupWindow() enforces it for every caller).
  setupWindow();await Promise.all([refreshServers(),refreshInstances(),refreshTailnet()]);
 }
 function stopIdleLock(){
@@ -558,7 +566,7 @@ async function connectTo(value){
  // CHOOSING A SERVER IS A NEW ENTRY, NOT A WINDOW TO UNHIDE. A remembered PIN session used to
  // make this branch show the cached dashboard: measured 2026-11-12, the window had a valid
  // session and no PIN was asked. Forget it and reload through the server's gate.
- if(win&&origin===config.server){if(setup&&!setup.isDestroyed())setup.close();await forgetPin();await win.loadURL(origin.replace(/\/+$/,'')+'/?entry='+Date.now());win.show();win.focus();return {ok:true,same:true,reentered:true};}
+ if(win&&origin===config.server){closeChooser();await forgetPin();await win.loadURL(origin.replace(/\/+$/,'')+'/?entry='+Date.now());win.show();win.focus();return {ok:true,same:true,reentered:true};}
  if(win){
   const choice=await dialog.showMessageBox(win,{buttons:['Cancel','Switch server'],defaultId:0,cancelId:0,message:'Switch your e-server connection?',detail:'Finish transfers and save your work first.'});
   if(choice.response!==1)return {ok:false,cancelled:true};
@@ -962,7 +970,18 @@ function serverFrame(event){
 // form (measured 2026-11-09: `bridge: undefined` inside /account). Subframe preloads are isolated
 // and sandboxed, and every bridge handler still checks the frame's origin in the main process.
 const preferences=(ses)=>({session:ses,preload:path.join(__dirname,'preload.cjs'),nodeIntegration:false,contextIsolation:true,sandbox:true,webSecurity:true,webviewTag:false,nodeIntegrationInSubFrames:true,allowRunningInsecureContent:false});
+// THE CHOOSER HAS NO STATE TO KEEP, so raising the connection closes it rather than hiding it — and
+// a window that is already gone must not make that throw inside an IPC handler.
+function closeChooser(){if(setup&&!setup.isDestroyed())setup.close();}
 function setupWindow(){
+ // ONE BAR AT A TIME, AT THE ONLY DOOR THERE IS. Both this window and the connection draw a top bar
+ // (desktop/shell.html's and /desktop/chrome/'s), and leaving the connection visible behind the
+ // chooser is two identical bars with two different account buttons — reported twice, 2026-12-07:
+ // "I still see 1 working top nav bar (below) and above it the old broken one. If i interact with
+ // the old broken one above it then the new working one disapears." openServers() hid the
+ // connection on ONE path; the chooser is opened from others (a failed connection, a retry, the
+ // second-instance wake, the update pane), so the rule lives here where every one of them arrives.
+ if(win&&!win.isDestroyed()&&win.isVisible()){chooserHides=win;win.hide();}
  if(setup&&!setup.isDestroyed()){setup.show();return setup;}
  setup=new BrowserWindow({width:680,height:860,minWidth:360,minHeight:500,autoHideMenuBar:true,backgroundColor:ground(),icon,webPreferences:preferences(session.fromPartition('setup'))});
  boot('setup-window-created');
@@ -1011,7 +1030,7 @@ async function connect(){
  // started under the previous origin is no longer this window's, and its VRAM is not ours to hold.
  localAI?.syncTrust();
  if(!company?.authorized()){accountChanged();return;}
- if(win){if(windowAccount===company.key()){if(setup)setup.close();await forgetPin();await win.loadURL(config.server.replace(/\/+$/,'')+'/?entry='+Date.now());win.show();return;}const previous=win;win=null;previous.destroy();}
+ if(win){if(windowAccount===company.key()){closeChooser();await forgetPin();await win.loadURL(config.server.replace(/\/+$/,'')+'/?entry='+Date.now());win.show();return;}const previous=win;win=null;previous.destroy();}
  if(!config.server){publish({phase:'setup',title:'Your e-server.',error:''});setupWindow();return;}
  const remembered=persistent();
  const partition=(remembered?'persist:':'')+'server-'+crypto.createHash('sha256').update(config.server+'\0'+company.key()).digest('hex').slice(0,24);
@@ -1126,7 +1145,7 @@ async function connect(){
  });
  current.webContents.on('did-fail-load',(_,code,message,url,mainFrame)=>{if(mainFrame&&code!==-3){publish({phase:'offline',title:'Connection unavailable',message:'Connect to your private network or VPN, then try again.',error:message});setupWindow();current.hide();}});
  current.webContents.on('render-process-gone',()=>{stopFeed('the renderer went away');publish({phase:'offline',title:'Your e-server view stopped',message:'Reconnect to restore the server view.',error:''});setupWindow();current.hide();});
- current.once('ready-to-show',()=>{boot('ready-to-show');if(!company.authorized()){current.hide();return;}if(setup)setup.close();if(!process.argv.includes('--hidden-to-tray'))current.show();});
+ current.once('ready-to-show',()=>{boot('ready-to-show');if(!company.authorized()){current.hide();return;}closeChooser();if(!process.argv.includes('--hidden-to-tray'))current.show();});
  current.webContents.on('before-input-event',(event,input)=>{if(input.type==='keyDown'&&(input.control||input.meta)&&input.key===','){event.preventDefault();changeServer();}});
  current.on('close',event=>{if(!quitting&&tray){event.preventDefault();current.hide();}});
  // EVERY DOCUMENT OF THE CONNECTED WINDOW IS ONE PUBLISHING SESSION: started when it finishes
@@ -1368,7 +1387,7 @@ ipcMain.handle('client:back-to-servers',async event=>{
  // no script of ours): its answer, and the state to paint. Both are guarded to that one file.
  ipcMain.handle('client:permission-state',event=>{permissionFrame(event);return {...state,permission:permissionState};});
  ipcMain.on('client:permission-answer',(event,value)=>{try{permissionFrame(event);}catch{return;}void finishPermission(String(value||'deny'));});
- ipcMain.handle('client:retry',async event=>{local(event);company.require();if(state.phase==='update-error')await checkUpdate(true);else if(win){win.reload();setup.close();win.show();}else await connect();});
+ ipcMain.handle('client:retry',async event=>{local(event);company.require();if(state.phase==='update-error')await checkUpdate(true);else if(win){win.reload();closeChooser();win.show();}else await connect();});
  // The two things a person may do about a stale build. `remote(event)` is the existing
  // main-frame-only guard, so the page itself cannot press these: only this preload's buttons
  // send them, and a frame that is not the connected server's main frame gets a refusal.
