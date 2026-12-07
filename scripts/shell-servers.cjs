@@ -134,8 +134,11 @@ app.whenReady().then(async()=>{
  win.showInactive();
  const loaded=new Promise(resolve=>win.webContents.once('did-finish-load',resolve));
  progress='the shell document to load';
- await bounded(win.loadFile(SHELL),60000,'loading desktop/shell.html');
- await bounded(loaded,60000,'desktop/shell.html finishing its first load');
+ // A COLD WINDOWS RUNNER TOOK LONGER THAN A MINUTE TO LOAD THE SAME DOCUMENT (measured 2026-12-07:
+ // "loading desktop/shell.html did not answer in 60000ms"), and a slow machine is not a broken
+ // app. Two minutes keeps the bound meaningful and stops racing the runner's disk.
+ await bounded(win.loadFile(SHELL),120000,'loading desktop/shell.html');
+ await bounded(loaded,120000,'desktop/shell.html finishing its first load');
 
  // ── 1. after sign-in the person lands on the list, not on the last server ────────────────
  await until('the list to paint',`document.querySelector('#client-servers').hidden===false && document.querySelectorAll('.server-row').length===2`);
