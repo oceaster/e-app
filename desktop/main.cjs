@@ -159,10 +159,7 @@ function show(){
  // A VISIBLE CHOOSER WINS THE WAKE, AND IT TAKES THE CONNECTION WITH IT. Raising the connection
  // beside a visible chooser is the same double bar from the other direction.
  const chooser=setup&&!setup.isDestroyed()&&setup.isVisible()?setup:null;
- const target=chooser||win||setup;
- if(target===win)closeChooser();
- if(target===setup&&win&&!win.isDestroyed()&&win.isVisible()){chooserHides=win;win.hide();}
- if(target){target.show();target.focus();}
+ showWindow(chooser||win||setup);
 }
 /** THE DEVICE-INSTANCE PERMISSION RELATIONSHIP IS PERSISTENT. Owen, 2026-11-06: "the
  *  device-instance permission relationship should be persistent and the user should not be
@@ -566,7 +563,7 @@ async function connectTo(value){
  // CHOOSING A SERVER IS A NEW ENTRY, NOT A WINDOW TO UNHIDE. A remembered PIN session used to
  // make this branch show the cached dashboard: measured 2026-11-12, the window had a valid
  // session and no PIN was asked. Forget it and reload through the server's gate.
- if(win&&origin===config.server){closeChooser();await forgetPin();await win.loadURL(origin.replace(/\/+$/,'')+'/?entry='+Date.now());win.show();win.focus();return {ok:true,same:true,reentered:true};}
+ if(win&&origin===config.server){closeChooser();await forgetPin();await win.loadURL(origin.replace(/\/+$/,'')+'/?entry='+Date.now());showWindow(win);return {ok:true,same:true,reentered:true};}
  if(win){
   const choice=await dialog.showMessageBox(win,{buttons:['Cancel','Switch server'],defaultId:0,cancelId:0,message:'Switch your e-server connection?',detail:'Finish transfers and save your work first.'});
   if(choice.response!==1)return {ok:false,cancelled:true};
@@ -972,7 +969,28 @@ function serverFrame(event){
 const preferences=(ses)=>({session:ses,preload:path.join(__dirname,'preload.cjs'),nodeIntegration:false,contextIsolation:true,sandbox:true,webSecurity:true,webviewTag:false,nodeIntegrationInSubFrames:true,allowRunningInsecureContent:false});
 // THE CHOOSER HAS NO STATE TO KEEP, so raising the connection closes it rather than hiding it — and
 // a window that is already gone must not make that throw inside an IPC handler.
-function closeChooser(){if(setup&&!setup.isDestroyed())setup.close();}
+function closeChooser(){if(setup&&!setup.isDestroyed())setup.close();chooserHides=null;}
+// ONE BAR-BEARING WINDOW, ENFORCED BY THE RUNNING APP.
+//
+// Owen reported the same thing three releases running: "there are still 2 nav bars in view when I
+// connected to an e-server instance" (2026-12-07). No document in this tree carries two bars — the
+// chooser's (desktop/shell.html) and the connection's (/desktop/chrome/) each carry exactly one, and
+// e-server's pages carry none (`api/page_utils.py` renders an empty topbar on purpose) — so two bars
+// on screen can only be two WINDOWS. Two releases of path-by-path fixes did not hold, so the
+// invariant is enforced where a window becomes visible instead: whichever window is shown hides every
+// other bar-bearing window, whatever code path did the showing. The permission and capture windows
+// are not bar-bearing and are left alone.
+function barBearing(window){return window===setup||window===win;}
+function onlyOneVisible(window){
+ if(!window||window.isDestroyed()||!barBearing(window))return;
+ for(const other of BrowserWindow.getAllWindows()){
+  if(other===window||other.isDestroyed()||!other.isVisible()||!barBearing(other))continue;
+  if(other===win&&window===setup){chooserHides=win;win.hide();continue;}
+  if(other===setup)closeChooser();else other.hide();
+ }
+}
+//: The one line that is allowed to show a bar-bearing window.
+function showWindow(window){if(!window||window.isDestroyed())return;onlyOneVisible(window);window.show();window.focus();}
 function setupWindow(){
  // ONE BAR AT A TIME, AT THE ONLY DOOR THERE IS. Both this window and the connection draw a top bar
  // (desktop/shell.html's and /desktop/chrome/'s), and leaving the connection visible behind the
@@ -981,11 +999,12 @@ function setupWindow(){
  // the old broken one above it then the new working one disapears." openServers() hid the
  // connection on ONE path; the chooser is opened from others (a failed connection, a retry, the
  // second-instance wake, the update pane), so the rule lives here where every one of them arrives.
- if(win&&!win.isDestroyed()&&win.isVisible()){chooserHides=win;win.hide();}
- if(setup&&!setup.isDestroyed()){setup.show();return setup;}
+ if(setup&&!setup.isDestroyed()){showWindow(setup);return setup;}
  setup=new BrowserWindow({width:680,height:860,minWidth:360,minHeight:500,autoHideMenuBar:true,backgroundColor:ground(),icon,webPreferences:preferences(session.fromPartition('setup'))});
  boot('setup-window-created');
  setup.setMenu(null);setup.setMenuBarVisibility(false);
+ // A show from anywhere else - a tray press, an OS restore, a path added later - obeys the same rule.
+ setup.on('show',()=>onlyOneVisible(setup));
  setup.loadFile(shellFile);setup.webContents.setWindowOpenHandler(()=>({action:'deny'}));
  // EVERY DOCUMENT GETS THE CURRENT STATE ONCE IT HAS LOADED.
  // `publish()` is a broadcast into a window that may not be listening yet, and this window is
@@ -1016,7 +1035,7 @@ function setupWindow(){
   setup=null;
   // A chooser that closed without a new connection leaves the old one exactly as it was.
   const back=chooserHides;chooserHides=null;
-  if(back&&!back.isDestroyed()&&back===win&&!quitting){back.show();back.focus();return;}
+  if(back&&!back.isDestroyed()&&back===win&&!quitting){showWindow(back);return;}
   if(!win&&!quitting)app.quit();
  });return setup;
 }
@@ -1030,7 +1049,7 @@ async function connect(){
  // started under the previous origin is no longer this window's, and its VRAM is not ours to hold.
  localAI?.syncTrust();
  if(!company?.authorized()){accountChanged();return;}
- if(win){if(windowAccount===company.key()){closeChooser();await forgetPin();await win.loadURL(config.server.replace(/\/+$/,'')+'/?entry='+Date.now());win.show();return;}const previous=win;win=null;previous.destroy();}
+ if(win){if(windowAccount===company.key()){closeChooser();await forgetPin();await win.loadURL(config.server.replace(/\/+$/,'')+'/?entry='+Date.now());showWindow(win);return;}const previous=win;win=null;previous.destroy();}
  if(!config.server){publish({phase:'setup',title:'Your e-server.',error:''});setupWindow();return;}
  const remembered=persistent();
  const partition=(remembered?'persist:':'')+'server-'+crypto.createHash('sha256').update(config.server+'\0'+company.key()).digest('hex').slice(0,24);
@@ -1117,6 +1136,7 @@ async function connect(){
  win=new BrowserWindow({...bounds,minWidth:360,minHeight:500,autoHideMenuBar:true,backgroundColor:ground(),icon,title:'e-app',show:false,webPreferences:preferences(activeSession)});
  boot('window-created');
  win.setMenu(null);win.setMenuBarVisibility(false);windowAccount=company.key();
+ win.on('show',()=>onlyOneVisible(win));
  const current=win;
  startIdleLock(current,activeSession,config.server);startBuildWatch(current,activeSession,config.server);
  current.webContents.setWindowOpenHandler(({url})=>{void openExternal(url);return {action:'deny'};});
@@ -1145,7 +1165,7 @@ async function connect(){
  });
  current.webContents.on('did-fail-load',(_,code,message,url,mainFrame)=>{if(mainFrame&&code!==-3){publish({phase:'offline',title:'Connection unavailable',message:'Connect to your private network or VPN, then try again.',error:message});setupWindow();current.hide();}});
  current.webContents.on('render-process-gone',()=>{stopFeed('the renderer went away');publish({phase:'offline',title:'Your e-server view stopped',message:'Reconnect to restore the server view.',error:''});setupWindow();current.hide();});
- current.once('ready-to-show',()=>{boot('ready-to-show');if(!company.authorized()){current.hide();return;}closeChooser();if(!process.argv.includes('--hidden-to-tray'))current.show();});
+ current.once('ready-to-show',()=>{boot('ready-to-show');if(!company.authorized()){current.hide();return;}closeChooser();if(!process.argv.includes('--hidden-to-tray'))showWindow(current);});
  current.webContents.on('before-input-event',(event,input)=>{if(input.type==='keyDown'&&(input.control||input.meta)&&input.key===','){event.preventDefault();changeServer();}});
  current.on('close',event=>{if(!quitting&&tray){event.preventDefault();current.hide();}});
  // EVERY DOCUMENT OF THE CONNECTED WINDOW IS ONE PUBLISHING SESSION: started when it finishes
@@ -1387,7 +1407,7 @@ ipcMain.handle('client:back-to-servers',async event=>{
  // no script of ours): its answer, and the state to paint. Both are guarded to that one file.
  ipcMain.handle('client:permission-state',event=>{permissionFrame(event);return {...state,permission:permissionState};});
  ipcMain.on('client:permission-answer',(event,value)=>{try{permissionFrame(event);}catch{return;}void finishPermission(String(value||'deny'));});
- ipcMain.handle('client:retry',async event=>{local(event);company.require();if(state.phase==='update-error')await checkUpdate(true);else if(win){win.reload();closeChooser();win.show();}else await connect();});
+ ipcMain.handle('client:retry',async event=>{local(event);company.require();if(state.phase==='update-error')await checkUpdate(true);else if(win){win.reload();closeChooser();showWindow(win);}else await connect();});
  // The two things a person may do about a stale build. `remote(event)` is the existing
  // main-frame-only guard, so the page itself cannot press these: only this preload's buttons
  // send them, and a frame that is not the connected server's main frame gets a refusal.

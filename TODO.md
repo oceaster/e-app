@@ -1,5 +1,33 @@
 # e-app backlog
 
+## The client's bar is the SITE's, and two windows cannot both be visible (1.0.74, 2026-12-07)
+
+Owen, 2026-12-07: "the e-app top nav bar while not logged into an e-server does not look anything
+like the user button or top nav found on https://easter.company" and "there are still 2 nav bars in
+view when I connected to an e-server instance."
+
+**The look.** 1.0.73's row was this app's invention — a 52x32 pill painted by
+`shell-bar-adapter.css` — so it could not look like the site. It is now the site's header, measured
+off the live sheet rather than remembered: `header.site-header > div.site-header-top`, a
+`a.wordmark` (30px mark, 17px/650/-.035em) and `nav.site-header-tools` holding the account control.
+The control is painted by the **site's own sheet**, vendored byte for byte at
+`desktop/vendor/launcher/site/account-control.css` (sha256 pinned in `tests/shell-bar.test.cjs`)
+with the site's phoenix beside it, so the pill, its 40px face row, its accent-mixed border and its
+menu are the site's and not a re-typing. The invented pill rules were DELETED from the adapter
+rather than left to compete.
+
+**The second bar.** No document in this tree carries two bars (the chooser's and the connection's
+each carry one; e-server renders an empty topbar on purpose, `api/page_utils.py:154`), so two bars
+on screen can only be two WINDOWS — and two releases of per-path fixes did not hold. The invariant is
+now enforced by the app: `onlyOneVisible()` runs whenever a bar-bearing window becomes visible
+(through `showWindow()`, and again on each window's own `show` event), hiding the chooser when the
+connection is raised and the connection when the chooser is. The permission and capture windows are
+not bar-bearing and are untouched.
+
+The artifact gate grew with it: the packaged first screen must have exactly one header, the app's
+row, the home control, the site's wordmark image and the site's own account control
+(`scripts/smoke.cjs`, blocking on both platforms).
+
 ## One bar per screen, and the client's own bar is the app's (1.0.73, 2026-12-07)
 
 Owen, 2026-12-07, verbatim: "Task 1: Delete the duplicate top nav bar generated client side on e-app

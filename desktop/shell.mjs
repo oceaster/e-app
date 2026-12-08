@@ -35,7 +35,9 @@ function installHome(){
  const home=$('app-home');
  if(!home||home.dataset.wired)return;
  home.dataset.wired='1';
- home.addEventListener('click',()=>{
+ home.addEventListener('click',(event)=>{
+  // The site's wordmark is an anchor; in a window there is no #home to jump to.
+  event.preventDefault();
   if(document.body.dataset.accountState==='signed-in'){void bridge.view('servers');return;}
   location.reload();
  });
@@ -129,7 +131,12 @@ function drawAccountPill(account){
  if(!face||!initial||!picture)return;
  initial.textContent=(name||username).slice(0,1);
  const paint=(src,head)=>{
-  if(!src){picture.removeAttribute('src');picture.hidden=true;face.classList.remove('has-picture');picture.classList.remove('web-account-head');return;}
+  // THE SITE'S PILL IS 40PX TALL ONLY WHEN THERE IS A FACE (`web-account-with-face`, measured in
+ // easter.company/account-control.css), so the class follows the face the way the site's own
+ // control does it rather than staying on and leaving a tall empty pill.
+ const nav=button.closest('.web-account-nav')||button;
+ nav.classList.toggle('web-account-with-face',!!src);
+ if(!src){picture.removeAttribute('src');picture.hidden=true;face.classList.remove('has-picture');picture.classList.remove('web-account-head');return;}
   if(picture.getAttribute('src')!==src)picture.src=src;
   picture.hidden=false;face.classList.add('has-picture');
   picture.classList.toggle('web-account-head',head===true);

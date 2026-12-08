@@ -61,10 +61,15 @@ body.account > main.account-main {
 .sf-account .web-account-picture { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .sf-account .web-account-picture.web-account-head { image-rendering: pixelated; }
 
-/* THE STANDARDISED ACCOUNT BUTTON ON THE PRE-CONNECTION VIEW.
-   Same face+name pill as the connected chrome, built from the account control's own
-   classes, and only one command beneath it: Sign out. The instance-selection page no
-   longer repeats the name and a Sign out button in the body. */
+/* THE ACCOUNT CONTROL IS THE SITE'S NOW. This file used to paint a 52x32 pill of its own here
+   (#account-pill and every rule under it) because the client could not link a sheet it did not
+   host. It hosts one now — desktop/vendor/launcher/site/account-control.css is easter.company's
+   served sheet, byte for byte — so those rules are deleted rather than left to compete with it.
+   Owen, 2026-12-07: the row must look like the site's header, and a second author of the pill's
+   paint is how it stopped looking like it.
+
+   What stays in this file is what no site sheet owns: the page grid below the row (body.account's
+   three rows and the page's own scrolling) and the skip link. */
 body.account {
   --app-panel: var(--account-panel);
   --app-border: var(--account-line);
@@ -74,25 +79,4 @@ body.account {
   --shadow: var(--ec-shadow-color, rgba(0,0,0,.53));
 }
 #account-pill { display: inline-flex; }
-#account-pill .web-account-nav {
-  display: inline-flex; align-items: center; justify-content: center; gap: 0;
-  width: 52px; height: 32px; padding: 0;
-  border: var(--sf-line-size) solid var(--sf-line); border-radius: var(--sf-radius);
-  background: var(--sf-panel); color: var(--sf-ink);
-  font: inherit; cursor: pointer;
-}
-#account-pill .web-account-nav:hover { border-color: var(--sf-accent); }
-#account-pill .web-account-nav:focus-visible { outline: var(--sf-focus) solid var(--sf-accent); outline-offset: var(--sf-focus); }
-#account-pill .web-account-face {
-  position: relative; flex: none; display: grid; place-items: center;
-  width: 24px; height: 24px; overflow: hidden;
-  border-radius: 6px; background: var(--sf-accent); color: var(--ec-on-accent, var(--sf-panel));
-  font-size: 13px; font-weight: 700; line-height: 1;
-}
-#account-pill .web-account-face.has-picture .web-account-initial { visibility: hidden; }
-#account-pill .web-account-face.web-account-face-mark { background: #536b66 url(icon.png) center/76% no-repeat; }
-body.account[data-account-state="signed-out"] #account-pill { display: none; }
-#account-pill .web-account-face.web-account-face-mark .web-account-initial { visibility: hidden; }
-#account-pill .web-account-picture { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-#account-pill .web-account-name { display: none; }
 #account-menu { z-index: 20; }

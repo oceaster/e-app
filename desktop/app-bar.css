@@ -1,78 +1,92 @@
-/* THE e-app's OWN BAR — one fixed row, two controls, and nothing else.
+/* THE SITE'S HEADER, IN THE CLIENT'S OWN WINDOW — geometry only, and every value is the site's.
  *
- * Owen, 2026-12-07, verbatim: "Delete the duplicate top nav bar generated client side on e-app which
- * displays while not connected to an e-server instance and replace it with a new fixed top nav
- * element which uses this layout: [e-app home btn] ... [user button same as website easter.company
- * version]".
+ * Owen, 2026-12-07, verbatim: "the e-app top nav bar while not logged into an e-server does not
+ * look anything like the user button or top nav found on https://easter.company".
  *
- * WHAT IS DELETED. This document used to paint Diana's pre-connection fragment: a 56px row holding
- * a single 52x32 account pill at x=12 with NOTHING on the right. One control, the pill, and the
- * pill alone — and beside the account page's own furniture it read as a second bar rather than as
- * this app's bar. The row is gone; `shell-bar-adapter.css` keeps only the page grid it also owned
- * (bar row, scrolling page row, footer row) and the account control's own paint.
+ * He was right, and the cause was that the row was this app's invention. So the document now
+ * carries the site's own structure (`header.site-header > div.site-header-top > a.wordmark` and
+ * `nav.site-header-tools`, desktop/shell.html) and the site's OWN account-control sheet, vendored
+ * byte for byte at desktop/vendor/launcher/site/account-control.css — the pill's 40px face row,
+ * its `color-mix(in srgb, var(--accent) 31%, transparent)` border, its menu. Nothing here paints
+ * that control: this sheet supplies the header grid the site's styles.css owns, and the two facts
+ * a desktop window needs that a web page does not (it is fixed, and it is the app's row).
  *
- * WHAT IS HERE. A fixed row with the app's mark on the left and the household's account control on
- * the right — the site's `.web-account-nav` markup, unchanged, so the face, the name and the menu
- * are the ones easter.company paints. `position: sticky` is deliberate: the page below it scrolls,
- * the row does not, in every account state.
+ * MEASURED, not remembered — the live sheet read on 2026-12-07
+ * (https://easter.company/styles.css):
  *
- * NO INSTANCE STATE IS PAINTED HERE, because there is no instance yet whose state could be read.
- * The connected window's bar arrives with its own document (desktop/chrome.html).
+ *   .site-header        height:84px; display:flex; align-items:center;
+ *                       justify-content:space-between; border-bottom:1px solid var(--line);
+ *                       gap:24px        … then, its own later override:
+ *                       flex-direction:column; align-items:stretch; height:auto; gap:10px;
+ *                       padding-block:12px
+ *   .site-header-top    display:flex; align-items:center; justify-content:space-between;
+ *                       gap:24px; width:100%
+ *   .site-header-tools  display:flex; align-items:center; gap:14px; justify-content:flex-end;
+ *                       font-size:12px
+ *   .wordmark           display:flex; align-items:center; gap:10px; text-decoration:none;
+ *                       font-size:17px; font-weight:650; letter-spacing:-.035em
+ *   .wordmark img       width:30px; height:30px; object-fit:contain
+ *   .shell              width:min(1180px, calc(100% - 64px)); margin-inline:auto
+ *
+ * The site stacks a wordmark row over a section-nav row; this app has no sections, so it keeps the
+ * first row and nothing else — the same height, the same wordmark, the same tools cluster.
  */
-.app-bar {
+.site-header {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
+  height: auto;
+  padding-block: 12px;
+  width: min(1180px, calc(100% - 64px));
+  margin-inline: auto;
+  border-bottom: 1px solid var(--line);
+  /* A WINDOW'S ROW DOES NOT SCROLL AWAY. The page below it scrolls; this does not. */
   position: sticky;
   inset-block-start: 0;
   z-index: 10;
-  box-sizing: border-box;
+  background: var(--bg);
+  color: var(--ink);
+}
+.site-header-top {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  height: var(--sf-bar);
-  padding: 0 12px;
-  border-bottom: var(--sf-line-size) solid var(--sf-line);
-  background: var(--sf-panel);
-  color: var(--sf-ink);
+  gap: 24px;
+  width: 100%;
 }
-
-/* The left control: the app's own mark and its name. A button, not a link: pressing it comes back
-   to this screen, which is the only "home" an app that owns one window has. */
-.app-bar-home {
-  display: inline-flex;
+.site-header-tools {
+  display: flex;
   align-items: center;
-  gap: 8px;
-  height: 32px;
-  padding: 0 11px 0 6px;
-  border: var(--sf-line-size) solid var(--sf-line);
-  border-radius: var(--sf-radius);
-  background: transparent;
-  color: var(--sf-ink);
-  font: inherit;
-  cursor: pointer;
+  gap: 14px;
+  justify-content: flex-end;
+  font-size: 12px;
 }
-.app-bar-home img { display: block; border-radius: 6px; }
-.app-bar-home-name { font-size: 13px; font-weight: 600; letter-spacing: .02em; }
-.app-bar-home:hover { border-color: var(--sf-accent); }
-.app-bar-home:focus-visible { outline: var(--sf-focus) solid var(--sf-accent); outline-offset: var(--sf-focus); }
+.wordmark {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  text-decoration: none;
+  font-size: 17px;
+  font-weight: 650;
+  letter-spacing: -.035em;
+  color: var(--ink);
+}
+.wordmark img { width: 30px; height: 30px; object-fit: contain; }
+#app-home:focus-visible { outline: 2px solid var(--accent); outline-offset: 5px; }
 
-/* The right control is the site's account button, pushed to the far end of the row. Its face, its
-   name and its menu are painted by shell-bar-adapter.css (#account-pill), which is where the
-   launcher's own control already lived: this sheet owns the row, not the control. */
-.app-bar #account-pill { margin-inline-start: auto; }
-
-/* THE SIGNED-OUT BAR IS STILL GLASS. Owen, 2026-11-09: "top nav bar should be glassy when no user is
-   signed in". The state arrives as one body attribute from desktop/shell.mjs, so this stays the only
-   place that mood is painted; only the surface changes, never the geometry or the ink. */
-body.account[data-account-state="signed-out"] .app-bar {
-  background: color-mix(in srgb, var(--sf-panel) 58%, transparent);
+/* THE SIGNED-OUT MOOD IS STILL GLASS. Owen, 2026-11-09: "top nav bar should be glassy when no user
+   is signed in". Only the surface changes here; the geometry above stays the site's. */
+body.account[data-account-state="signed-out"] .site-header {
+  background: color-mix(in srgb, var(--bg) 62%, transparent);
   -webkit-backdrop-filter: blur(18px) saturate(1.35);
   backdrop-filter: blur(18px) saturate(1.35);
-  border-bottom-color: color-mix(in srgb, var(--sf-line) 55%, transparent);
-  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--sf-ink) 10%, transparent);
+  border-bottom-color: color-mix(in srgb, var(--line) 55%, transparent);
 }
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-  body.account[data-account-state="signed-out"] .app-bar { background: var(--sf-panel); }
+  body.account[data-account-state="signed-out"] .site-header { background: var(--bg); }
 }
 
-/* The skip link lands under the row it skips, whatever that row is. */
-body.account .account-skip:focus { inset-block-start: var(--sf-bar); }
+/* The skip link lands under the row it skips. */
+body.account .account-skip:focus { inset-block-start: var(--app-header-bottom, 72px); }

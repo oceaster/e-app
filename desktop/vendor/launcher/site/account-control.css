@@ -1,0 +1,187 @@
+/* WHAT THIS FILE IS, IN ONE SENTENCE: only what easter.company itself owns - its host tokens, its
+   own header's pill scale, the close control its stylesheets have no base rule for, and the
+   light-theme adapter - because the account control's MENU and DIALOGS are styled by the launcher's
+   site/account-control.css, which the control loads over the wire from launcher.easter.company
+   wherever it is mounted (ticket DRY-6, 2026-10-31).
+   ================================================================================
+
+   WHAT THIS SHEET USED TO BE. It was a hand-grown copy, rule by rule, of two of the launcher's
+   stylesheets: 64 blocks of launcher site/desktop.css (the whole company-dialog family, the
+   profile menu panel and the quiet wait line) and 18 of launcher site/web.css (the pill, its face
+   slot and its name) - the numbers scripts/report_css_duplication.py prints for this file. Every one of those rules was re-typed here because this page cannot link a
+   file it does not host - and the re-typing drifted, as copies do: the copies were still being
+   edited here weeks after upstream moved.
+
+   WHY THE DIALOG RULES DO NOT NEED A COPY AT ALL. site/account-corporate.mjs mounts
+   https://launcher.easter.company/account-control.mjs, and that module appends its OWN stylesheet
+   to <head> ("The stylesheet comes with the module"), resolved against its own url. So this page
+   already receives the launcher's site/account-control.css over the wire - and the dialog markup
+   comes with it (site/company-profile.mjs and site/company-auth.mjs are imported by that same
+   module). The rules that paint that markup now live in the sheet that carries it, which is the
+   sheet this page already loads; there is nothing left to copy and nothing left to drift.
+
+   WHY THE PILL STILL IS one. The control's pill rules in launcher site/web.css are scoped to the
+   launcher's five-destination header, and this page restates them at ITS header's button scale
+   (below, "THIS PAGE'S OWN"). A copy is what lets this page's static sheet win: the control's sheet
+   is appended to <head> at runtime, so at equal specificity it would outrank this one and the pill
+   would take the launcher's padding. Moving those rules would therefore change how this pill looks
+   unless this page's scale were re-declared at higher specificity - a separate ticket, not this one.
+
+   ORDERING, AND WHY IT MATTERS TO A DEPLOY. The dialog rules arrive from launcher.easter.company,
+   so the launcher's branch has to be live before this sheet's deletions are: pushed to Prd with the
+   launcher still old, the dialog would render unstyled for as long as that window is open. The
+   launcher site deploys on a push to main, so merge/publish the launcher side first.
+
+   THE SCRIM PAIR IS DECLARED HERE because per-document tokens cannot arrive over the wire with a
+   component: e-server's gate allows exactly one declaration per document, and this document's is
+   this line. */
+/* ONE MODAL BACKDROP: colour and blur are declared here and nowhere else - and they are the
+   household's own pair (theme.css --ec-scrim / --ec-scrim-blur, the same two values this file used
+   to carry as literals, one per mode). */
+:root{--modal-scrim:var(--ec-scrim);--modal-blur:var(--ec-scrim-blur)}
+/* ---------------------------------------------------------------------------------------------
+   FROM launcher site/web.css:3 - the host tokens the control's sheet maps its own five from, and
+   the accent this page hands it instead of the launcher's gold. */
+.web-mode{
+ /* THE SITE'S OWN ACCENT, NOT THE LAUNCHER'S GOLD. These elements are imported from the launcher
+    and were painted with its palette; on this page they take the site's accent instead so the
+    account pill, its focus ring, the sign-in dialog and the waiting spinner belong to the page
+    they sit on. Owen, 2026-10-28: "the sign in modal and other imported user elements on
+    easter.company should use the same accent colors as the site, not the gold from the
+    easter-co-smp site". --accent is this page's (:root in styles.css); the launcher keeps its own
+    file, and its site is untouched. */
+ --gold:var(--accent);
+ --app-panel:var(--ec-panel);--app-border:var(--ec-line);--app-muted:var(--ec-muted-panel);--app-gold:var(--accent)}
+/* web.css:4-5 - the control's markup carries [hidden] on the face slot and the picture, and the
+   gold focus ring is what the launcher's own controls show. */
+.web-mode [hidden]{display:none!important}
+.web-mode :is(button,a,input,summary):focus-visible{outline:2px solid var(--app-gold);outline-offset:3px}
+
+/* ---------------------------------------------------------------------------------------------
+   FROM launcher site/web.css:18-19 - the pill, and the height it takes once it carries a face. The
+   padding-block:3px + 32px face + 1px border is the 40px the launcher's Download button beside it
+   already has. */
+.web-mode .site-header nav .web-account-nav{display:inline-flex;align-items:center;gap:7px;max-width:140px;overflow:hidden;border:1px solid color-mix(in srgb,var(--accent) 31%,transparent);background:transparent;color:var(--gold);cursor:pointer}
+.web-mode .site-header nav .web-account-nav.web-account-with-face{padding-block:3px;height:40px}
+
+/* FROM launcher site/web.css:24-35 - one fixed face slot so the control measures the same whether
+   an image is absent, loading, painted or failed; the tile is the launcher's own last resort
+   (#536b66 with cream #eedbb2), the mark stands in when there is no name to letter, and the head
+   cropped from a Minecraft skin is drawn with nearest-neighbour rather than smoothed. */
+.web-mode .web-account-face{position:relative;flex:none;display:grid;place-items:center;width:32px;height:32px;border-radius:4px;overflow:hidden;background:#536b66;color:#eedbb2;font-size:20px;font-weight:700;line-height:1;text-transform:uppercase}
+.web-mode .web-account-face-mark{background:#536b66 url(ec-logo.svg) center/76% no-repeat}
+.web-mode .web-account-face.has-picture .web-account-initial{visibility:hidden}
+.web-mode .web-account-face.has-picture.web-account-face-mark{background-image:none}
+.web-mode .web-account-picture{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.web-mode .web-account-picture.web-account-head{image-rendering:pixelated}
+/* web.css:35 - the name ellipsizes rather than widening the pill. */
+.web-mode .web-account-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+/* FROM launcher site/web.css:36-41 - the company dialogs' close control, their focus ring and their
+   cursor, the menu's 44px touch target, and the refusal/notice line. */
+.web-mode .desktop-company-dialog .dialog-close{display:inline-flex;align-items:center;justify-content:center;padding:0;line-height:1;right:14px;top:14px;border-radius:6px}
+.web-mode .desktop-company-dialog input:focus-visible{outline:2px solid var(--app-gold);outline-offset:2px}
+.web-mode .desktop-company-dialog button{cursor:pointer}
+.web-mode .desktop-company-dialog button:disabled{cursor:default}
+/* No 44px touch floor: e-server's menu is the pattern and its rows are 8px/10px padding at
+   .85rem (Owen, 2026-10-28). */
+.web-mode .web-account-notice{font-size:12px;color:#f4b6a6}
+/* FROM launcher site/styles.css:20 AND launcher site/desktop.css:88-89 - the dialogs' close control
+   is pinned to the corner. This page has no `dialog` base rules of its own (the launcher's styles.css
+   states them for its page), so the two properties that actually place it - position and box - are
+   carried here. Everything else the dialogs need is in the desktop.css rules below, because
+   .desktop-company-dialog restates the size, padding, border, ground, colour and shadow the launcher
+   site's dialog block gave. */
+/* THE CLOSE CONTROL, CENTRED AND PLACED. Two things were missing on this page and neither
+   shows up on the launcher: the reset above (so the glyph sat in a UA button), and the
+   centring, which the launcher does with `.web-mode ... .dialog-close` - this page's body has
+   no web-mode class, so those rules never matched and right/top were never applied either.
+   Owen, 2026-10-28: "the x icon is not centered". grid + place-items centres the glyph on both
+   axes at any font size, and the same declarations now hold whether or not a mode class is
+   present. */
+.desktop-company-dialog .dialog-close{position:absolute;right:14px;top:14px;width:36px;height:36px;padding:0;display:grid;place-items:center;line-height:1;font-size:28px;color:var(--app-muted);border-radius:6px}
+.desktop-company-dialog .dialog-close:hover{background:#ffffff0b;color:var(--ink)}
+/* ── THIS PAGE'S ACCENT ON THE CONTROL'S WAIT RING ──────────────────────────────────────
+   The launcher tints the ring with its own gold (#e4c48635) and keeps the gold for the spinning
+   edge. On this page the imported controls take the page's accent instead (Owen, 2026-10-28), so
+   the ring is the lilac accent at the same 21%, with the themed --app-gold on the top edge. The
+   selector is not the bare class: the control's own sheet is appended to <head> at runtime, so an
+   equal-specificity rule written here would lose to it. */
+html body .wait-feedback-mark{border:1.5px solid color-mix(in srgb,var(--accent) 21%,transparent);border-top-color:var(--app-gold)}
+
+/* =============================================================================================
+   THIS PAGE'S OWN. easter.company's header is not the launcher's: one button and (from this change)
+   the account control, 84px tall, wrapping to its own row at 650px, against the launcher's five
+   destinations and 72px bar. So the pill takes this header's button scale - the Request Beta Access
+   button beside it is .button.small, 9px/13px padding, 11px type, 5px radius - and the breakpoints
+   below are this header's own instead of web.css:42-65's, which are sized for five nav links. The
+   face sizes and the name's disappearance are the launcher's, at the widths they have to be. */
+.web-mode .site-header nav .web-account-nav{padding:9px 13px;border-radius:5px;font-size:11px;font-weight:600;line-height:1.5}
+/* 650px is where this header's own styles.css wraps the nav onto a full-width row with two items
+   spread to both edges: the control keeps the beta button's small type and its 40px face height. */
+@media(max-width:650px){
+ .web-mode .site-header nav .web-account-nav{padding:8px 10px;font-size:10px}
+ .web-mode .site-header nav .web-account-nav.web-account-with-face{padding-block:3px}
+}
+/* web.css:57-59 - the launcher's own narrow breakpoint: a 24px face in the same 4px rounded square. */
+@media(max-width:420px){
+ .web-mode .web-account-face{width:24px;height:24px;font-size:15px}
+ .web-mode .site-header nav .web-account-nav.web-account-with-face{padding-block:5px}
+}
+/* web.css:63-65 - below 360px there is room for the face or the name, not both: the control becomes
+   the face alone, one whole mark rather than a word clipped to a letter, and its accessible name and
+   its menu are unchanged. */
+@media(max-width:360px){
+ .web-mode .site-header nav .web-account-nav.web-account-with-face .web-account-name{display:none}
+}
+/* ── THE SHARED CONTROL'S OWN LITERALS, IN LIGHT ────────────────────────────────────────
+   The control was copied from the launcher's dark window, so its dropdown, its dialogs and
+   its provider rows carry dark-panel literals (#e5e9df ink, #0b1d25 fields, #ffffff2x
+   hairlines). The host tokens flip the panel and accent, but those literals do not flip with
+   them — which is why "My Profile" and the Linked Accounts dialog were white-on-white on a
+   light page (Owen, 2026-10-31: "100% unreadable in light mode"). This is the adapter: the
+   control's own classes, the page's own light palette, nothing else changed. */
+html[data-easter-theme="light"] .desktop-profile-menu{
+ border:1px solid #c7d1e0;color:#2b2b36;box-shadow:0 12px 32px #28345229}
+html[data-easter-theme="light"] .desktop-profile-menu button,
+html[data-easter-theme="light"] .desktop-profile-menu a{color:#2b2b36}
+html[data-easter-theme="light"] .desktop-profile-menu button:hover,
+html[data-easter-theme="light"] .desktop-profile-menu button:focus-visible,
+html[data-easter-theme="light"] .desktop-profile-menu a:hover{background:#6d4fd814;color:#2b2b36}
+html[data-easter-theme="light"] .desktop-company-dialog{color:#2b2b36;box-shadow:0 18px 65px #28345229}
+html[data-easter-theme="light"] .desktop-company-dialog h3,
+html[data-easter-theme="light"] .desktop-company-dialog p,
+html[data-easter-theme="light"] .desktop-company-dialog li,
+html[data-easter-theme="light"] .desktop-company-dialog strong,
+html[data-easter-theme="light"] .desktop-company-dialog dt,
+html[data-easter-theme="light"] .desktop-company-dialog dd{color:#2b2b36}
+html[data-easter-theme="light"] .desktop-company-dialog label,
+html[data-easter-theme="light"] .desktop-company-dialog .company-section-note,
+html[data-easter-theme="light"] .desktop-company-dialog .company-provider-note,
+html[data-easter-theme="light"] .company-provider-detail-label,
+html[data-easter-theme="light"] .company-no-reset{color:#515b70}
+html[data-easter-theme="light"] .desktop-company-dialog input:not([type=checkbox]):not([type=radio]){
+ border:1px solid #758299;background:#f8faff;color:#2b2b36}
+html[data-easter-theme="light"] .desktop-company-dialog .company-email,
+html[data-easter-theme="light"] .desktop-company-dialog .company-provider,
+html[data-easter-theme="light"] .desktop-company-dialog .company-submit,
+html[data-easter-theme="light"] #company-profile form button,
+html[data-easter-theme="light"] #company-profile [data-open-emails]{
+ border:1px solid #c7d1e0;background:#f1f4f9;color:#2b2b36}
+html[data-easter-theme="light"] .desktop-company-dialog .company-email:hover,
+html[data-easter-theme="light"] .desktop-company-dialog .company-provider:hover{border-color:#758299}
+/* The selected row is marked by its ground here, not by an accent border: the control's own sheet
+   paints border-color:var(--app-gold) once a row is checked, and on this page that resolves to the
+   page accent. It is restated at the ground colour this page has always shown, with the extra
+   specificity the runtime-appended sheet needs - measured, without it the checked row's border
+   went #c7d1e0 -> #6d4fd8 on this page and nothing else moved. */
+html[data-easter-theme="light"] .desktop-company-dialog .company-email:has(input:checked){border-color:#c7d1e0;background:#e5eaf2}
+html[data-easter-theme="light"] .desktop-company-dialog .company-email-address,
+html[data-easter-theme="light"] .company-provider-detail-value,
+html[data-easter-theme="light"] .company-provider-name{color:#2b2b36}
+html[data-easter-theme="light"] .company-provider-detail{background:#f1f4f9;border-color:#c7d1e0}
+html[data-easter-theme="light"] .desktop-company-dialog .company-error,
+html[data-easter-theme="light"] .company-error{color:#9d352d}
+html[data-easter-theme="light"] .web-mode .web-account-face-mark{background:#e5eaf2 url(ec-logo.svg) center/76% no-repeat}
+html[data-easter-theme="light"] .desktop-company-dialog .dialog-close{color:#2b2b36}
+html[data-easter-theme="light"] .desktop-company-dialog .dialog-close:hover{background:#6d4fd814}

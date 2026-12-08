@@ -32,19 +32,14 @@ function body(name) {
   return end === -1 ? rest : rest.slice(0, end);
 }
 
-test('the chooser puts a live connection away, at its one door', () => {
-  // 1.0.71 hid the connection inside openServers() only, and the report came back unchanged: the
-  // chooser is opened from other paths (a failed connection, a retry, the second-instance wake,
-  // the update pane), and every one of them ends up in setupWindow().
+test('the chooser raises itself through the one door, which puts a live connection away', () => {
   const setup = body('setupWindow');
-  const hide = setup.indexOf('win.hide()');
-  const show = setup.indexOf('setup.show()');
-  assert.ok(hide !== -1, 'showing the chooser must hide a live connection');
-  assert.ok(hide < show, 'the connection is hidden BEFORE the chooser is raised');
-  assert.match(setup, /chooserHides=win/, 'the hidden window is remembered so it can come back');
-  assert.match(setup, /win\.isVisible\(\)/, 'a hidden connection is left alone');
-  const open = body('openServers');
-  assert.ok(!/win\.hide\(\)/.test(open), 'and there is exactly one place that does it');
+  assert.match(setup, /if\(setup&&!setup\.isDestroyed\(\)\)\{showWindow\(setup\);return setup;\}/,
+    'an existing chooser is raised through showWindow()');
+  const only = body('onlyOneVisible');
+  assert.match(only, /chooserHides=win;win\.hide\(\)/, 'and that door hides the connection, remembering it');
+  assert.match(only, /!other\.isVisible\(\)/, 'a window that is already hidden is left alone');
+  assert.ok(!/win\.hide\(\)/.test(body('openServers')), 'no phase keeps its own copy of the rule');
 });
 
 test('a chooser that closes without connecting brings the connection back', () => {
@@ -53,17 +48,14 @@ test('a chooser that closes without connecting brings the connection back', () =
   const handler = match[1];
   assert.match(handler, /const back=chooserHides;chooserHides=null;/, 'the remembered window is taken once');
   assert.match(handler, /back===win/, 'only the window that is still the connection is restored');
-  assert.match(handler, /back\.show\(\)/, 'the connection is shown again');
+  assert.match(handler, /showWindow\(back\)/, 'the connection comes back through the same door');
   assert.match(handler, /if\(!win&&!quitting\)app\.quit\(\);/, 'with no connection at all the app still quits with its last window');
 });
 
-test('the chooser wins over a connection for focus, and raising either puts the other away', () => {
+test('the chooser wins over a connection for focus, and the door puts the other away', () => {
   const show = body('show');
   assert.match(show, /setup\.isVisible\(\)\?setup:null/, 'a visible chooser is the window to raise');
-  assert.match(show, /chooser\|\|win\|\|setup/, 'the chooser is preferred, then the connection');
-  assert.match(show, /if\(target===win\)closeChooser\(\)/, 'raising the connection closes the chooser');
-  assert.match(show, /if\(target===setup&&win/, 'raising the chooser takes the connection with it');
-  assert.match(show, /\{chooserHides=win;win\.hide\(\);\}/, 'the connection is remembered and hidden');
+  assert.match(show, /showWindow\(chooser\|\|win\|\|setup\)/, 'the chooser is preferred, then the connection, through one line');
 });
 
 test('only the chooser loads the launcher document: the connected window is the chrome', () => {
@@ -106,12 +98,30 @@ test('each window document carries exactly one bar, and the two are different do
   // The connected window and the client's own window each own ONE bar. Two bars can only ever be
   // two documents or two windows — which is why the artifact gate (scripts/smoke.cjs) counts
   // headers in the PACKED first screen and main.cjs lets only one bar-bearing window be visible.
-  const shell = fs.readFileSync(path.join(ROOT, 'desktop', 'shell.html'), 'utf8');
-  const chrome = fs.readFileSync(path.join(ROOT, 'desktop', 'chrome.html'), 'utf8');
+  const strip = (html) => html.replace(/<!--[\s\S]*?-->/g, '');  // a comment is not an element
+  const shell = strip(fs.readFileSync(path.join(ROOT, 'desktop', 'shell.html'), 'utf8'));
+  const chrome = strip(fs.readFileSync(path.join(ROOT, 'desktop', 'chrome.html'), 'utf8'));
   assert.equal((shell.match(/<header\b/g) || []).length, 1, 'the client’s own window has one bar');
   assert.equal((chrome.match(/<header\b/g) || []).length, 1, 'the connected window has one bar');
   assert.match(shell, /id="app-bar"/, 'the client’s own bar is the app’s row');
   assert.match(chrome, /id="shell-bar"/, 'the connected bar is the chrome’s row');
   assert.ok(!/id="shell-bar"/.test(shell), 'and the client’s own window never paints the instance’s row');
   assert.ok(!/id="app-bar"/.test(chrome), 'nor the instance’s window the client’s');
+});
+
+test('the running app hides every other bar-bearing window, whatever path showed one', () => {
+  // Three releases of path-by-path fixes did not hold, so the invariant is enforced by the app:
+  // whichever bar-bearing window is shown hides the other, and both windows re-check when they
+  // become visible from anywhere else (a tray press, an OS restore, a path added later).
+  const only = body('onlyOneVisible');
+  assert.match(only, /BrowserWindow\.getAllWindows\(\)/, 'it walks the live window list, not a remembered pair');
+  assert.match(only, /if\(other===win&&window===setup\)\{chooserHides=win;win\.hide\(\);continue;\}/, 'showing the chooser hides the connection and remembers it');
+  assert.match(only, /if\(other===setup\)closeChooser\(\);else other\.hide\(\)/, 'showing the connection closes the chooser');
+  const show = body('showWindow');
+  assert.match(show, /onlyOneVisible\(window\);window\.show\(\)/, 'there is one line that shows a bar-bearing window');
+  for (const hook of [/setup\.on\('show',\(\)=>onlyOneVisible\(setup\)\)/, /win\.on\('show',\(\)=>onlyOneVisible\(win\)\)/]) {
+    assert.match(MAIN, hook, 'each bar-bearing window re-checks when it is shown from elsewhere');
+  }
+  const raises = MAIN.match(/\b(?:win|setup|current)\.show\(\)/g) || [];
+  assert.deepEqual(raises, [], `no window may be raised except through showWindow(), found ${JSON.stringify(raises)}`);
 });
