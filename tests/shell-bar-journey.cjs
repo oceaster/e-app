@@ -128,19 +128,28 @@ async function main() {
   // THE BODY IS THE SITE'S ACCOUNT PAGE, and the bar is its first row (ticket d470ba67).
   assert.equal(signedOut.bodyClass.trim(), 'account', `the document is the site’s account page, measured class="${signedOut.bodyClass}"`);
   assert.ok(signedOut.bar, 'the bar must be present while signed out');
-  assert.equal(signedOut.bar.height, 56, `bar height must be Diana's 56px, measured ${signedOut.bar && signedOut.bar.height}`);
-  assert.equal(signedOut.pill.width, 0, `signed out, the account pill is hidden, measured ${JSON.stringify(signedOut.pill)}`);
+  // THE BAR IS THE SITE'S HEADER BOX, measured in a browser against easter.company on 2026-12-08:
+  // at 680 wide the site's header is `min(1120px, calc(100% - 96px))` = x 48, w 584, and at or below
+  // 700 it is `min-height:84px` with `padding-block:18px` (client-download-theme.css).
+  assert.equal(signedOut.bar.height, 84, `the bar is the site's header box, measured ${signedOut.bar && signedOut.bar.height}`);
+  assert.equal(signedOut.bar.x, 48, `and the site's own side gutters, measured x=${signedOut.bar && signedOut.bar.x}`);
+  assert.equal(signedOut.bar.width, 584, `and its own width, measured ${signedOut.bar && signedOut.bar.width}`);
+  // SIGNED OUT THE ROW IS NOT EMPTY: the site's header carries its control in both moods, and there
+  // it reads "Sign in" (measured from the live document's DOM, 2026-12-08).
+  assert.deepEqual({ width: signedOut.pill.width, height: signedOut.pill.height }, { width: 65, height: 37 },
+    `signed out the control is the site's Sign in pill, measured ${JSON.stringify(signedOut.pill)}`);
+  assert.equal(signedOut.pill.x + signedOut.pill.width, 48 + 584, 'and it is flush with the header\'s right edge');
   assert.equal(signedOut.rightCluster, false, 'no instance cluster: nothing before an instance is connected');
   assert.equal(signedOut.hasHome, true, 'the app’s own mark is the bar’s left control in every state');
-  assert.equal(signedOut.home.x, 12, `the app’s mark sits at the row’s own padding, measured x=${signedOut.home && signedOut.home.x}`);
+  assert.equal(signedOut.home.x, 48, `the app’s mark sits at the header’s own left edge, measured x=${signedOut.home && signedOut.home.x}`);
   assert.equal(signedOut.orb, false, 'no orb: there is no instance whose state could be read');
   assert.equal(signedOut.marks, 0, 'no agent marks, no menu and no destinations before an instance is connected');
   assert.equal(signedOut.menu, false, 'no menu before an instance is connected');
-  assert.deepEqual(signedOut.barFocusables, ['app-home'], `signed out, the app’s mark is the bar’s only control, found ${JSON.stringify(signedOut.barFocusables)}`);
+  assert.deepEqual(signedOut.barFocusables, ['app-home', 'account-button'], `signed out, the row has the app’s mark and the site’s Sign in control, found ${JSON.stringify(signedOut.barFocusables)}`);
   assert.ok(signedOut.panels.card, 'the sign-in card is still the screen');
-  assert.equal(signedOut.local.y, 56, `the page content starts at the bar's own edge, measured y=${signedOut.local && signedOut.local.y}`);
+  assert.equal(signedOut.local.y, 84, `the page content starts at the bar's own edge, measured y=${signedOut.local && signedOut.local.y}`);
   assert.equal(signedOut.localScroll.overflowY, 'auto', 'the page owns its scrolling in its own row');
-  assert.equal(signedOut.pillLabel, null, 'signed out, there is no account control');
+  assert.equal(signedOut.pillLabel, 'Sign in', 'signed out, the control is named what it does');
 
   const barId = await win.webContents.executeJavaScript(`(() => { const bar = document.querySelector('#app-bar'); bar.__journeyId = 'bar-' + Date.now(); return bar.__journeyId; })()`, true);
   report.barNodeId = barId;
@@ -150,8 +159,11 @@ async function main() {
   const signedIn = await measure();
   report.states.signedIn = signedIn;
   report.shots.push(await shot('680x860-servers'));
-  assert.equal(signedIn.bar.height, 56, 'the bar is the same height on the instance list');
-  assert.deepEqual({ width: signedIn.pill.width, height: signedIn.pill.height }, { width: 52, height: 32 }, 'the signed-in pill is the 52x32 spec');
+  assert.equal(signedIn.bar.height, 84, 'the bar is the same height on the instance list');
+  // THE SITE'S WITH-FACE PILL: `padding-block:3px` + a 32px face + 1px border = 40px, and the name
+  // prints beside the face (desktop/vendor/launcher/site/account-control.css, the site's own sheet).
+  assert.deepEqual({ height: signedIn.pill.height }, { height: 40 }, 'the signed-in pill is the site’s with-face pill');
+  assert.equal(signedIn.pill.width > 65, true, `and it grows to carry the face and the name, measured ${signedIn.pill.width}`);
   assert.equal(signedIn.pill.x > signedIn.bar.width / 2, true, `and it sits at the RIGHT-hand end of the row, measured x=${signedIn.pill.x} of ${signedIn.bar.width}`);
   assert.deepEqual(signedIn.bar, signedOut.bar, 'the bar itself did not move between the screens');
   assert.equal(signedIn.barNodeIdentity, barId, 'the bar is the SAME DOM node, not a redrawn one');
@@ -201,7 +213,7 @@ async function main() {
   report.states.add = addView;
   report.shots.push(await shot('680x860-add'));
   assert.equal(addView.panels.addView, true, 'the add view is the screen');
-  assert.deepEqual(addView.pill, { x: 12, y: 12, width: 52, height: 32 }, 'the pill is the same 52x32 control');
+  assert.deepEqual(addView.pill, signedIn.pill, 'the pill is the same control on the add view');
   assert.equal(addView.barNodeIdentity, barId, 'the bar survives the view change');
 
   await push({ view: 'servers', servers: { state: 'error', rows: [], error: 'Your e-servers did not load. Try again.', fallback: '' } });
@@ -209,7 +221,7 @@ async function main() {
   report.states.failed = failed;
   report.shots.push(await shot('680x860-list-error'));
   assert.equal(failed.panels.retry, true, 'a failed list still offers Try again');
-  assert.equal(failed.bar.height, 56, 'and the bar is unmoved by a failure');
+  assert.equal(failed.bar.height, 84, 'and the bar is unmoved by a failure');
   assert.equal(failed.barNodeIdentity, barId, 'the bar node is the same one');
 
   // ── a sign-in that failed: the page's own alert region, and the bar still there ─────────────
@@ -217,10 +229,10 @@ async function main() {
   const signInFailed = await measure();
   report.states.signInFailed = signInFailed;
   report.shots.push(await shot('680x860-sign-in-failed'));
-  assert.equal(signInFailed.bar.height, 56, 'a failed sign-in keeps the bar');
+  assert.equal(signInFailed.bar.height, 84, 'a failed sign-in keeps the bar');
   assert.equal(signInFailed.barNodeIdentity, barId, 'and the same node');
-  assert.equal(signInFailed.pill.width, 0, 'a failed sign-in has no account control');
-  assert.equal(signInFailed.pillLabel, null, 'and no account label');
+  assert.equal(signInFailed.pill.width > 0, true, 'a failed sign-in keeps the site’s Sign in control');
+  assert.equal(signInFailed.pillLabel, 'Sign in', 'and it still says what it does');
   assert.equal(signInFailed.panels.card, true, 'the sign-in screen is still the screen');
   assert.equal(await win.webContents.executeJavaScript(`(() => { const e = document.getElementById('account-error'); return { hidden: e.hidden, text: e.textContent.trim() }; })()`, true)
     .then((alert) => alert.hidden === false && alert.text === 'Sign-in cancelled.'), true,
@@ -233,8 +245,12 @@ async function main() {
   report.sizes.narrow = narrow;
   report.shots.push(await shot('360x500-list-error'));
   assert.equal(narrow.viewport.width, 360, `the window must measure 360 wide, measured ${narrow.viewport.width}`);
-  assert.equal(narrow.bar.height, 56, 'the bar is still 56px at 360');
-  assert.equal(narrow.pill.width, 0, `at 360 the signed-out pill is still hidden, measured ${JSON.stringify(narrow.pill)}`);
+  // AT 360 THE SITE'S OWN NARROW RULES APPLY: `width:calc(100% - 36px)` (styles.css line 36), and the
+  // control takes the sheet's narrow scale (padding 8px 10px, 10px type) — it is never dropped.
+  assert.equal(narrow.bar.x, 18, `the header takes the site’s 18px gutters at 360, measured x=${narrow.bar.x}`);
+  assert.equal(narrow.bar.width, 324, `and its width is the window less those gutters, measured ${narrow.bar.width}`);
+  assert.equal(narrow.pill.width > 0, true, `at 360 the signed-out pill is still the site’s control, measured ${JSON.stringify(narrow.pill)}`);
+  assert.equal(narrow.pill.x + narrow.pill.width, narrow.bar.x + narrow.bar.width, 'flush with the header’s right edge at 360 too');
   assert.equal(narrow.documentScroll.bodyScroll <= narrow.viewport.height + 1, true,
     `at 360x500 the document must not grow past the window (body ${narrow.documentScroll.bodyScroll} vs ${narrow.viewport.height})`);
   assert.equal(narrow.rightCluster, false, 'nothing appears on the right at 360 either');
@@ -246,10 +262,10 @@ async function main() {
   const back = await measure();
   report.states.signedOutAgain = back;
   report.shots.push(await shot('680x860-signed-out-again'));
-  assert.equal(back.bar.height, 56, 'a sign-out does not take the bar away');
+  assert.equal(back.bar.height, 84, 'a sign-out does not take the bar away');
   assert.equal(back.barNodeIdentity, barId, 'and does not redraw it');
-  assert.equal(back.pill.width, 0, 'signing out hides the account control again');
-  assert.equal(back.pillLabel, null, 'and clears its label');
+  assert.deepEqual(back.pill, signedOut.pill, 'signing out returns the control to the same Sign in pill');
+  assert.equal(back.pillLabel, 'Sign in', 'and it is named what it does again');
   assert.equal(back.panels.card, true, 'and the sign-in screen is back');
 
   // ── nothing above reloaded the document ────────────────────────────────────────────────────

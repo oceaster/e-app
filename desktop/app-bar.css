@@ -30,7 +30,24 @@
  *
  * The site stacks a wordmark row over a section-nav row; this app has no sections, so it keeps the
  * first row and nothing else — the same height, the same wordmark, the same tools cluster.
+ *
+ * THE TOKEN BRIDGE ITSELF IS REAL THEME TOKENS, never a colour. Read on 2026-12-08 from
+ * https://easter.company/styles.css line 1, which opens with exactly these six declarations.
+ * WITHOUT THEM THE PILL IS NOT THE SITE'S PILL: its vendored sheet paints the border with
+ * `color-mix(in srgb,var(--accent) 31%,transparent)` and the ink with `var(--gold)` (which the
+ * same sheet maps to `var(--accent)`), and in this window `--accent` was UNDEFINED — so it painted
+ * a transparent border and inherited ink. The light theme needs no second copy: --ec-accent is
+ * re-pointed by launcher-light.css and these six follow it.
  */
+:root {
+  --bg: var(--ec-bg);
+  --surface: var(--ec-panel);
+  --ink: var(--ec-ink);
+  --muted: var(--ec-muted);
+  --line: var(--ec-line);
+  --accent: var(--ec-accent);
+}
+
 .site-header {
   box-sizing: border-box;
   display: flex;
@@ -39,7 +56,11 @@
   gap: 10px;
   height: auto;
   padding-block: 12px;
-  width: min(1180px, calc(100% - 64px));
+  /* THE SITE'S OWN BOX. `header.site-header` also carries `.shell`, and the last declaration in
+     styles.css wins: line 31 sets `width:min(1120px,calc(100% - 96px))`. Measured in a browser at
+     1200 wide: the header box is x=48 w=1104 — not .shell's 1180/64 that this rule used to copy.
+     At the client's own 680: x=48 w=584. */
+  width: min(1120px, calc(100% - 96px));
   margin-inline: auto;
   border-bottom: 1px solid var(--line);
   /* A WINDOW'S ROW DOES NOT SCROLL AWAY. The page below it scrolls; this does not. */
@@ -87,6 +108,33 @@ body.account[data-account-state="signed-out"] .site-header {
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   body.account[data-account-state="signed-out"] .site-header { background: var(--bg); }
 }
+
+/* THE SITE'S OWN NARROW WIDTHS, because the window's minimum is 360 wide and the site does not
+   keep 48px gutters there either. Measured from the site's sheets and confirmed in a browser:
+   - at ≤700 `client-download-theme.css` gives `.site-header{min-height:84px;padding-block:18px;
+     gap:16px}`, which is the box the site actually paints at the client's default 680 (browser
+     measurement: header 584x184 including the section row, top row 42px tall at y=18);
+   - at ≤650 `styles.css` line 36 gives `.site-header{width:calc(100% - 36px)}` and its own
+     `nav{gap:2px}`. The pill's own narrow scale is the vendored sheet's (padding 8px 10px,
+     10px type), so nothing about the control is restated here. */
+@media (max-width: 700px) {
+  .site-header { min-height: 84px; padding-block: 18px; gap: 16px; }
+}
+@media (max-width: 650px) {
+  .site-header { width: calc(100% - 36px); }
+  .site-header-tools { gap: 2px; }
+}
+
+/* THE SITE'S PILL BORDER, IN LIGHT TOO — and no colour is written here either.
+   The vendored sheet paints it `color-mix(in srgb,var(--accent) 31%,transparent)`, and that is
+   what easter.company serves in BOTH themes (browser measurement on 2026-12-08: light renders
+   `border 1px color(srgb 0.427 0.310 0.847 / 0.31)`). The launcher's own light adapter —
+   desktop/vendor/launcher/theme/launcher-light.css:247 — turns that same border into the SOLID
+   `--gold`, because the launcher's pill sits on its own five-link bar and needed to stay visible
+   there. This window is the site's header, so the site's 31% mix is restored; the selector is the
+   document's own id because the adapter's `html[data-easter-theme="light"].web-mode …` outranks the
+   sheet's class rule, and this must outrank the adapter. */
+#account-pill .web-account-nav { border-color: color-mix(in srgb, var(--accent) 31%, transparent); }
 
 /* The skip link lands under the row it skips. */
 body.account .account-skip:focus { inset-block-start: var(--app-header-bottom, 72px); }

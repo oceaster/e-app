@@ -127,8 +127,32 @@ test('the site’s account-control sheet and mark are the site’s own bytes', (
   // And the row itself reads the site's tokens, never a colour of its own.
   const css = read(path.join(ROOT, 'desktop', 'app-bar.css'));
   assert.equal(/#[0-9a-f]{3,8}\b/i.test(css), false, 'app-bar.css declares no colour: the site’s tokens do the painting');
-  assert.match(css, /width:\s*min\(1180px,\s*calc\(100% - 64px\)\)/, 'the row keeps the site’s own width');
+  // THE SITE'S TOKEN BRIDGE IS WHAT LETS ITS SHEET PAINT AT ALL. The vendored account-control sheet
+  // names its colours `--accent`/`--gold`/…, this window's theme names them `--ec-*`; without the six
+  // declarations easter.company/styles.css opens with (line 1, read 2026-12-08), `--accent` was
+  // undefined here and the pill painted a transparent border with inherited ink — the measured
+  // reason it did not look like the site's pill.
+  for (const pair of ['--bg: var(--ec-bg)', '--line: var(--ec-line)', '--ink: var(--ec-ink)', '--muted: var(--ec-muted)', '--accent: var(--ec-accent)']) {
+    assert.ok(css.includes(pair), `app-bar.css must bridge the site’s token ${pair}`);
+  }
+  // THE SITE'S OWN BOX, measured in a browser on the live page at 1200 wide: x=48 w=1104, i.e.
+  // `min(1120px, calc(100% - 96px))` from styles.css line 31 — not `.shell`'s 1180/64, which this
+  // rule used to copy and which is 32px wider than the header the site actually paints.
+  assert.match(css, /width:\s*min\(1120px,\s*calc\(100% - 96px\)\)/, 'the row keeps the site’s own width');
+
+  // THE SITE'S ACCOUNT SHEET IS SCOPED TO `.web-mode` (26 of its rules), and the live page carries it
+  // on <html> — measured in a browser on 2026-12-08: `<html lang="en" data-easter-theme="light"
+  // class="js web-mode">`. This document carried no such class, so every one of those rules was dead
+  // here and the pill in the row was painted by nothing at all.
+  const shell = read(SHELL);
+  assert.match(shell, /<html lang="en" class="web-mode">/, 'the document carries the site’s own mode class');
+  // THE PILL'S BORDER IS THE SITE'S 31% MIX IN LIGHT TOO: the launcher's own light adapter
+  // (desktop/vendor/launcher/theme/launcher-light.css:247) turns it solid for its five-link bar, and
+  // the site's measured border in light is `1px color(srgb 0.427 0.310 0.847 / 0.31)`.
+  assert.match(css, /#account-pill \.web-account-nav\s*\{\s*border-color:\s*color-mix\(in srgb, var\(--accent\) 31%, transparent\)/,
+    'the site’s own pill border is restored at id specificity, still as one token mix');
 });
+
 
 test('the client’s hardening is untouched by a local bar', () => {
   const html = read(SHELL);
@@ -154,7 +178,14 @@ test('the pill is filled from the account the main process publishes, and never 
   assert.match(source, /picture\.removeAttribute\('src'\)/, 'a signed-out window drops the source rather than leaving a stale face');
   assert.match(source, /id="account-pill"|'account-pill'/, 'the pill is the document’s own id');
   assert.match(source, /\$\('account-button'\)\.addEventListener\('click',showAccount\)/, 'the account button is a working control');
-  assert.match(source, /pill\.hidden=true;/, 'signed out shows no account control');
+  // SIGNED OUT THE CONTROL IS THE SITE'S "Sign in" PILL, NOT NOTHING. Owen, 2026-12-07: the row must
+  // look like easter.company's header, whose right-hand control is present in both moods. This test
+  // used to pin `pill.hidden=true` — the contract Owen's complaint is about — so it changed with the
+  // contract, and the reason is in the commit.
+  assert.match(source, /nameSlot\.textContent='Sign in';/, 'signed out the name slot reads "Sign in", exactly as the site’s control does');
+  assert.match(source, /button\.setAttribute\('aria-label','Sign in'\);button\.title='Sign in';/, 'and its accessible name and tooltip say the same');
+  assert.match(source, /face\.hidden=true;/, 'signed out there is no face tile: a face would read as a signed-in person');
+  assert.equal(/pill\.hidden=true;/.test(source), false, 'the pill is never hidden: an empty tools cluster is what did not look like the site');
 });
 
 test('the journey that measures all of this is committable and parses', () => {
@@ -163,8 +194,8 @@ test('the journey that measures all of this is committable and parses', () => {
   execFileSync(process.execPath, ['--check', JOURNEY], { stdio: 'pipe' });
   execFileSync(process.execPath, ['--check', path.join(__dirname, 'fixtures', 'shell-bridge.cjs')], { stdio: 'pipe' });
   const journey = read(JOURNEY);
-  for (const claim of ['bar height must be Diana', 'the signed-in pill is the 52x32 spec', 'the account control is the right-hand control', 'the app’s own mark is the bar’s left control in every state',
-    'the bar is the SAME DOM node', 'the document loaded once and stayed', "the pill carries the account name"]) {
+  for (const claim of ["the bar is the site's header box", 'the signed-in pill is the site’s with-face pill', 'the account control is the right-hand control', 'the app’s own mark is the bar’s left control in every state',
+    'the bar is the SAME DOM node', 'the document loaded once and stayed', "the pill carries the account name", "signed out the control is the site's Sign in pill"]) {
     assert.ok(journey.includes(claim), `the journey must still assert: ${claim}`);
   }
   // It runs Electron, so it must NOT be swept up by the app's plain node suite.

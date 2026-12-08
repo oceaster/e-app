@@ -105,27 +105,38 @@ function drawAccountPill(account){
  const username=account&&typeof account.username==='string'?account.username.trim():'';
  const signedIn=!!account;
  document.body.dataset.accountState=signedIn?'signed-in':'signed-out';
- // THE CONTROL IS PRESENT IN BOTH MOODS. Signed out it is the app's own mark with the one
- // accessible name "Account", and pressing it puts the cursor on the sign-in options, exactly
- // as the site's account control does. It never prints a name it does not have.
+ // THE CONTROL IS PRESENT IN BOTH MOODS, AND IT IS THE SITE'S CONTROL IN BOTH. Signed out the site
+ // paints no face and the word "Sign in" in the same `web-account-nav` pill (measured from the live
+ // document's DOM on 2026-12-08: `<button class="web-account-nav" aria-label="Sign in or create an
+ // Easter Company account"><span class="web-account-name">Sign in</span><span class="web-account-face
+ // web-account-face-mark" aria-hidden="true" hidden>`); pressing it puts the cursor on the sign-in
+ // options, exactly as `showAccount()` below already does. It never prints a name it does not have.
  pill.hidden=false;
  if(!signedIn){
-  // NO ACCOUNT, NO USER CONTROL. A signed-out window showed the app mark in a user pill,
-  // which reads as a signed-in person with no face. Owen, 2026-11-28: the not-logged-in
-  // scenario must not show a user button at all.
-  pill.hidden=true;
-  const button=$('account-button');
-  if(button){button.removeAttribute('aria-label');button.removeAttribute('title');button.setAttribute('aria-expanded','false');}
+  // Owen, 2026-12-07, verbatim: "the e-app top nav bar while not logged into an e-server does not
+  // look anything like the user button or top nav found on https://easter.company". The row above
+  // has carried the site's structure since 1.0.74, but its right-hand control was hidden, so the
+  // header had an empty tools cluster where the site shows its pill. It shows it now — a "Sign in"
+  // button, not a user button, which is the distinction his 2026-11-28 note drew.
+  pill.classList.remove('web-account-with-face');
+  const face=button.querySelector('.web-account-face');
+  if(face){face.hidden=true;face.classList.remove('has-picture');}
+  const picture=button.querySelector('.web-account-picture');
+  if(picture){picture.removeAttribute('src');picture.hidden=true;}
+  const nameSlot=button.querySelector('.web-account-name');
+  if(nameSlot)nameSlot.textContent='Sign in';
+  button.setAttribute('aria-label','Sign in');button.title='Sign in';button.setAttribute('aria-expanded','false');
   closeAccountMenu();
   return;
  }
  pill.classList.remove('web-account-face-mark');
+ const face=button.querySelector('.web-account-face');if(face){face.hidden=false;face.classList.remove('web-account-face-mark');}
  const label=name||username||'Account';
  button.setAttribute('aria-label',label);button.title=label;
- // PRE-CONNECTION SPEC: a 52x32 identity-only pill. The full name is the accessible
- // name and tooltip; it is not printed beside the face on this bar.
- const nameSlot=button.querySelector('.web-account-name');if(nameSlot)nameSlot.textContent='';
- const face=button.querySelector('.web-account-face');if(face)face.classList.remove('web-account-face-mark');
+ // THE SITE'S PILL PRINTS THE NAME BESIDE THE FACE (`web-account-with-face` + `.web-account-name`,
+ // both in the vendored sheet); it ellipsizes at the sheet's own 140px rather than widening the row.
+ const nameSlot=button.querySelector('.web-account-name');
+ if(nameSlot)nameSlot.textContent=name||username||'';
  const initial=button.querySelector('.web-account-initial');
  const picture=button.querySelector('.web-account-picture');
  if(!face||!initial||!picture)return;
