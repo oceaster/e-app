@@ -1,24 +1,27 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'">
-<title>e-server</title><link rel="stylesheet" href="vendor/launcher/theme/theme.css"><link rel="stylesheet" href="vendor/launcher/account/account.css"><link rel="stylesheet" href="vendor/launcher/theme/launcher-light.css"><link rel="stylesheet" href="vendor/launcher/theme/launcher-light-adapter.css"><link rel="stylesheet" href="vendor/launcher/theme/launcher-bindings.css"><link rel="stylesheet" href="vendor/launcher/theme/account-control.css"><link rel="stylesheet" href="connections.css"><link rel="stylesheet" href="connections-adapter.css"><link rel="stylesheet" href="shell.css"><link rel="stylesheet" href="vendor/launcher/theme/shell-frame.css"><link rel="stylesheet" href="shell-bar-adapter.css"><script src="vendor/launcher/theme/theme-early.js"></script><script src="theme-shell.js"></script><script src="shell.mjs" type="module"></script></head>
+<title>e-server</title><link rel="stylesheet" href="vendor/launcher/theme/theme.css"><link rel="stylesheet" href="app-bar.css"><link rel="stylesheet" href="vendor/launcher/account/account.css"><link rel="stylesheet" href="vendor/launcher/theme/launcher-light.css"><link rel="stylesheet" href="vendor/launcher/theme/launcher-light-adapter.css"><link rel="stylesheet" href="vendor/launcher/theme/launcher-bindings.css"><link rel="stylesheet" href="vendor/launcher/theme/account-control.css"><link rel="stylesheet" href="connections.css"><link rel="stylesheet" href="connections-adapter.css"><link rel="stylesheet" href="shell.css"><link rel="stylesheet" href="vendor/launcher/theme/shell-frame.css"><link rel="stylesheet" href="shell-bar-adapter.css"><script src="vendor/launcher/theme/theme-early.js"></script><script src="theme-shell.js"></script><script src="shell.mjs" type="module"></script></head>
 <body class="account" data-account-state="signed-out">
-<!-- THE PRE-CONNECTION BAR, and it is Diana's own fragment
-     (/home/diana/Documents/handoff/surface-pass/shell-frame.html): the same 56px row and the
-     same account pill at x=12 y=12 that the connected chrome shows, with NOTHING on the
-     right — there is no instance here whose state could be read, so no orb, no mark, no menu
-     and no focusable placeholder. Her fragment's {{ACCOUNT_PILL_INNER}} slot holds the
-     existing account control's INNER identity markup (the launcher's face: picture, else the
-     first letter), never the control itself; desktop/shell-bar-adapter.css carries its paint
-     and its signed-out glass, desktop/shell.mjs fills it from the account the main process
-     publishes. The connected bar arrives with the e-app's own chrome document
-     (desktop/chrome.html, ticket a3f30715), never from an e-server route. -->
-<header class="sf-bar" aria-label="Application">
- <div class="sf-left">
-  <div class="topbar-account" id="account-pill" hidden>
-  <button class="web-account-nav" id="account-button" type="button" aria-haspopup="menu" aria-expanded="false" aria-label="Account" title="Account"><span class="web-account-face" aria-hidden="true"><span class="web-account-initial"></span><img class="web-account-picture" alt="" decoding="async" hidden></span><span class="web-account-name"></span></button>
-  <div class="desktop-profile-menu" id="account-menu" role="menu" aria-label="Account options" hidden><div class="web-account-identity" id="account-identity" hidden><span class="web-account-identity-name" id="account-identity-name"></span><span class="web-account-identity-username" id="account-identity-username"></span></div><hr class="web-account-menu-rule" id="account-menu-rule" hidden><button type="button" role="menuitem" data-account-row="profile">My Profile</button><button type="button" role="menuitem" data-account-row="accounts">Linked Accounts</button><button type="button" role="menuitem" data-account-row="settings">Settings</button><button id="signout" type="button" role="menuitem">Sign out</button></div>
- </div>
+<!-- THE e-app's OWN BAR, and it is not a copy of the instance's.
+     Owen, 2026-12-07, verbatim: "Delete the duplicate top nav bar generated client side on e-app
+     which displays while not connected to an e-server instance and replace it with a new fixed top
+     nav element which uses this layout: [e-app home btn] ... [user button same as website
+     easter.company version]".
+
+     So this row is ONE thing and it says only that: this is the e-app, press the left control to
+     come back to it, press the right one for your account. The left control is the app's own mark
+     (desktop/icon.png); the right one is the household's account control, the same markup the site
+     paints - `.web-account-nav` holding `.web-account-face` and `.web-account-name`, with the same
+     menu rows - which desktop/shell.mjs fills from the account the main process publishes. Nothing
+     else lives here: no instance navigation, no agent pills, no processes mark, because there is no
+     instance yet whose state any of them could read. The connected window's own bar arrives with
+     desktop/chrome.html, never from this document. -->
+<header class="app-bar" id="app-bar" aria-label="Application">
+ <button class="app-bar-home" id="app-home" type="button" aria-label="e-app home" title="e-app"><img src="icon.png" alt="" width="22" height="22" decoding="async"><span class="app-bar-home-name">e-app</span></button>
+ <div class="topbar-account" id="account-pill" hidden>
+ <button class="web-account-nav" id="account-button" type="button" aria-haspopup="menu" aria-expanded="false" aria-label="Account" title="Account"><span class="web-account-face" aria-hidden="true"><span class="web-account-initial"></span><img class="web-account-picture" alt="" decoding="async" hidden></span><span class="web-account-name"></span></button>
+ <div class="desktop-profile-menu" id="account-menu" role="menu" aria-label="Account options" hidden><div class="web-account-identity" id="account-identity" hidden><span class="web-account-identity-name" id="account-identity-name"></span><span class="web-account-identity-username" id="account-identity-username"></span></div><hr class="web-account-menu-rule" id="account-menu-rule" hidden><button type="button" role="menuitem" data-account-row="profile">My Profile</button><button type="button" role="menuitem" data-account-row="accounts">Linked Accounts</button><button type="button" role="menuitem" data-account-row="settings">Settings</button><button id="signout" type="button" role="menuitem">Sign out</button></div>
  </div>
 </header>
 <a class="account-skip" href="#account-root">Skip to account</a>

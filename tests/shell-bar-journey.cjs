@@ -44,11 +44,12 @@ const SERVERS = {
 
 /** Everything the ticket asks to be measured, read out of the live document. */
 const MEASURE = `(() => {
-  const bar = document.querySelector('.sf-bar');
+  const bar = document.querySelector('#app-bar');
   const pill = document.getElementById('account-pill');
   const face = pill && pill.querySelector('.web-account-face');
   const local = document.querySelector('main.account-main');
   const right = bar ? bar.querySelector('.sf-right') : null;
+  const home = document.getElementById('app-home');
   const rect = node => { if (!node) return null; const r = node.getBoundingClientRect(); return { x: Math.round(r.x), y: Math.round(r.y), width: Math.round(r.width), height: Math.round(r.height) }; };
   const focusables = [...document.querySelectorAll('a[href],button,input,select,textarea,[tabindex]:not([tabindex="-1"])')]
     .filter(node => { const s = getComputedStyle(node); return s.display !== 'none' && s.visibility !== 'hidden' && node.getClientRects().length > 0; })
@@ -58,6 +59,8 @@ const MEASURE = `(() => {
   return {
     bodyClass: document.body.className,
     bar: rect(bar),
+    home: rect(home),
+    hasHome: !!home,
     barBorderBottom: bar ? getComputedStyle(bar).borderBottomWidth : null,
     barBackground: bar ? getComputedStyle(bar).backgroundColor : null,
     pill: rect(pill),
@@ -127,17 +130,19 @@ async function main() {
   assert.ok(signedOut.bar, 'the bar must be present while signed out');
   assert.equal(signedOut.bar.height, 56, `bar height must be Diana's 56px, measured ${signedOut.bar && signedOut.bar.height}`);
   assert.equal(signedOut.pill.width, 0, `signed out, the account pill is hidden, measured ${JSON.stringify(signedOut.pill)}`);
-  assert.equal(signedOut.rightCluster, false, 'nothing may sit on the right before an instance is connected');
+  assert.equal(signedOut.rightCluster, false, 'no instance cluster: nothing before an instance is connected');
+  assert.equal(signedOut.hasHome, true, 'the app’s own mark is the bar’s left control in every state');
+  assert.equal(signedOut.home.x, 12, `the app’s mark sits at the row’s own padding, measured x=${signedOut.home && signedOut.home.x}`);
   assert.equal(signedOut.orb, false, 'no orb: there is no instance whose state could be read');
   assert.equal(signedOut.marks, 0, 'no agent marks, no menu and no destinations before an instance is connected');
   assert.equal(signedOut.menu, false, 'no menu before an instance is connected');
-  assert.deepEqual(signedOut.barFocusables, [], `with no account, the bar has no focusable control, found ${JSON.stringify(signedOut.barFocusables)}`);
+  assert.deepEqual(signedOut.barFocusables, ['app-home'], `signed out, the app’s mark is the bar’s only control, found ${JSON.stringify(signedOut.barFocusables)}`);
   assert.ok(signedOut.panels.card, 'the sign-in card is still the screen');
   assert.equal(signedOut.local.y, 56, `the page content starts at the bar's own edge, measured y=${signedOut.local && signedOut.local.y}`);
   assert.equal(signedOut.localScroll.overflowY, 'auto', 'the page owns its scrolling in its own row');
   assert.equal(signedOut.pillLabel, null, 'signed out, there is no account control');
 
-  const barId = await win.webContents.executeJavaScript(`(() => { const bar = document.querySelector('.sf-bar'); bar.__journeyId = 'bar-' + Date.now(); return bar.__journeyId; })()`, true);
+  const barId = await win.webContents.executeJavaScript(`(() => { const bar = document.querySelector('#app-bar'); bar.__journeyId = 'bar-' + Date.now(); return bar.__journeyId; })()`, true);
   report.barNodeId = barId;
 
   // ── signed in, on the e-server list ─────────────────────────────────────────────────────────
@@ -146,15 +151,16 @@ async function main() {
   report.states.signedIn = signedIn;
   report.shots.push(await shot('680x860-servers'));
   assert.equal(signedIn.bar.height, 56, 'the bar is the same height on the instance list');
-  assert.deepEqual(signedIn.pill, { x: 12, y: 12, width: 52, height: 32 }, 'the signed-in pill is the 52x32 spec');
+  assert.deepEqual({ width: signedIn.pill.width, height: signedIn.pill.height }, { width: 52, height: 32 }, 'the signed-in pill is the 52x32 spec');
+  assert.equal(signedIn.pill.x > signedIn.bar.width / 2, true, `and it sits at the RIGHT-hand end of the row, measured x=${signedIn.pill.x} of ${signedIn.bar.width}`);
   assert.deepEqual(signedIn.bar, signedOut.bar, 'the bar itself did not move between the screens');
   assert.equal(signedIn.barNodeIdentity, barId, 'the bar is the SAME DOM node, not a redrawn one');
   assert.equal(signedIn.pillLabel, 'Owen Easter', 'the pill carries the account name as its accessible name');
   assert.equal(signedIn.pillTitle, 'Owen Easter', 'and as its tooltip');
   assert.equal(signedIn.faceText, 'O', 'the face is the first letter of the name when the account carries no picture');
   assert.equal(signedIn.panels.rows, 2, 'the e-server list still draws its rows');
-  assert.equal(signedIn.rightCluster, false, 'still nothing on the right');
-  assert.deepEqual(signedIn.barFocusables, ['account-button'], 'still the account button is the bar’s only control');
+  assert.equal(signedIn.rightCluster, false, 'no instance cluster: the account control is the right-hand control');
+  assert.deepEqual(signedIn.barFocusables, ['app-home', 'account-button'], 'the bar has exactly two controls: the app’s mark and the account button');
   assert.equal(signedIn.localScroll.overflowY, 'auto', 'the list scrolls in the page’s row, not the document');
   assert.equal(signedIn.documentScroll.bodyScroll <= signedIn.viewport.height + 1, true,
     `the document itself must not grow taller than the window (body ${signedIn.documentScroll.bodyScroll} vs ${signedIn.viewport.height})`);

@@ -25,6 +25,21 @@
 // PIN is never asked here - the server asks, after a row is chosen.
 import {SIGN_IN_TITLE,SIGN_IN_WAIT,createSignInOptions} from './vendor/launcher/signin-options.mjs';
 const $=id=>document.getElementById(id),bridge=window.eServerSetup;
+
+// THE BAR'S LEFT CONTROL IS HOME, AND HOME IS THIS SCREEN. Owen asked for it by name on 2026-12-07
+// ("[e-app home btn]"): from an add-server view, a create page, a rename page or a change-plan page,
+// pressing it comes back to the list the person actually starts from — the same view every "Back"
+// control in this document already returns to. Signed out there is no list to come back to, so it
+// reloads the account screen instead: the document a person sees on boot.
+function installHome(){
+ const home=$('app-home');
+ if(!home||home.dataset.wired)return;
+ home.dataset.wired='1';
+ home.addEventListener('click',()=>{
+  if(document.body.dataset.accountState==='signed-in'){void bridge.view('servers');return;}
+  location.reload();
+ });
+}
 let providersLoaded=false,shownError=null;
 // An IPC rejection arrives wrapped - "Error invoking remote method 'company:login': Error: ..." -
 // and that wrapper is Electron's plumbing, not a sentence for a player. The main process already
@@ -690,7 +705,8 @@ $('add-server').onsubmit=event=>{
 };
 $('signout').onclick=()=>action(()=>bridge.signOut());
 $('cancel-signin').onclick=()=>bridge.cancelAccount();
-$('retry').onclick=()=>bridge.retry();$('installer').onclick=()=>bridge.download();bridge.onState(render);bridge.state().then(render);
+$('retry').onclick=()=>bridge.retry();$('installer').onclick=()=>bridge.download();installHome();
+bridge.onState(render);bridge.state().then(render);
 // THE ACCOUNT DOCUMENT CHANGES WHILE THIS WINDOW IS NOT LOOKING: a save in e-server's settings
 // panel is made on another surface, so the window asks again the next time it has the person's
 // attention. The main process bounds how often it will ask (THEME_REFRESH_MIN_MS), and the answer

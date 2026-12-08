@@ -101,3 +101,17 @@ test('the chrome in this bundle is the server\'s own copy, byte for byte', (t) =
     assert.equal(fs.readFileSync(local).toString('hex'), hex, `desktop/${name} has drifted from the server's archive`);
   }
 });
+
+test('each window document carries exactly one bar, and the two are different documents', () => {
+  // The connected window and the client's own window each own ONE bar. Two bars can only ever be
+  // two documents or two windows — which is why the artifact gate (scripts/smoke.cjs) counts
+  // headers in the PACKED first screen and main.cjs lets only one bar-bearing window be visible.
+  const shell = fs.readFileSync(path.join(ROOT, 'desktop', 'shell.html'), 'utf8');
+  const chrome = fs.readFileSync(path.join(ROOT, 'desktop', 'chrome.html'), 'utf8');
+  assert.equal((shell.match(/<header\b/g) || []).length, 1, 'the client’s own window has one bar');
+  assert.equal((chrome.match(/<header\b/g) || []).length, 1, 'the connected window has one bar');
+  assert.match(shell, /id="app-bar"/, 'the client’s own bar is the app’s row');
+  assert.match(chrome, /id="shell-bar"/, 'the connected bar is the chrome’s row');
+  assert.ok(!/id="shell-bar"/.test(shell), 'and the client’s own window never paints the instance’s row');
+  assert.ok(!/id="app-bar"/.test(chrome), 'nor the instance’s window the client’s');
+});

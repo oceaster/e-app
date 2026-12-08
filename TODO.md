@@ -1,5 +1,31 @@
 # e-app backlog
 
+## One bar per screen, and the client's own bar is the app's (1.0.73, 2026-12-07)
+
+Owen, 2026-12-07, verbatim: "Task 1: Delete the duplicate top nav bar generated client side on e-app
+which displays while connected to an e-server instance. Task 2: Delete the duplicate top nav bar
+generated client side on e-app which displays while not connected to an e-server instance and
+replace it with a new fixed top nav element which uses this layout: [e-app home btn] [user button
+same as website easter.company version]".
+
+Task 2 is done in `desktop/shell.html` + the new `desktop/app-bar.css`: the pre-connection fragment
+(a 56px row holding one 52x32 account pill and nothing else) is deleted, and the row is now the
+app's own — `#app-home` carrying `desktop/icon.png` on the left, the household's `.web-account-nav`
+control pushed to the right of the same row, sticky so the page scrolls under it. The home control
+returns to the e-server list from any page, and reloads the account screen when nobody is signed in
+(`installHome()` in `desktop/shell.mjs`). `shell-bar-adapter.css` keeps only what it still owns: the
+page grid below the row and the account control's paint.
+
+Task 1 is the same defect seen from the other side. No window document in this tree carries two
+bars (both have exactly one `<header>`), so two bars on screen can only be two WINDOWS: 1.0.72 made
+that impossible by hiding the connection when the chooser is raised, and closing the chooser when the
+connection is.
+
+The gates now measure the artifact and not the source: the packaged first screen counts headers and
+requires exactly one, plus the app's row and its home control (`scripts/smoke.cjs`, blocking); and
+`tests/one-bar.test.cjs` requires one bar per window document and that neither document paints the
+other's.
+
 ## The release pipeline hung for a day, and now it says where (2026-12-07)
 
 Every run of `.github/workflows/release.yml` between 2026-12-06 14:44 and 2026-12-07 12:09 burned

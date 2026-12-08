@@ -67,39 +67,53 @@ test('the host difference is ONE adapter, and it holds no geometry of its own', 
     'the adapter adds no colour of its own — the teal tile and the cream letter are the launcher’s');
 });
 
-test('the document carries Diana’s pre-connection fragment and nothing on the right', () => {
+test('this window has ONE bar: the app’s mark on the left, the account control on the right', () => {
+  // OWEN, 2026-12-07, verbatim: "Delete the duplicate top nav bar generated client side on e-app
+  // which displays while not connected to an e-server instance and replace it with a new fixed top
+  // nav element which uses this layout: [e-app home btn] ... [user button same as website
+  // easter.company version]".
+  //
+  // So the old contract — Diana's pre-connection fragment, an account pill at x=12 and NOTHING on
+  // the right — is deleted rather than decorated. This test now holds the shape he asked for: one
+  // header, the app's mark first, the site's account control last, and nothing that belongs to an
+  // instance whose state this window cannot read.
   const html = read(SHELL);
-  // THE BODY IS THE SITE'S ACCOUNT PAGE (Owen, 2026-11-09: "use the same thing since it already
-  // exists and works and is approved"), and the bar is its first row.
+  // THE BODY IS STILL THE SITE'S ACCOUNT PAGE (Owen, 2026-11-09: "use the same thing since it
+  // already exists and works and is approved"), and the bar is still its first row.
   assert.match(html, /<body class="account" data-account-state="signed-out">/, 'the local document is the site’s account page, and it starts in the signed-out glass mood');
   assert.equal(/shell-local/.test(html), false, 'no wrapper between the body and the card: the page paints itself');
   const body = html.slice(html.indexOf('>', html.indexOf('<body')) + 1);
   const firstElement = body.match(/<(?!\/|!)([a-z0-9-]+)/i)[1].toLowerCase();
   assert.equal(firstElement, 'header', `the bar must be the first thing in the document, found <${firstElement}>`);
-  // Her fragment: header.sf-bar > div.sf-left > button.sf-control.sf-account[data-action=account].
-  assert.match(html, /<header class="sf-bar" aria-label="Application">/, 'her header, her accessible name');
-  assert.match(html, /<div class="sf-left">/, 'her left cluster');
+  assert.equal((html.match(/<header\b[^>]*>/g) || []).length, 1, 'ONE bar, not two: a second header is the duplicate he reported');
+  assert.match(html, /<header class="app-bar" id="app-bar" aria-label="Application">/, 'the app’s own row');
+  // THE LEFT CONTROL IS THE APP ITSELF: its mark, and a button that comes back to this screen.
+  assert.match(html, /<button class="app-bar-home" id="app-home" type="button" aria-label="e-app home" title="e-app"><img src="icon.png"/,
+    'the left control is a button carrying the app’s own mark');
+  // THE RIGHT ONE IS THE HOUSEHOLD'S ACCOUNT CONTROL, the same markup the site paints.
   assert.match(html, /<div class="topbar-account" id="account-pill" hidden>/,
     'the account control is the standardised topbar button, hidden until the main process answers');
   assert.match(html, /<button class="web-account-nav" id="account-button" type="button" aria-haspopup="menu"/,
     'the account button is the site control button');
-  // THE INNER IDENTITY MARKUP, NOT A NESTED CONTROL: a face span holding the initial and a picture.
   assert.match(html, /<span class="web-account-face" aria-hidden="true"><span class="web-account-initial"><\/span><img class="web-account-picture" alt="" decoding="async" hidden><\/span>/,
-    'the pill holds the identity markup');
+    'the control holds the identity markup');
   assert.match(html, /<div class="desktop-profile-menu" id="account-menu"[^>]*role="menu"[^>]*><div class="web-account-identity"[^>]*>.*?<\/div><hr class="web-account-menu-rule".*?data-account-row="profile">My Profile<\/button>.*?data-account-row="accounts">Linked Accounts<\/button>.*?data-account-row="settings">Settings<\/button>.*?<button id="signout"[^>]*role="menuitem">Sign out<\/button><\/div>/s,
-    'the setup menu carries the identity pair and the four rows');
+    'the account menu carries the identity pair and the four rows');
   assert.equal(/<button[^>]*>\s*<button/.test(html), false, 'no control may be nested inside the account button');
-  // NOTHING ON THE RIGHT: no orb, no marks, no menu, no destinations, no placeholder.
-  for (const forbidden of ['sf-right', 'sf-orb', 'sf-menu', 'sf-menu-wrap', 'sf-agents', 'agent-pill', 'swarm-pill', 'processes-pill', 'sf-skip', 'shell-page', 'sf-status']) {
-    assert.equal(html.includes(forbidden), false, `the pre-connection bar must not contain ${forbidden}`);
+  // LEFT BEFORE RIGHT, which is the layout he drew.
+  assert.ok(html.indexOf('id="app-home"') < html.indexOf('id="account-pill"'), 'the app’s mark is left of the account control');
+  // AND NOTHING OF THE OLD BAR SURVIVES: no sf-bar, no cluster divs, and nothing an instance owns.
+  for (const forbidden of ['sf-bar', 'sf-left', 'sf-right', 'sf-orb', 'sf-menu', 'sf-menu-wrap', 'sf-agents',
+    'agent-pill', 'swarm-pill', 'processes-pill', 'sf-skip', 'shell-page', 'sf-status']) {
+    assert.equal(html.includes(forbidden), false, `the client’s own bar must not contain ${forbidden}`);
   }
   // The page's own elements follow the bar directly, exactly as the site's document has them.
   assert.match(html, /<a class="account-skip" href="#account-root">Skip to account<\/a>\s*<main class="account-main">/, 'the page’s own skip link and main follow the bar');
   assert.match(html, /<footer class="account-footer">[\s\S]*<\/body>/, 'and the page footer closes the document');
-  const order = ['vendor/launcher/theme/account-control.css', 'shell.css', 'vendor/launcher/theme/shell-frame.css', 'shell-bar-adapter.css']
+  const order = ['app-bar.css', 'vendor/launcher/theme/account-control.css', 'shell.css', 'vendor/launcher/theme/shell-frame.css', 'shell-bar-adapter.css']
     .map((href) => html.indexOf(href));
-  assert.deepEqual(order.every((at) => at > 0), true, 'all four sheets must be linked');
-  assert.deepEqual([...order].sort((a, b) => a - b), order, 'her sheet loads AFTER the pill sheets, and the adapter after it');
+  assert.deepEqual(order.every((at) => at > 0), true, 'all five sheets must be linked');
+  assert.deepEqual([...order].sort((a, b) => a - b), order, 'the bar’s own sheet loads before the page’s, and her sheet and the adapter after it');
 });
 
 test('the client’s hardening is untouched by a local bar', () => {
@@ -135,7 +149,7 @@ test('the journey that measures all of this is committable and parses', () => {
   execFileSync(process.execPath, ['--check', JOURNEY], { stdio: 'pipe' });
   execFileSync(process.execPath, ['--check', path.join(__dirname, 'fixtures', 'shell-bridge.cjs')], { stdio: 'pipe' });
   const journey = read(JOURNEY);
-  for (const claim of ['bar height must be Diana', 'the signed-in pill is the 52x32 spec', 'nothing may sit on the right',
+  for (const claim of ['bar height must be Diana', 'the signed-in pill is the 52x32 spec', 'the account control is the right-hand control', 'the app’s own mark is the bar’s left control in every state',
     'the bar is the SAME DOM node', 'the document loaded once and stayed', "the pill carries the account name"]) {
     assert.ok(journey.includes(claim), `the journey must still assert: ${claim}`);
   }
