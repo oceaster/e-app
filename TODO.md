@@ -1,5 +1,28 @@
 # e-app backlog
 
+## Why four releases did not fix the bar (1.0.75, 2026-12-07)
+
+The complaint was "does not look anything like the user button or top nav found on
+https://easter.company", and three defects upstream of any paint explain it:
+
+1. easter.company's served `account-control.css` scopes 26 rules to `.web-mode`, and the client's
+   document never carried that class — measured against the live DOM (`--dump-dom`), not guessed.
+   Every rule that paints the pill was dead in the client.
+2. The sheets name their colours `--accent`, `--line`, `--bg`; this window's theme names them
+   `--ec-*`. `--accent` was UNDEFINED, so the pill's accent-mixed border vanished and its ink was
+   inherited. The site's own six-declaration bridge from `styles.css` now sits in `app-bar.css`.
+3. Signed out, `drawAccountPill()` set `pill.hidden = true`, so the tools cluster was empty where
+   the site shows its "Sign in" pill. It now renders the site's own signed-out DOM.
+
+Geometry is the site's box at this window's width (`min(1120px, calc(100% - 96px))`, 84px at 680 and
+56px above 700 — the old rule had copied `.shell`'s 1180/64). `body.account`'s first grid row was
+still the fixed 56px bar, so the page's first 28px sat UNDER the header and the footer left a 360x500
+window; it is `auto` now.
+
+NOT PROVED here: `tests/shell-bar-journey.cjs` (real Electron) was updated to the new numbers but
+cannot run in this namespace — Xvfb cannot create `/tmp/.X11-unix` as a non-root user. Run
+`xvfb-run -a npx electron tests/shell-bar-journey.cjs` in the integration checkout.
+
 ## The client's bar is the SITE's, and two windows cannot both be visible (1.0.74, 2026-12-07)
 
 Owen, 2026-12-07: "the e-app top nav bar while not logged into an e-server does not look anything
