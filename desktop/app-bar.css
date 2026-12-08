@@ -26,7 +26,11 @@
  *   .wordmark           display:flex; align-items:center; gap:10px; text-decoration:none;
  *                       font-size:17px; font-weight:650; letter-spacing:-.035em
  *   .wordmark img       width:30px; height:30px; object-fit:contain
- *   .shell              width:min(1180px, calc(100% - 64px)); margin-inline:auto
+ *   .shell              width:min(1180px, calc(100% - 64px)); margin-inline:auto — the header also
+ *                       CARRIES `.shell`, but styles.css line 31 re-states the box later in the same
+ *                       sheet and wins: min(1120px, calc(100% - 96px)). Measured in a browser on the
+ *                       live page at 1200 wide: the header box is x=48 w=1104. That is the width the
+ *                       rule below keeps, not .shell's.
  *
  * The site stacks a wordmark row over a section-nav row; this app has no sections, so it keeps the
  * first row and nothing else — the same height, the same wordmark, the same tools cluster.
