@@ -56,8 +56,13 @@ test('the host difference is ONE adapter, and it holds no geometry of its own', 
   // THE BAR IS A ROW, NOT A RE-WRAP (ticket d470ba67): the body is the site's account page, and the
   // adapter adds the row above it. Her sheet's own `body.shell-frame` grid is NOT applied, because
   // that class would also repaint the page's ground.
-  assert.match(css, /body\.account\s*\{[^}]*display:\s*grid;[^}]*grid-template-rows:\s*var\(--sf-bar\) minmax\(var\(--sf-zero\),\s*1fr\) auto/,
-    'the bar is the document\'s first row and the page is the rows below it');
+  // THE FIRST ROW IS `auto`, AND THAT IS THE CONTRACT CHANGE: it was `var(--sf-bar)`, Diana's fixed
+  // 56px row, which was right while this document painted HER bar. The document paints the SITE's
+  // header now, whose height is 84px at and below 700 and 56px above; with the old fixed row the
+  // page's first 28px sat under the bar (measured: body rows resolved to `56px 681px 36px` against
+  // an 84px header). `auto` is the row that cannot disagree with the row it holds.
+  assert.match(css, /body\.account\s*\{[^}]*display:\s*grid;[^}]*grid-template-rows:\s*auto minmax\(var\(--sf-zero\),\s*1fr\) auto/,
+    'the bar is the document\'s own first row and the page is the rows below it');
   assert.match(css, /body\.account > main\.account-main\s*\{[^}]*min-height:\s*var\(--sf-zero\);[^}]*overflow:\s*auto/,
     'the page owns the scrolling in its own row');
   assert.match(css, /\.sf-account \.web-account-face\s*\{/, 'the face inside her pill slot is painted here');

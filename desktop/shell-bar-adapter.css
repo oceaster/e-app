@@ -30,7 +30,15 @@
  */
 body.account {
   display: grid;
-  grid-template-rows: var(--sf-bar) minmax(var(--sf-zero), 1fr) auto;
+  /* THE FIRST ROW IS THE BAR'S OWN HEIGHT, NOT ONE OF DIANA'S NUMBERS. It was `var(--sf-bar)` — her
+     fixed 56px row — and that was right while this document painted HER 56px bar. It paints the
+     SITE's header now (desktop/app-bar.css): 84px at and below 700 wide, 56px above, and 40px of
+     pill signed in against 37px signed out. Measured 2026-12-08 in a browser with the new row in
+     place and the old grid: `body` still resolved to `56px 681px 36px`, so the page's first 28px
+     sat UNDER the bar and the footer was pushed out of the window at 360x500. `auto` is the row
+     that can never disagree with the row above it, and it is also the honest one: this adapter
+     holds no geometry of its own, and the bar's height is the site's business. */
+  grid-template-rows: auto minmax(var(--sf-zero), 1fr) auto;
   height: 100dvh;
   overflow: hidden;
 }
