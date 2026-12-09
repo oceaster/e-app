@@ -253,6 +253,10 @@ function render(state){
  // A plain sign-in is the page, entire: every client row is absent from it.
  $('client-steps').hidden=!(ready||finish||updating);
  $('note').hidden=!(ready||finish||updating)||busy;
+ // AN UPDATE THAT IS WAITING SAYS SO. Without this line a downloaded, verified update was invisible:
+ // the client installs it at the next start, and a window people keep open never restarts.
+ const updateReady=$('update-ready');if(updateReady)updateReady.hidden=state.update!=='ready';
+ $('apply-update')?.addEventListener('click',()=>{void bridge.applyUpdate?.().catch(()=>{});});
  options.lock(busy);
  for(const item of $('account-finish').elements)item.disabled=busy;
  if(finish&&state.account.username){$('username').value=state.account.username;$('username').readOnly=true;}else $('username').readOnly=false;

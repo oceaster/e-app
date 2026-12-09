@@ -169,7 +169,13 @@ function show(){
 function mediaDecision(origin){return mediaPermission.decisionFor(config,origin);}
 async function rememberMediaDecision(origin,decision){config=mediaPermission.remember(config,origin,decision);await save().catch(()=>{});}
 function showingPermission(){return showingFile(win,permissionFile);}
-function publish(next){state={...state,...next,...company?.view(),version:VERSION,theme:themePreference,server:company?.authorized()?config.server||'':''};if(setup&&!setup.isDestroyed())setup.webContents.send('client:state',state);if(win&&!win.isDestroyed()&&(showingPermission()||shellAttach.isShell(win.webContents.getURL(),config.server)))win.webContents.send('client:state',state);}
+// THE WINDOW IS TOLD WHEN AN UPDATE IS WAITING. Owen, 2026-12-09: "you should have made an update
+// mechanism that actually works." The mechanism downloads and verifies an update and installs it at
+// the next start (or when the window has been idle and unfocused for a minute), but nothing ever SAID
+// so — a tray-resident client can therefore stay on an old build for days and look unchanged, which is
+// exactly what he saw. `stagedUpdate` is the same verified question the apply step asks.
+function stagedUpdate(){try{return updater.staged(UPDATES,{current:VERSION,runtime:RUNTIME})?'ready':'';}catch{return '';}}
+function publish(next){state={...state,...next,...company?.view(),version:VERSION,theme:themePreference,update:stagedUpdate(),server:company?.authorized()?config.server||'':''};if(setup&&!setup.isDestroyed())setup.webContents.send('client:state',state);if(win&&!win.isDestroyed()&&(showingPermission()||shellAttach.isShell(win.webContents.getURL(),config.server)))win.webContents.send('client:state',state);}
 function accountChanged(){if(!company?.authorized()){win?.hide();publish({phase:'auth',title:'Sign in to Easter Company.',error:''});setupWindow();}else publish({});}
 function changeServer(){if(!company?.authorized()){setupWindow();return;}void openServers();}
 // ONE SIGN-OUT, BOTH SCOPES (docs/COMPANY_LOGIN.md). The client's OWN half ends FIRST - the
@@ -1407,6 +1413,11 @@ ipcMain.handle('client:back-to-servers',async event=>{
  // no script of ours): its answer, and the state to paint. Both are guarded to that one file.
  ipcMain.handle('client:permission-state',event=>{permissionFrame(event);return {...state,permission:permissionState};});
  ipcMain.on('client:permission-answer',(event,value)=>{try{permissionFrame(event);}catch{return;}void finishPermission(String(value||'deny'));});
+ // OWEN, 2026-12-09: "you should have made an update mechanism that actually works." The download
+ // and the verification were fine; what was missing was a way to APPLY one. This is that way: the setup
+ // window's own door (`local`), the same verified `applyStaged` the poller uses, and the same dialog
+ // that asks before a restart.
+ ipcMain.handle('client:apply-update',async event=>{local(event);return applyStaged(true);});
  ipcMain.handle('client:retry',async event=>{local(event);company.require();if(state.phase==='update-error')await checkUpdate(true);else if(win){win.reload();closeChooser();showWindow(win);}else await connect();});
  // The two things a person may do about a stale build. `remote(event)` is the existing
  // main-frame-only guard, so the page itself cannot press these: only this preload's buttons

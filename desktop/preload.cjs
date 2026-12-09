@@ -20,7 +20,7 @@ if(location.protocol==='file:'||chromeDocument){
   accountPage:surface=>ipcRenderer.invoke('client:account-page',surface),
   deleteInstance:id=>ipcRenderer.invoke('client:instance-delete',id),
   leaveInstance:id=>ipcRenderer.invoke('client:instance-leave',id),
-  retry:()=>ipcRenderer.invoke('client:retry'),download:()=>ipcRenderer.invoke('client:installer'),
+  retry:()=>ipcRenderer.invoke('client:retry'),download:()=>ipcRenderer.invoke('client:installer'),applyUpdate:()=>ipcRenderer.invoke('client:apply-update'),
   login:(identifier,password)=>ipcRenderer.invoke('company:login',identifier,password),
   provider:provider=>ipcRenderer.invoke('company:provider',provider),providers:()=>ipcRenderer.invoke('company:providers'),
   finish:(username,password)=>ipcRenderer.invoke('company:finish',username,password),
