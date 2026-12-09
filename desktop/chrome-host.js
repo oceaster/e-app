@@ -5,15 +5,12 @@
 // `HOST_SCRIPT` (port 2026-11-09), with the substitutions that only make sense in the client —
 // every one of them named at the line it happens, and nothing else reworded.
 //
-// WHAT IS UNCHANGED, and must stay unchanged because the server's framed pages speak it: the
-// marker `?shell=1&nav=<id>&tok=<token>&route=<key>`, the child's `shell:ready` / `shell:error`
-// messages, the wait panes and her copy, one `aria-current` mark, the 15s timeout, and the
-// origin+source+token+navigationId validation before any message is believed.
+// Each document keeps its own navigation ID and token, including while it is hidden.
 (function(){
 "use strict";
 /* ── her copy, verbatim; the tests read it out of api/shell.py's COPY ───────────────────── */
 var COPY={"opening_heading": "Opening {destination}…", "opening_detail": "Waiting for the page.", "502": ["Page unavailable", "The e-server could not load this page. Try again in a moment."], "403": ["Access denied", "This account does not have permission to open this page."], "404": ["Page not found", "This page is not available at this address."], "timeout": ["Page did not open", "The page has not reported that it is ready. Try again or choose another destination."], "network": ["Page unavailable", "The page could not be loaded. Check your connection and try again."], "signin": ["Sign-in required", "Open Account to sign in again."]};
-var RETRY_LABEL="Try again",SIGNIN_LABEL="Open Account",TIMEOUT_MS=15000,REVEAL_MS=1200;
+var RETRY_LABEL="Try again",SIGNIN_LABEL="Open Account",TIMEOUT_MS=15000;
 var DESTINATIONS=[["agents", "Agents", "/agent/harness"], ["swarm", "Swarm", "/agent/harness/epsilons"], ["processes", "Processes", "/agent/harness/processes"], ["messages", "Messages", "/agent/harness/people"], ["storage", "File Storage", "/system/file-storage"], ["system", "System", "/system"], ["security", "Security", "/security/monitors"], ["billing", "Billing", "/system/billing"], ["events", "Events", "/system/events"], ["permissions", "Permissions", "/system/permissions"]],MENU_KEYS=["system", "security", "billing", "events", "permissions"],DEFAULT_DESTINATION="system";
 var ASKED=String(new URLSearchParams(location.search).get("route")||"");
 var FIRST_DESTINATION=byKey(ASKED)?ASKED:DEFAULT_DESTINATION;
@@ -37,36 +34,21 @@ function byKey(key){
 }
 function destinations(){return document.querySelectorAll("[data-destination]")}
 
-/* ── the navigation state machine. One token per navigation, never reused ─────────────── */
-var nav={id:0,token:"",route:null,started:0,timer:null,reveal:null,source:"chrome",pending:null};
+/* Keep one Harness and one File Storage document per connected window.
+   Other destinations get a fresh document, staged behind the visible one. */
+var harnessRoutes={agents:"inbox",swarm:"epsilons",processes:"processes",messages:"people"};
+var resident=new Map();
+var scrollPositions=new Map();
+var active=null,pending=null,sequence=0,lastRoute=null;
 var loadingIndicator=document.getElementById("shell-loading");
-function setLoading(on){if(loadingIndicator)loadingIndicator.hidden=!on;}
-
-/* ── THE PARENT HINT, frozen with e-server on 2026-11-09 ────────────────────────────────────
-   A framed page posts its verdict to its parent. When the parent is this document its origin is
-   OPAQUE (`file://`), so an exact targetOrigin matches nothing: the child is told which origin to
-   aim at, and `null` is the literal spelling of "opaque parent" (§1 of the agreed contract). The
-   child validates this against `^(null|[a-z][a-z0-9+.-]*://[^/?#\s]+)$`; anything else is no
-   hint, which is the old same-origin behaviour — never `'*'` by accident.
-   The hint travels on EVERY frame URL, appended where the marker is appended. */
 var PARENT_HINT=/^[a-z][a-z0-9+.-]*:\/\/[^\/?#\s]+$/i.test(location.origin)?location.origin:"null";
 
-function setStatus(heading,detail,verb){
- statusHeading.textContent=heading;
- statusDetail.textContent=detail;
- status.hidden=false;
- frame.hidden=true;
- content.setAttribute("aria-busy","true");
- if(!verb){retry.hidden=true;retry.textContent=RETRY_LABEL;retry.onclick=null;return;}
- retry.hidden=false;retry.textContent=verb.label;
- retry.onclick=verb.onClick;
+function setLoading(on){
+ if(loadingIndicator)loadingIndicator.hidden=!on;
+ if(on)content.setAttribute("aria-busy","true");
+ else content.removeAttribute("aria-busy");
 }
-function clearStatus(){
- status.hidden=true;
- content.removeAttribute("aria-busy");
-}
-function say(text){live.textContent="";freeze(()=>{live.textContent=text});}
-function freeze(fn){setTimeout(fn,30)}
+function say(text){live.textContent=text;}
 
 function currentMark(routeKey){
  var links=destinations();
@@ -74,194 +56,195 @@ function currentMark(routeKey){
   if(links[i].getAttribute("data-destination")===routeKey)links[i].setAttribute("aria-current","page");
   else links[i].removeAttribute("aria-current");
  }
- /* The Menu button is never a page: it never takes aria-current, and when a dropdown route is
-    the current destination its accessible name says which one (her NOTES, "Current
-    destination / dropdown"). */
- var menuKey=MENU_KEYS.indexOf(routeKey)!==-1;
- var label=menuKey?"Menu — "+byKey(routeKey)[1]:"Menu";
+ var label=MENU_KEYS.indexOf(routeKey)!==-1?"Menu — "+byKey(routeKey)[1]:"Menu";
  menuButton.setAttribute("aria-label",label);
  menuButton.setAttribute("title",label);
 }
 
-/* ── scroll memory: per destination, per account/instance, session only ───────────────── */
-var scoped=false;
-function scope(){
- var pill=document.querySelector('.topbar-account,.sf-account [data-account-name]');
- var who=(pill&&(pill.getAttribute("data-account-name")||""))||"account";
- return "shell-scroll:"+INSTANCE_KEY+"|"+who+"|";
+function cacheKey(route){
+ return harnessRoutes[route]?"harness":route==="storage"?"storage":null;
 }
-function saveScroll(){
- if(!nav.route)return;
- try{
-  var value=0;
-  if(frame.contentWindow&&frame.contentWindow.scrollY!==undefined)value=frame.contentWindow.scrollY;
-  sessionStorage.setItem(scope()+nav.route,String(value||0));
- }catch(error){/* a frame that cannot be read keeps no scroll: never a broken navigation */}
+function stopPending(){
+ if(!pending)return;
+ clearTimeout(pending.timer);
+ if(pending.entry!==active&&pending.kind==="load")pending.entry.node.remove();
+ if(pending.kind==="switch")pending.entry.route=null;
+ pending=null;
 }
-function restoreScroll(){
- if(!nav.route)return;
- var wanted=0;
- try{wanted=parseFloat(sessionStorage.getItem(scope()+nav.route)||"0")||0;}catch(error){wanted=0;}
- if(!wanted)return;
- try{
-  var win=frame.contentWindow;
-  var doc=win.document;
-  var max=Math.max(0,(doc.documentElement?doc.documentElement.scrollHeight:0)-win.innerHeight);
-  win.scrollTo(0,Math.min(wanted,max));
- }catch(error){/* same-origin by contract; a frame that refuses keeps the top */}
-}
-
-/* ── one navigation ──────────────────────────────────────────────────────────────────── */
-function navigate(routeKey,options){
- options=options||{};
- var destination=byKey(routeKey);
- if(!destination){/* not in the registry: nothing to frame, and the bar is the escape */
-  setStatus(COPY.network[0],COPY.network[1],{label:RETRY_LABEL,onClick:function(){navigate(routeKey,options)}});
-  return;
+function show(entry,route,source,title){
+ var previous=active;
+ if(previous&&previous!==entry){
+  if(!previous.key){
+   try{scrollPositions.set(previous.route,previous.node.contentWindow.scrollY);}
+   catch(error){/* A document on another origin cannot share its scroll position. */}
+  }
+  previous.node.removeAttribute("id");
+  previous.node.inert=true;
+  if(resident.get(previous.key)===previous)previous.node.hidden=true;
+  else previous.node.remove();
  }
- if(nav.route&&frame.contentWindow)saveScroll();
- nav.id=nav.id+1;
- nav.token=randomToken();
- nav.route=routeKey;
- nav.started=Date.now();
- nav.source=options.source||"chrome";
- nav.pending=routeKey;
- setLoading(true);
- clearTimeout(nav.timer);
- clearTimeout(nav.reveal);
- /* NO INTERIM "Opening …" VIEW. Keep the page that is already on the glass until the next one
-    has loaded; a blank pane that flashes for 100–300 ms is more disruptive than a slightly stale
-    page. Errors still paint the status pane after the real timeout. */
- clearStatus();
- currentMark(null);
- document.title="";
- var glue=destination[2].indexOf("?")===-1?"?":"&";
+ if(frame!==entry.node&&frame.isConnected&&(!active||frame!==active.node))frame.remove();
+ active=entry;
+ frame=entry.node;
+ entry.route=route;
+ frame.id="shell-frame";
+ frame.classList.remove("sf-staging");
  frame.hidden=false;
- frame.src=SERVER_ORIGIN+destination[2]+glue+"shell=1&nav="+encodeURIComponent(nav.id)
-  +"&tok="+encodeURIComponent(nav.token)+"&route="+encodeURIComponent(routeKey)
-  +"&parent="+encodeURIComponent(PARENT_HINT);
- nav.timer=setTimeout(function(){timeout()},TIMEOUT_MS);
- nav.reveal=setTimeout(function(){arrived()},REVEAL_MS);
- if(options.focusTarget)options.focusTarget.focus();
-}
-
-/* THE DOCUMENT'S ARRIVAL IS NOT THE APP'S READINESS, but it IS the end of the wait this pane
-   is for. Owen, 2026-11-09: the pane sat over a page that had already loaded — "Opening Agents…
-   / Waiting for the page." — for as long as the child's `shell:ready` took to arrive, or for
-   ever if it never did. A loaded document is a page a person can look at, so the pane must not
-   cover it: `ready` still owns the title, the aria-current mark and the focus move, and the
-   token is still revoked on a real timeout, so nothing here can be mistaken for that verdict. */
-function arrived(){
- if(!nav.pending)return;
+ frame.inert=false;
+ status.hidden=true;
  setLoading(false);
- var arrivedAt=nav.pending;
- /* THE LOAD IS THE END OF THE WAIT. Stop the verdict timer here too: a shell page whose
-    `shell:ready` is late or absent must not be covered again by the timeout pane after it has
-    already painted (measured 2026-11-09: Security loaded in 183 ms and the pane stayed for
-    ever because only the child message could clear it). A late `ready` still owns the title,
-    the mark and the focus move. */
- clearTimeout(nav.timer);
- clearTimeout(nav.reveal);
- nav.pending=null;
- frame.hidden=false;
- clearStatus();
- // THE DOCUMENT IS ON THE GLASS. A wrapper that never forwards `shell:ready` must not leave
- // an old mark or title behind; the next click can still use the in-place surface message.
- if(byKey(arrivedAt)){
-  nav.route=arrivedAt;
-  currentMark(arrivedAt);
-  document.title=byKey(arrivedAt)[1]+" — e-server";
+ currentMark(route);
+ var label=title||(byKey(route)||[])[1]||entry.label;
+ document.title=label.endsWith(" — e-server")?label:label+" — e-server";
+ if(!entry.key&&scrollPositions.has(route)){
+  try{frame.contentWindow.scrollTo(0,scrollPositions.get(route));}
+  catch(error){/* The new document owns its scroll position. */}
  }
+ if(source==="content"){
+  try{
+   var heading=frame.contentDocument.querySelector("h1");
+   if(heading){heading.setAttribute("tabindex","-1");heading.focus();}
+  }catch(error){/* The page may own its focus. */}
+ }
+ say(label+" opened.");
+}
+
+function fail(route,statusCode,timedOut){
+ stopPending();
+ setLoading(false);
+ lastRoute=route;
+ if(statusCode===401){
+  for(var entry of resident.values())entry.node.remove();
+  resident.clear();
+  scrollPositions.clear();
+  if(active)active.node.remove();
+  active=null;
+ }else if(active){active.node.hidden=true;active.node.inert=true;}
+ currentMark(null);
+ var key=timedOut?"timeout":statusCode===403?"403":statusCode===404?"404":statusCode===401?"signin":
+  statusCode===502?"502":"network";
+ var copy=COPY[key];
+ statusHeading.textContent=copy[0];
+ statusDetail.textContent=copy[1];
+ status.hidden=false;
+ retry.hidden=key==="403"||key==="404";
+ retry.textContent=key==="signin"?SIGNIN_LABEL:RETRY_LABEL;
+ retry.onclick=key==="signin"?openAccount:function(){
+  var destination=byKey(lastRoute);
+  if(destination)navigate(lastRoute,{source:"retry",fresh:true});
+  else for(var surface of Object.values(ROW_SURFACES)){
+   if(surface.route===lastRoute){openSurface(surface);break;}
+  }
+ };
+ statusHeading.focus();
+ say(copy[0]+".");
 }
 
 function randomToken(){
  var bytes=new Uint8Array(24);
- (window.crypto||window.msCrypto).getRandomValues(bytes);
- var out="";
- for(var i=0;i<bytes.length;i++)out+=bytes[i].toString(36).padStart(2,"0");
- return out;
+ window.crypto.getRandomValues(bytes);
+ return Array.from(bytes,byte=>byte.toString(36).padStart(2,"0")).join("");
 }
-
-function timeout(){
- if(!nav.pending)return;
- setLoading(false);
- /* The timeout REVOKES the token: a late ready cannot replace this pane (her NOTES). */
- clearTimeout(nav.reveal);
- nav.token="";
- nav.pending=null;
- setStatus(COPY.timeout[0],COPY.timeout[1],{label:RETRY_LABEL,onClick:retryPending});
- statusHeading.focus();
- say(COPY.timeout[0]+".");
+function loadDestination(route,label,href,source){
+ var node=document.createElement("iframe");
+ node.className="sf-staging";
+ node.inert=true;
+ node.title=label;
+ node.referrerPolicy="same-origin";
+ var key=cacheKey(route);
+ var entry={node:node,id:++sequence,token:randomToken(),route:route,key:key,label:label,switchable:false};
+ var request={kind:"load",entry:entry,route:route,source:source};
+ pending=request;
+ var address=new URL(href,SERVER_ORIGIN);
+ address.searchParams.set("shell","1");
+ address.searchParams.set("nav",String(entry.id));
+ address.searchParams.set("tok",entry.token);
+ address.searchParams.set("route",route);
+ address.searchParams.set("parent",PARENT_HINT);
+ node.src=address.href;
+ request.timer=setTimeout(function(){if(pending===request)fail(route,0,true);},TIMEOUT_MS);
+ content.append(node);
 }
-var lastRoute=null;
-function retryPending(){
- var route=lastRoute||nav.route||DEFAULT_DESTINATION;
- navigate(route,{source:"retry"});
-}
-function failed(statusCode){
- setLoading(false);
- clearTimeout(nav.reveal);
- nav.pending=null;
- nav.token="";
- lastRoute=nav.route;
- var key=statusCode===403?"403":statusCode===404?"404":statusCode===401?"signin":
-  statusCode===502?"502":"network";
- var copy=COPY[key];
- var verb=key==="signin"?{label:SIGNIN_LABEL,onClick:openAccount}:
-  (key==="502"||key==="network")?{label:RETRY_LABEL,onClick:retryPending}:null;
- setStatus(copy[0],copy[1],verb);
- currentMark(null);
- statusHeading.focus();
- say(copy[0]+".");
-}
-function ready(message){
- setLoading(false);
- var routeKey=String(message.routeKey||"");
- // THE ACCOUNT ROWS' SURFACES ARE NOT DESTINATIONS IN THE BAR, but they are registry-routed
- // pages the frame can be showing, so their route keys are known here too.
- var rowSurface=null;
- for(var rowKey in ROW_SURFACES){if(ROW_SURFACES[rowKey].route===routeKey)rowSurface=ROW_SURFACES[rowKey];}
- if(!byKey(routeKey)&&!rowSurface){failed(404);return;}
- // the harness has certified itself: its other faces now cost a message, never a load
- nav.pending=null;
- clearTimeout(nav.timer);
- clearTimeout(nav.reveal);
- nav.route=routeKey;
- var title=String(message.title||"").trim();
- document.title=title?title+" — e-server":"e-server";
- currentMark(routeKey);
- clearStatus();
- frame.hidden=false;
- /* Ready never steals focus from a bar control; content-initiated navigation moves focus INTO
-    the new page (her NOTES, "Focus / scroll"). */
- if(nav.source==="content"){
-  try{
-   var heading=frame.contentWindow.document.querySelector("h1");
-   if(heading){heading.setAttribute("tabindex","-1");heading.focus();}
-  }catch(error){/* a heading we cannot reach is not a navigation failure */}
+function navigate(route,options){
+ options=options||{};
+ var destination=byKey(route);
+ if(!destination)return;
+ stopPending();
+ var source=options.source||"chrome";
+ var cached=resident.get(cacheKey(route));
+ if(options.fresh&&cached){
+  resident.delete(cached.key);
+  if(cached!==active)cached.node.remove();
+  cached=null;
  }
- restoreScroll();
- say(byKey(routeKey)[1]+" opened.");
- nav.source="chrome";
+ if(!options.fresh&&active&&active.route===route&&status.hidden){
+  setLoading(false);
+ }else if(cached&&cached.route===route){
+  show(cached,route,source);
+ }else if(cached&&cached.switchable&&harnessRoutes[route]){
+  var request={kind:"switch",entry:cached,route:route,source:source,id:++sequence};
+  pending=request;
+  setLoading(true);
+  cached.node.contentWindow.postMessage({
+   type:"shell:surface",navigationId:String(cached.id),token:cached.token,
+   requestId:String(request.id),surface:harnessRoutes[route]
+  },SERVER_ORIGIN);
+  request.timer=setTimeout(function(){
+   if(pending!==request)return;
+   pending=null;
+   resident.delete(cached.key);
+   if(cached!==active)cached.node.remove();
+   loadDestination(route,destination[1],destination[2],source);
+  },1200);
+ }else{
+  setLoading(true);
+  loadDestination(route,destination[1],destination[2],source);
+ }
+ if(options.focusTarget)options.focusTarget.focus();
 }
 
-/* The frame's OWN load event ends the wait: see `arrived()`. Registered once, here, beside
-   the message listener so both halves of "did it work" live in one place. */
-frame.addEventListener("load",function(){arrived();});
-
-/* ── the child's verdicts: origin, source, token and CURRENT id, or nothing ───────────── */
 window.addEventListener("message",function(event){
  if(event.origin!==SERVER_ORIGIN)return;
- if(!frame.contentWindow||event.source!==frame.contentWindow)return;
  var data=event.data;
  if(!data||typeof data!=="object")return;
- if(String(data.token||"")!==nav.token||String(data.navigationId||"")!==String(nav.id))return;
- if(data.type==="shell:ready")ready(data);
- else if(data.type==="shell:error")failed(parseInt(data.status,10)||0);
- else if(data.type==="shell:navigate"){
-  var target=String(data.destination||"");
-  if(byKey(target))navigate(target,{source:"content"});
- }else if(data.type==="shell:open"){
+ var candidates=[pending&&pending.entry,active].concat(Array.from(resident.values()));
+ var entry=candidates.find(function(candidate){
+  return candidate&&event.source===candidate.node.contentWindow&&
+   String(data.navigationId||"")===String(candidate.id)&&data.token===candidate.token;
+ });
+ if(!entry)return;
+ if(data.type==="shell:surface-capability"&&entry.key==="harness"){
+  entry.switchable=true;
+  return;
+ }
+ if(pending&&entry===pending.entry){
+  var request=pending;
+  var destination=data.routeKey===request.route||data.routeKey==="billing";
+  var loaded=request.kind==="load"&&data.type==="shell:ready"&&destination;
+  var switched=request.kind==="switch"&&data.type==="shell:surface-ready"&&
+   String(data.requestId)===String(request.id)&&data.surface===harnessRoutes[request.route];
+  if(loaded||switched){
+   clearTimeout(request.timer);
+   pending=null;
+   var route=loaded?data.routeKey:request.route;
+   if(route==="billing")entry.key=null;
+   if(entry.key){
+    var older=resident.get(entry.key);
+    if(older&&older!==active&&older!==entry)older.node.remove();
+    resident.set(entry.key,entry);
+   }
+   show(entry,route,request.source,loaded&&entry.key!=="harness"?String(data.title||""):"");
+   return;
+  }
+  if(request.kind==="load"&&data.type==="shell:error"){
+   fail(request.route,parseInt(data.status,10)||0,false);
+   return;
+  }
+ }
+ if(entry!==active)return;
+ if(data.type==="shell:error")fail(entry.route,parseInt(data.status,10)||0,false);
+ else if(data.type==="shell:navigate"&&byKey(data.destination))navigate(data.destination,{source:"content"});
+ else if(data.type==="shell:open"){
   if(data.control==="account")openAccount();
   else if(data.control==="menu")openMenu(true);
  }
@@ -539,21 +522,9 @@ window.addEventListener("message",function(event){
  openSurface(surface);
 });
 function openSurface(surface){
- nav.id+=1;nav.token=(Date.now().toString(36)+Math.random().toString(36).slice(2));
- nav.route=surface.route;nav.started=Date.now();nav.source="chrome";nav.pending=surface.route;
+ stopPending();
  setLoading(true);
- clearTimeout(nav.timer);
- clearTimeout(nav.reveal);
- setStatus(COPY.opening_heading.replace("{destination}",surface.label),COPY.opening_detail,null);
- currentMark(null);
- document.title="";
- var glue=surface.href.indexOf("?")===-1?"?":"&";
- frame.hidden=true;
- frame.src=SERVER_ORIGIN+surface.href+glue+"shell=1&nav="+encodeURIComponent(nav.id)
-  +"&tok="+encodeURIComponent(nav.token)+"&route="+encodeURIComponent(surface.route)
-  +"&parent="+encodeURIComponent(PARENT_HINT);
- nav.timer=setTimeout(function(){timeout()},TIMEOUT_MS);
- nav.reveal=setTimeout(function(){arrived()},REVEAL_MS);
+ loadDestination(surface.route,surface.label,surface.href,"chrome");
 }
 
 /* ── first paint: her wait pane, already in the served markup, then the destination the URL

@@ -79,17 +79,15 @@ test('the three marks are painted by the legacy rules, not by the SVG defaults',
 
 test('the frozen parent contract: one hint, and the three checks before a message is believed', () => {
   // §1 the chrome appends exactly one parameter, on every framed URL
-  assert.match(HOST, /\+"&parent="\+encodeURIComponent\(PARENT_HINT\)/);
+  assert.match(HOST, /address\.searchParams\.set\("parent",PARENT_HINT\)/);
   assert.ok(HOST.includes('var PARENT_HINT='), 'the hint is computed once');
   assert.ok(HOST.includes('?location.origin:"null";'), 'a real origin is used when there is one, else the literal null');
   // §3 the three checks: source, the INSTANCE origin (never location.origin), token AND navigation id
   assert.match(HOST, /if\(event\.origin!==SERVER_ORIGIN\)return;/);
-  assert.match(HOST, /if\(!frame\.contentWindow\|\|event\.source!==frame\.contentWindow\)return;/);
-  assert.match(HOST, /if\(String\(data\.token\|\|""\)!==nav\.token\|\|String\(data\.navigationId\|\|""\)!==String\(nav\.id\)\)return;/);
+  assert.match(HOST, /event\.source===candidate\.node\.contentWindow/);
+  assert.match(HOST, /String\(data\.navigationId\|\|""\)===String\(candidate\.id\)&&data\.token===candidate\.token/);
   assert.equal(/event\.origin!==location\.origin/.test(HOST), false, 'the chrome must never compare against its own (opaque) origin');
-  // Surface navigation now loads the destination document; no host-specific message protocol.
-  // and the trusted verifier the ported controller keeps
-  assert.match(HOST, /arrived\(\)|function arrived\(\)/);
+  assert.match(HOST, /type:"shell:surface"/);
   assert.match(HOST, /TIMEOUT_MS/);
 });
 
