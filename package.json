@@ -1,6 +1,6 @@
 {
   "name": "e-app",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "description": "e-server Desktop Client",
   "main": "desktop/bootstrap.cjs",
   "type": "commonjs",
@@ -19,7 +19,8 @@
     "dist:windows": "npm run build:local-ai && electron-builder --win nsis --x64 --publish never",
     "test:servers": "electron --no-sandbox scripts/shell-servers.cjs",
     "test:instances": "electron --no-sandbox tests/instance-menu-journey.cjs",
-    "sync:account-ui": "node scripts/sync-account-ui.cjs"
+    "sync:account-ui": "node scripts/sync-account-ui.cjs",
+    "test:account-ui": "electron --no-sandbox tests/shell-bar-journey.cjs"
   },
   "devDependencies": {
     "electron": "44.7.2",

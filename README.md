@@ -14,9 +14,20 @@ HTTPS origin and removed again. The server you open asks for its PIN. Private ne
 access, the PIN and your Easter Company account are still required. No server address, PIN,
 Company token or backend source is bundled into releases.
 
-`npm ci`, `npm test`, `npm start`. `npm run test:instances` drives the instance menu in a
-real Electron window (use `xvfb-run` on Linux), and `npm run test:servers` does the same for the
-e-server list. `npm run dist:linux` builds AppImage, DEB and
+`npm ci` installs dependencies, `npm test` runs the Node suite, and `npm start` opens the app.
+The Electron journeys use local fixtures and need a display:
+
+| Command | Coverage |
+| --- | --- |
+| `npm run test:instances` | Responsive workspace, server management, and plan and delete confirmations |
+| `npm run test:servers` | Server list recovery, add and connect flows, and build notices |
+| `npm run test:account-ui` | Account menu bounds, dialogs, profile, settings, and avatar precedence |
+| `npm run test:navigation` | Startup redirects in Electron |
+
+Prefix Electron commands with `xvfb-run -a` on headless Linux. CI requires the Node suite and these journeys on Linux. Set `EASTER_E_SERVER` to a specific server checkout to also compare its
+chrome archive. Tests for local packaged builds report a skip when those builds are absent.
+
+`npm run dist:linux` builds AppImage, DEB and
 pacman; `npm run dist:windows` builds an NSIS installer on Windows. `npm run pack:debug` builds a support-only
 debug pack in `release-debug/` (readable engine sources beside the asar, boots in debug mode
 with no flag); it is never a release input. The release

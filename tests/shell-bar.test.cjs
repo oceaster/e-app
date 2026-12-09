@@ -109,7 +109,7 @@ test('this window has the SITE’S header: the mark on the left, the site’s ac
   assert.deepEqual(order.every((at) => at > 0), true, 'every sheet must be linked');
   assert.deepEqual([...order].sort((a, b) => a - b), order, 'the site’s control sheet loads before the row, and the page’s sheets after it');
   // The page's own elements follow the bar directly, exactly as the site's document has them.
-  assert.match(html, /<a class="account-skip" href="#account-root">Skip to account<\/a>\s*<main class="account-main">/, 'the page’s own skip link and main follow the bar');
+  assert.match(html, /<a class="account-skip" id="shell-skip" href="#account-root">Skip to account<\/a>\s*<main class="account-main">/, 'the page’s own skip link and main follow the bar');
   assert.match(html, /<footer class="account-footer">[\s\S]*<\/body>/, 'and the page footer closes the document');
 });
 

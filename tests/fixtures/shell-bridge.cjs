@@ -15,6 +15,7 @@ let current = { phase: 'auth', version: '0.0.0-test', account: null, accountRead
 const listeners = []; // desktop/shell.mjs's bridge.onState(render)
 let pushes = 0;
 const calls = [];
+let planAnswer = { ok: true };
 
 contextBridge.exposeInMainWorld('eServerSetup', {
   // The whole published state, exactly the channel the main process uses (`client:state`).
@@ -48,6 +49,10 @@ contextBridge.exposeInMainWorld('eServerSetup', {
     return { ok: true, checkout: true, instance: { id: 'new', displayName: payload.displayName, domain: payload.domain } };
   },
   renameInstance: async (id, name) => { calls.push(['renameInstance', id, name]); return { ok: true, instance: { id, displayName: name } }; },
+  changePlan: async (id, plan) => {
+    calls.push(['changePlan', id, plan]);
+    return planAnswer;
+  },
   deleteInstance: async (id) => { calls.push(['deleteInstance', id]); return { ok: true, deleted: false, deletion: { scheduledFor: '2026-12-15T12:00:00Z' } }; },
   leaveInstance: async (id) => { calls.push(['leaveInstance', id]); return { ok: true }; },
 });
@@ -61,6 +66,7 @@ contextBridge.exposeInMainWorld('__barTest', {
     for (const listener of listeners) listener(current);
     return pushes;
   },
+  setPlanAnswer: (answer) => { planAnswer = answer; },
   pushes: () => pushes,
   calls: () => calls.slice(),
 });

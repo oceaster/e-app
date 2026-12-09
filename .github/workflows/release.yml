@@ -50,11 +50,13 @@ jobs:
         if: runner.os == 'Linux' && steps.test-policy.outputs.skip != 'true'
         # BOUNDED, because the 2026-12-06 hangs were INSIDE this step: the suite printed nothing and
         # the job sat in it for six hours. Twenty minutes is a hundred times the measured run (8 s).
+        shell: bash
         run: timeout --kill-after=20 1200 npm test 2>&1 | tee test.log
       - name: Run npm test (Windows advisory)
         if: runner.os == 'Windows' && steps.test-policy.outputs.skip != 'true'
         continue-on-error: true
         timeout-minutes: 5
+        shell: bash
         run: npm test 2>&1 | tee test.log
       - name: Show the failing tests
         if: failure()
@@ -70,6 +72,12 @@ jobs:
           fi
       - if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y libarchive-tools xvfb
+      - name: Exercise server management and account controls in Electron
+        if: runner.os == 'Linux' && steps.test-policy.outputs.skip != 'true'
+        timeout-minutes: 3
+        run: |
+          xvfb-run -a npm run test:instances
+          xvfb-run -a npm run test:account-ui
       - if: runner.os == 'Linux'
         run: npm run dist:linux
       - if: runner.os == 'Windows'
@@ -80,22 +88,14 @@ jobs:
       - name: Exercise the packaged first screen on Linux
         if: runner.os == 'Linux' && steps.test-policy.outputs.skip != 'true'
         run: timeout --kill-after=20 420 xvfb-run -a node scripts/smoke.cjs ./release/linux-unpacked/e-server-client
-      # THE TWO JOURNEYS ARE ADVISORY, AND SAY SO IN THE RUN. They drive `desktop/shell.html`
-      # against a STUBBED main process, and on 2026-12-07 they had not completed once in two days:
-      # `test:servers` wedged inside a page read (seven silent minutes, then a job timeout), then
-      # the same gate timed out loading its own document on Windows at 60 s. A check that cannot
-      # pass is a wall, not a gate — it stopped every release, including the ones carrying its own
-      # fixes, exactly as the deploy's browser phase did before it was made advisory there
-      # (scripts/deploy.sh:790). They still run, they still print, and a green one is recorded; they
-      # do not hold the release hostage while their stub catches up with the app.
-      - name: Packaged navigation journey (advisory)
+      - name: Packaged navigation journey
         if: runner.os == 'Linux' && steps.test-policy.outputs.skip != 'true'
-        continue-on-error: true
-        run: timeout --kill-after=20 420 xvfb-run -a npm run test:navigation -- ./release/linux-unpacked/resources/app.asar
-      - name: Packaged servers journey (advisory)
+        timeout-minutes: 3
+        run: xvfb-run -a npm run test:navigation -- ./release/linux-unpacked/resources/app.asar
+      - name: Server list and recovery journey
         if: runner.os == 'Linux' && steps.test-policy.outputs.skip != 'true'
-        continue-on-error: true
-        run: timeout --kill-after=20 420 xvfb-run -a npm run test:servers
+        timeout-minutes: 3
+        run: xvfb-run -a npm run test:servers
       - name: Exercise the packaged first screen on Windows
         if: runner.os == 'Windows' && steps.test-policy.outputs.skip != 'true'
         run: node scripts/smoke.cjs ./release/win-unpacked/e-server.exe

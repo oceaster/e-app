@@ -4,7 +4,8 @@ const {app,BrowserWindow}=require('electron');
 const assert=require('node:assert/strict');
 const path=require('node:path');
 const fs=require('node:fs');
-app.setPath('userData',fs.mkdtempSync('/tmp/e-app-account-'));
+const os=require('node:os');
+app.setPath('userData',fs.mkdtempSync(path.join(os.tmpdir(),'e-app-account-')));
 app.whenReady().then(async()=>{
  const win=new BrowserWindow({show:true,width:680,height:860,webPreferences:{preload:path.join(__dirname,'fixtures/shell-bridge.cjs'),contextIsolation:true,sandbox:true}});
  const errors=[];win.webContents.on('console-message',(_e,level,message)=>{if(level>=3)errors.push(message);});
@@ -42,7 +43,6 @@ app.whenReady().then(async()=>{
    const calls=await evaluate(`window.__barTest.calls()`);
    assert.ok(calls.some(c=>c[0]==='accountRequest'&&c[1]==='saveSettings'&&c[2].theme==='light'),'settings save reaches the account service bridge');
   }
-  fs.writeFileSync('/tmp/e-app-account-modal-'+index+'.png',(await win.webContents.capturePage()).toPNG());
   await evaluate(`document.querySelector('dialog[open]')?.close()`);await wait();
  }
  const images=await evaluate(`(()=>{const c=document.createElement('canvas');c.width=c.height=64;const x=c.getContext('2d');x.fillStyle='red';x.fillRect(8,8,8,8);x.fillStyle='blue';x.fillRect(40,8,8,8);return {skin:c.toDataURL()};})()`);

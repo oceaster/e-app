@@ -10,7 +10,6 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { execFileSync } = require('node:child_process');
 
 const ROOT = path.resolve(__dirname, '..');
 const read = (file) => fs.readFileSync(path.join(ROOT, file), 'utf8');
@@ -18,7 +17,6 @@ const CHROME = read('desktop/shell.html');
 const SHELL = read('desktop/shell.mjs');
 const PRELOAD = read('desktop/preload.cjs');
 const MAIN = read('desktop/main.cjs');
-const JOURNEY = path.join(ROOT, 'tests', 'instance-menu-journey.cjs');
 
 test('the document carries the menu, the create page and the rename page', () => {
   for (const id of ['client-servers', 'servers', 'server-list', 'instance-create', 'create-instance-view',
@@ -91,24 +89,6 @@ test('the instance menu is the first screen of a signed-in boot, with no auto-co
   assert.equal(/openOnStart\s*&&/.test(MAIN), false, 'nothing branches on openOnStart any more');
   assert.match(MAIN, /if\(company\?\.authorized\(\)\)await afterCompany\(\);else await connect\(\);/, 'a signed-in boot opens the account screens');
   assert.match(MAIN, /setupWindow\(\);await Promise\.all\(\[refreshServers\(\),refreshInstances\(\),refreshTailnet\(\)\]\)/, 'the menu reads both sources when it opens');
-});
-
-test('the measured journey is committable, parses, and is not swept into node --test', () => {
-  assert.ok(fs.existsSync(JOURNEY), 'tests/instance-menu-journey.cjs is the measured half');
-  execFileSync(process.execPath, ['--check', JOURNEY], { stdio: 'pipe' });
-  execFileSync(process.execPath, ['--check', path.join(__dirname, 'fixtures', 'shell-bridge.cjs')], { stdio: 'pipe' });
-  const journey = fs.readFileSync(JOURNEY, 'utf8');
-  for (const claim of ['submitting the form asks the main process to sign in',
-    'the owned instance: display name, domain, and the owner actions',
-    'the member instance offers Leave and no owner action',
-    'the page asked for one rename',
-    'the sentence names the deadline',
-    'the plans are the service’s',
-    'the create request carries the display name, the domain and the chosen plan',
-    'the signed-out bar is translucent']) {
-    assert.ok(journey.includes(claim), `the journey must still assert: ${claim}`);
-  }
-  assert.equal(fs.readdirSync(__dirname).includes('instance-menu-journey.test.cjs'), false, 'the journey is not a node --test file');
 });
 
 test('the transport keeps the account token out of every answer', () => {

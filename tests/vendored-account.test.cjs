@@ -155,7 +155,7 @@ test('the household theme is the only author of the accent, in both moods',()=>{
 test('the sign-in screen is the site\'s markup, so the site\'s classes do the painting',()=>{
  const page=fs.readFileSync(path.join(ROOT,'desktop/shell.html'),'utf8');
  for(const [name,pattern] of MARKUP)assert.match(page,pattern,`desktop/shell.html does not render ${name}`);
- assert.match(page,/href="vendor\/launcher\/account\/account\.css"/,'desktop/shell.html does not load the page\'s own sheet');
+ assert.match(page,/href="vendor\/account-ui\/account\/account\.css"/,'desktop/shell.html does not load the page\'s own sheet');
 });
 
 test('the theme is the site\'s: its palette, its adapter and its pre-paint script, in its order',()=>{

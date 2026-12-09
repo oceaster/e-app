@@ -21,7 +21,6 @@ const assert = require('node:assert/strict');
 const ROOT = path.resolve(__dirname, '..');
 const SHELL = process.env.INSTANCE_MENU_SHELL || path.join(ROOT, 'desktop', 'shell.html');
 const PRELOAD = path.join(__dirname, 'fixtures', 'shell-bridge.cjs');
-const SHOTS = fs.mkdtempSync(path.join(os.tmpdir(), 'instance-menu-shots-'));
 const home = fs.mkdtempSync(path.join(os.tmpdir(), 'instance-menu-home-'));
 app.setPath('userData', home);
 
@@ -73,28 +72,41 @@ const BASE = {
   plans: { loaded: false, configured: false, mode: null, rows: [], error: '' },
 };
 
-const settle = (ms = 220) => new Promise((resolve) => setTimeout(resolve, ms));
+const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
+const watchdog = setTimeout(() => {
+  console.error('Workspace journey exceeded 60 seconds.');
+  app.exit(1);
+}, 60_000);
+
 
 async function main() {
   await app.whenReady();
   const win = new BrowserWindow({
-    width: 680, height: 900, show: false,
+    width: 680, height: 900, show: true,
     webPreferences: { preload: PRELOAD, nodeIntegration: false, contextIsolation: true, sandbox: true, webviewTag: false },
   });
   win.setContentSize(680, 900);
-  await settle(120);
   await win.loadFile(SHELL);
-  await settle(350);
 
   const run = (code) => win.webContents.executeJavaScript(code, true);
-  const push = async (next) => { await run(`window.__barTest.push(${JSON.stringify(next)})`); await settle(); };
-  const calls = () => run('window.__barTest.calls()');
-  const shot = async (name) => {
-    const file = path.join(SHOTS, `${name}.png`);
-    fs.writeFileSync(file, (await win.webContents.capturePage()).toPNG());
-    return file;
+  async function until(description, expression) {
+    const deadline = Date.now() + 5_000;
+    while (Date.now() < deadline) {
+      if (await run(expression)) return;
+      await pause(25);
+    }
+    assert.fail('Timed out waiting for ' + description);
+  }
+  await until('initial shell state', "document.querySelector('#version').textContent === '0.0.0-test'");
+  let publishId = 0;
+  const push = async next => {
+    const version = 'fixture-' + (++publishId);
+    await run(`window.__barTest.push(${JSON.stringify({...next, version})})`);
+    await until('published fixture state', `document.querySelector('#version').textContent === '${version}'`);
   };
-  const report = { shots: [] };
+
+  const calls = () => run('window.__barTest.calls()');
+  const report = {};
 
   // ── the sign-in page RESPONDS. The regression this fixes was a module that threw before it
   //    subscribed to state, so the form looked alive and nothing ever happened. The real page's
@@ -110,7 +122,7 @@ async function main() {
     return { ok: true };
   })()`);
   assert.equal(signedInCall.ok, true, 'the sign-in page still carries its form, identifier and password fields');
-  await settle(200);
+
   const login = (await calls()).find(call => call[0] === 'login');
   assert.deepEqual(login, ['login', 'oceaster', 'correct horse battery staple'], `submitting the form asks the main process to sign in, calls=${JSON.stringify(await calls())}`);
 
@@ -134,7 +146,6 @@ async function main() {
     };
   })()`);
   report.menu = menu;
-  report.shots.push(await shot('680x900-instance-menu'));
   assert.equal(menu.state, 'ready', 'the menu is a ready list');
   assert.equal(menu.heading, 'Your e-servers.', 'the first screen is the account’s e-servers');
   assert.equal(menu.rows.length, 5, `four instances and one address-only row, measured ${JSON.stringify(menu.rows.map(r => r.name))}`);
@@ -150,63 +161,96 @@ async function main() {
   // ── the list error state's fallback still connects: the button that was silently dropped ──
   await push({ ...BASE, servers: { state: 'error', rows: [], error: 'Your e-servers did not load.', fallback: 'https://remembered.example' } });
   await run(`document.getElementById('servers-fallback').click()`);
-  await settle(200);
+
   assert.deepEqual((await calls()).find(call => call[0] === 'connect'), ['connect', 'https://remembered.example'], 'the remembered-server button asks the main process to connect');
+
+  await push(BASE);
+  for (const width of [960, 390]) {
+    win.setContentSize(width, 740);
+    await until('viewport resize', 'innerWidth === ' + width);
+    const layout = await run(`(() => {
+      const main = document.querySelector('main');
+      const panel = document.querySelector('#account-panel');
+      const cards = [...document.querySelectorAll('.server-row')];
+      return {
+        usesWindow: panel.clientWidth === main.clientWidth,
+        noOverflow: main.scrollWidth === main.clientWidth,
+        wraps: cards[0].offsetTop !== cards[1].offsetTop,
+        skip: document.querySelector('#shell-skip').hash,
+      };
+    })()`);
+    assert.deepEqual(layout, { usesWindow: true, noOverflow: true, wraps: width === 390, skip: '#client-servers' });
+  }
 
   // ── rename: the page opens with the current name, and sends the new one ─────────────────────
   await run(`document.querySelectorAll('#server-list .server-row')[0].querySelector('.server-rename').click()`);
-  await settle();
+
   const renameOpen = await run(`(() => ({ view: document.getElementById('client-servers').dataset.state,
     shown: !document.getElementById('rename-instance-view').hidden,
     value: document.getElementById('rename-name').value }))()`);
   assert.equal(renameOpen.shown, true, 'Rename opens the rename page');
   assert.equal(renameOpen.value, 'Cy', 'prefilled with the display name');
-  report.shots.push(await shot('680x900-rename'));
   await run(`(() => { const input = document.getElementById('rename-name'); input.value = 'Cyan'; input.dispatchEvent(new Event('input', { bubbles: true })); document.getElementById('rename-instance').requestSubmit(); return true; })()`);
-  await settle(300);
+
+  await until('successful rename', "!document.getElementById('servers').hidden");
   const afterRename = await calls();
   assert.deepEqual(afterRename.find(call => call[0] === 'renameInstance'), ['renameInstance', 'cy', 'Cyan'], `the page asked for one rename, calls=${JSON.stringify(afterRename)}`);
 
-  // ── delete: the confirmation is the main process's, the page asks once, and the sentence names
-  //    the end of the paid period rather than a deletion that has not happened ─────────────────
   await push(BASE);
-  await run(`document.querySelectorAll('#server-list .server-row')[0].querySelector('.server-delete').click()`);
-  await settle(300);
-  const afterDelete = await calls();
-  assert.deepEqual(afterDelete.find(call => call[0] === 'deleteInstance'), ['deleteInstance', 'cy'], 'the page asked to delete that instance');
-  const deletedSentence = await run(`document.getElementById('servers-status').textContent`);
-  assert.match(deletedSentence, /when its paid period ends on Dec 15, 2026/i, `the sentence names the deadline, measured "${deletedSentence}"`);
+  const deleteButton = "document.querySelector('[data-instance=cy] .server-delete')";
+  await run(deleteButton + '.focus(); ' + deleteButton + '.click()');
+  assert.equal(await run("document.querySelector('#delete-instance-view').hidden"), false);
+  assert.match(await run("document.querySelector('#delete-instance-copy').textContent"), /Cy/);
+  assert.match(await run("document.querySelector('#delete-instance-billing').textContent"), /paid period/);
+  assert.equal((await calls()).filter(([method]) => method === 'deleteInstance').length, 0);
+  await run("document.querySelector('#delete-instance-cancel').click()");
+  assert.equal(await run("document.activeElement === " + deleteButton), true, 'Cancel restores focus to Delete');
+  assert.equal((await calls()).filter(([method]) => method === 'deleteInstance').length, 0);
+  await run(deleteButton + ".click(); document.querySelector('#delete-instance-confirm').click()");
+  await until('scheduled deletion', "document.querySelector('#servers-status').textContent.includes('Deletion scheduled')");
+  assert.deepEqual((await calls()).filter(([method]) => method === 'deleteInstance'), [['deleteInstance', 'cy']]);
+  assert.match(await run("document.querySelector('#servers-status').textContent"), /Deletion scheduled for Cy on .+2026/, 'the sentence names the deadline');
 
   // ── leave: the member's one action ─────────────────────────────────────────────────────────
   await push(BASE);
   await run(`document.querySelectorAll('#server-list .server-row')[2].querySelector('.server-leave').click()`);
-  await settle(300);
+
   const afterLeave = await calls();
   assert.deepEqual(afterLeave.find(call => call[0] === 'leaveInstance'), ['leaveInstance', 'workshop'], 'the page asked to leave that instance');
 
   // ── plan: an owner's row opens the change-plan page, with the service's plans ───────────────
   await push({ ...BASE, plans: PLANS });
   await run(`document.querySelectorAll('#server-list .server-row')[0].querySelector('.server-plan').click()`);
-  await settle(300);
+
   const planOpen = await run(`(() => ({
     shown: !document.getElementById('change-plan-view').hidden,
-    title: document.getElementById('change-plan-title').textContent,
+    title: document.getElementById('change-plan-page-heading').textContent,
     plans: [...document.querySelectorAll('#change-plan-list .plan-option')].map(o => o.querySelector('.plan-name')?.textContent || ''),
     submitDisabled: document.getElementById('change-plan-submit').disabled,
     calls: window.__barTest.calls(),
   }))()`);
   report.plan = planOpen;
-  report.shots.push(await shot('680x900-change-plan'));
   assert.equal(planOpen.shown, true, 'Plan opens the change-plan page');
   assert.equal(planOpen.title, 'Change plan for Cy', 'the page names the instance');
   assert.deepEqual(planOpen.plans, ['Family', 'Personal'], 'the plans are the service’s');
   assert.equal(planOpen.submitDisabled, true, 'the current plan is not an action');
   assert.deepEqual(planOpen.calls.filter(call => call[0] === 'view').at(-1), ['view', 'change-plan'], 'the page asked for the change-plan view');
 
+  await run(`window.__barTest.setPlanAnswer({ok:false,error:'Plan declined.'});
+    document.querySelector('#change-plan-list input[value=personal]').click()`);
+  assert.equal(await run("document.querySelector('#change-plan-submit').disabled"), false);
+  await run("document.querySelector('#change-plan-submit').click()");
+  await until('plan refusal', "document.querySelector('#change-plan-problem').textContent === 'Plan declined.'");
+  assert.equal(await run("document.querySelector('#change-plan-view').hidden"), false);
+  await run("window.__barTest.setPlanAnswer({ok:true}); document.querySelector('#change-plan-submit').click()");
+  await until('successful plan change', "!document.querySelector('#servers').hidden");
+  assert.deepEqual((await calls()).filter(([method]) => method === 'changePlan'),
+    [['changePlan', 'cy', 'personal'], ['changePlan', 'cy', 'personal']]);
+
   // ── create: a full page, the service's plans, and one request that names all three fields ───
   await push({ ...BASE, view: 'servers', plans: PLANS });
   await run(`document.getElementById('instance-create').click()`);
-  await settle();
+
   const createOpen = await run(`(() => ({
     shown: !document.getElementById('create-instance-view').hidden,
     plans: [...document.querySelectorAll('#plan-list .plan-option')].map(o => ({
@@ -217,7 +261,6 @@ async function main() {
     submitDisabled: document.getElementById('create-submit').disabled,
   }))()`);
   report.create = createOpen;
-  report.shots.push(await shot('680x900-create'));
   assert.equal(createOpen.shown, true, 'Create opens the full create page');
   assert.deepEqual(createOpen.plans.map(p => [p.name, p.price]), [['Family', '£12.99 / month'], ['Personal', '£4.99 / month']], 'the plans are the service’s, with the service’s prices');
   assert.equal(createOpen.plans[0].checked, true, 'the first plan is selected, so the button can work');
@@ -230,7 +273,8 @@ async function main() {
     document.getElementById('create-instance').requestSubmit();
     return true;
   })()`);
-  await settle(350);
+
+  await until('successful create', "!document.querySelector('#servers').hidden");
   const afterCreate = await calls();
   assert.deepEqual(afterCreate.find(call => call[0] === 'createInstance'),
     ['createInstance', { displayName: 'Studio', domain: 'studio.instance.easter.company', plan: 'personal' }],
@@ -256,7 +300,7 @@ async function main() {
   // The parsing stays in Node: a regex inside a template literal is escaped by the literal, and
   // the page only has to answer what its computed style says.
   const glass = await run(`(() => {
-    const bar = document.querySelector('.sf-bar');
+    const bar = document.querySelector('#app-bar');
     const style = getComputedStyle(bar);
     return {
       state: document.body.dataset.accountState,
@@ -274,20 +318,17 @@ async function main() {
   };
   glass.alpha = alphaOf(glass.background);
   report.glass = glass;
-  report.shots.push(await shot('680x900-signed-out-glass'));
   assert.equal(glass.state, 'signed-out', 'the document knows nobody is signed in');
   assert.ok(glass.alpha < 1, `the signed-out bar is translucent, measured ${glass.background}`);
   assert.match(glass.backdrop, /blur/, `and blurs what is behind it, measured "${glass.backdrop}"`);
-  assert.equal(glass.pill, 32, 'the signed-out bar still carries the account control');
+  assert.equal(glass.pill, 0, 'the signed-out bar hides the redundant account control');
 
   console.log(JSON.stringify({ ok: true, ...report }, null, 1));
-  console.log('SHOTS ' + SHOTS);
 }
 
-main().then(() => app.quit()).catch((error) => {
+main().then(() => { clearTimeout(watchdog); app.exit(0); }).catch((error) => {
   console.error('JOURNEY FAILED:', error && error.message ? error.message : error);
   console.error(error && error.stack ? error.stack : '');
   if (error && error.actual !== undefined) console.error('actual', error.actual, '\nexpected', error.expected);
-  console.error('SHOTS ' + SHOTS);
   app.exit(1);
 });

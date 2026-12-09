@@ -448,10 +448,10 @@ function drawPlanChange(state){
  if(!planChanging)return;
  $('change-plan-page-heading').textContent='Change plan for '+planChanging.name;
  const pending=$('change-plan-pending');
- const current=state.instances?.rows?.find(item=>item.id===planChanging.id);
- if(current?.pendingPlan?.effectiveAt){
+ const instance=state.instances?.rows?.find(item=>item.id===planChanging.id);
+ if(instance?.pendingPlan?.effectiveAt){
   pending.hidden=false;
-  pending.textContent=planNameOf(current.pendingPlan.key)+' is scheduled to start on '+instanceDay(current.pendingPlan.effectiveAt)+'. The current plan stays active until then.';
+  pending.textContent=planNameOf(instance.pendingPlan.key)+' is scheduled to start on '+instanceDay(instance.pendingPlan.effectiveAt)+'. The current plan stays active until then.';
  }else pending.hidden=true;
  const plans=state.plans||{loaded:false,configured:false,rows:[]};
  const list=$('change-plan-list');
