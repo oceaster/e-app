@@ -4,8 +4,7 @@
 // fake-llama-server.cjs can OOM, hang, die, fail to bind, go unhealthy or answer slowly, so every
 // rule the runtime has is a gate rather than a hope: the half-context retry, the fresh-port retry,
 // the timeout that does not repeat, the kill that actually removes the process and its pidfile, the
-// orphan adopt-or-kill, and never killing a pid whose image is not ours. The fixture runs as `node`,
-// which is why the image-name list here is ['node']: production passes the opaque stem ['en'].
+// orphan adopt-or-kill, and never killing a pid whose image is not ours.
 
 const test = require('node:test');
 const assert = require('node:assert');
@@ -22,7 +21,6 @@ const { runSelfTest } = require('../desktop/local-ai/src/selftest.cjs');
 const fixtures = require('../desktop/local-ai/dev/fixtures.cjs');
 
 const cfg = { ...cfg0, server: { ...cfg0.server, startTimeoutMs: 6000, healthIntervalMs: 40 } };
-const IMAGES = ['node']; // the fixture runs under node; production uses the opaque binary stem ('en')
 
 function fixture() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lai-'));
@@ -34,7 +32,15 @@ function fixture() {
 }
 const mkPlan = (o = {}) => ({ ok: true, tier: 2, label: 't', backend: 'cuda', gpus: [0], quant: 'q2', loops: 2, cache: 'per_loop', kvq: 'f16', ctx: 8192,
   threads: 1, priority: 'normal', nkvo: false, tensorSplit: null, estimate: { kvGiB: 0.3 }, ...o });
-const mkRt = (f) => new Runtime({ pidFile: f.pidFile, logFile: f.logFile, imageNames: IMAGES });
+const mkRt = (f, imageNames) => new Runtime({ pidFile: f.pidFile, logFile: f.logFile, imageNames });
+async function crashedRuntime(f, engine) {
+  // The fixture runs through a shebang on Unix and cmd.exe on Windows. The
+  // reported image also varies by Node version. Identify the child we spawned.
+  const image = await proc.imageName(engine.pid);
+  assert.ok(image, 'the running fixture has an OS process image');
+  return mkRt(f, [image]);
+}
+
 const launch = (f, env = {}, c = cfg) => ({ binaryPath: f.bin, modelArgs: ['-m', 'x.gguf'], cfg: c, env, overrides: fixtures.ENGINE_META.overrides, family: fixtures.ENGINE_META.family });
 const np = cfg.server.parallel;
 
@@ -102,22 +108,38 @@ test('stop() kills the process and removes the pidfile', async () => {
 });
 
 test('orphan recovery: a healthy engine left by a crashed app is ADOPTED, then killable', async () => {
-  const f = fixture(); const a = mkRt(f); const b = mkRt(f);
-  await a.start(mkPlan(), launch(f));
-  const pid = a.pid;                                  // "app crashes": a is abandoned, process lives on
-  const r = await b.recover(cfg);
-  assert.strictEqual(r.action, 'adopted'); assert.strictEqual(b.state, 'ready'); assert.strictEqual(b.baseUrl, a.baseUrl);
-  await b.stop();
-  assert.ok(!proc.isAlive(pid));
+  const f = fixture(); const a = mkRt(f);
+  let b;
+  try {
+    await a.start(mkPlan(), launch(f));
+    const pid = a.pid;
+    b = await crashedRuntime(f, a);
+    const r = await b.recover(cfg);
+    assert.strictEqual(r.action, 'adopted');
+    assert.strictEqual(b.state, 'ready');
+    assert.strictEqual(b.baseUrl, a.baseUrl);
+    await b.stop();
+    assert.ok(!proc.isAlive(pid));
+  } finally {
+    await b?.stop();
+    await a.stop();
+  }
 });
 
-test('orphan recovery: an unhealthy leftover engine is KILLED (so tier 3 stops blaming a phantom game)', async () => {
-  const f = fixture(); const a = mkRt(f); const b = mkRt(f);
-  await a.start(mkPlan(), launch(f, { FAKE_UNHEALTHY_AFTER_MS: '700' }));
-  const pid = a.pid;
-  await proc.sleep(900);
-  const r = await b.recover(cfg);
-  assert.strictEqual(r.action, 'killed'); assert.ok(!proc.isAlive(pid)); assert.ok(!fs.existsSync(f.pidFile));
+test('orphan recovery: an unhealthy leftover engine is KILLED', async () => {
+  const f = fixture(); const a = mkRt(f);
+  try {
+    await a.start(mkPlan(), launch(f, { FAKE_UNHEALTHY_AFTER_MS: '700' }));
+    const pid = a.pid;
+    const b = await crashedRuntime(f, a);
+    await proc.sleep(900);
+    const r = await b.recover(cfg);
+    assert.strictEqual(r.action, 'killed');
+    assert.ok(!proc.isAlive(pid));
+    assert.ok(!fs.existsSync(f.pidFile));
+  } finally {
+    await a.stop();
+  }
 });
 
 test('orphan recovery never kills a stranger that recycled the pid', async () => {
