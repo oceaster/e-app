@@ -157,7 +157,9 @@ test('quit is PREVENTED until the engine is gone, and then allowed through once'
   assert.strictEqual(later.defaultPrevented, false, 'a quit after the kill must not be blocked again');
 });
 
-test('an engine started under a trusted origin stops when that window navigates away, on destroy, and on a server switch', async () => {
+test('an engine started under a trusted origin stops when that window navigates away, on destroy, and on a server switch', {
+  skip: process.platform === 'win32' && 'The install fixture is a Unix executable script. Windows child-process lifecycle is covered in local-ai-runtime.test.cjs.',
+}, async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lai-live-'));
   const http = require('node:http');
   const crypto = require('node:crypto');

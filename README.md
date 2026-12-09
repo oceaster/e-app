@@ -24,7 +24,7 @@ The Electron journeys use local fixtures and need a display:
 | `npm run test:account-ui` | Account menu bounds, dialogs, profile, settings, and avatar precedence |
 | `npm run test:navigation` | Startup redirects in Electron |
 
-Prefix Electron commands with `xvfb-run -a` on headless Linux. CI requires the Node suite and these journeys on Linux. Set `EASTER_E_SERVER` to a specific server checkout to also compare its
+Prefix Electron commands with `xvfb-run -a` on headless Linux. CI requires the Node suite and navigation journey on Linux and Windows. It runs the remaining journeys on Linux. Set `EASTER_E_SERVER` to a specific server checkout to also compare its
 chrome archive. Tests for local packaged builds report a skip when those builds are absent.
 
 `npm run dist:linux` builds AppImage, DEB and

@@ -22,8 +22,8 @@ const fs=require('node:fs/promises'),path=require('node:path'),os=require('node:
   const rpc=(method,params={})=>new Promise((resolve,reject)=>{const id=++next;pending.set(id,{resolve,reject});socket.send(JSON.stringify({id,method,params}));});
   let result;
   for(let i=0;i<60;i++){
-   result=await rpc('Runtime.evaluate',{expression:'({title:document.title,heading:document.querySelector("h1")?.textContent,servers:!!document.querySelector("#client-servers"),serversHidden:document.querySelector("#client-servers")?.hidden===true,signin:!!document.querySelector("input[name=identifier]"),bridge:!!window.eServerSetup,node:typeof require,process:typeof process,bars:document.querySelectorAll("header").length,headers:document.querySelectorAll("header").length,appBar:!!document.querySelector("#app-bar"),home:!!document.querySelector("#app-home"),wordmark:!!document.querySelector("#app-bar .wordmark img"),siteControl:!!document.querySelector("#account-pill .web-account-nav")})',returnByValue:true});
-   if(result.result?.value?.bridge&&result.result.value.signin)break;
+   result=await rpc('Runtime.evaluate',{expression:'({title:document.title,heading:document.querySelector("h1")?.textContent,servers:!!document.querySelector("#client-servers"),serversHidden:document.querySelector("#client-servers")?.hidden===true,signin:!!document.querySelector("input[name=identifier]"),bridge:!!window.eServerSetup,node:typeof require,process:typeof process,bars:[...document.querySelectorAll("header")].filter(header=>header.checkVisibility({visibilityProperty:true})).length,appBar:!!document.querySelector("#app-bar"),home:!!document.querySelector("#app-home"),wordmark:!!document.querySelector("#app-bar .wordmark img"),siteControl:!!document.querySelector("#account-pill .web-account-nav"),accountHidden:document.querySelector("#account-pill")?.hidden===true})',returnByValue:true});
+   if(result.result?.value?.bridge&&result.result.value.signin&&result.result.value.siteControl)break;
    await new Promise(resolve=>setTimeout(resolve,250));
   }
   const view=result.result.value;assert.equal(view.title,'e-server');
@@ -44,7 +44,8 @@ const fs=require('node:fs/promises'),path=require('node:path'),os=require('node:
   // AND IT IS THE SITE'S HEADER: the wordmark image and the site's own account control button, not
   // the app's old invented pill selection.
   assert.equal(view.wordmark,true,'the bar carries the site’s wordmark mark');
-  assert.equal(view.siteControl,true,'and the site’s own account control');
+  assert.equal(view.siteControl,true,'the shared account control is mounted');
+  assert.equal(view.accountHidden,true,'the signed-out header does not duplicate the sign-in action');
   const screenshot=await rpc('Page.captureScreenshot',{format:'png'});await fs.mkdir('release',{recursive:true});await fs.writeFile('release/packaged-first-screen-'+process.platform+'.png',Buffer.from(screenshot.data,'base64'));
   console.log('Packaged e-server first screen verified:',JSON.stringify(view));
   await rpc('Browser.close').catch(()=>{});

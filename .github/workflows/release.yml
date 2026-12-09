@@ -43,18 +43,8 @@ jobs:
             echo 'skip=false' >> "$GITHUB_OUTPUT"
           fi
       - run: npm ci
-      # The Linux suite is the release gate. The Windows unit suite has platform-specific
-      # failures (job objects, .cmd fixtures) that are not the packaged app; the Windows
-      # build is still exercised by the packaged smoke below. Keep it visible, never silent.
-      - name: Run npm test (Linux gate)
-        if: runner.os == 'Linux' && steps.test-policy.outputs.skip != 'true'
-        # BOUNDED, because the 2026-12-06 hangs were INSIDE this step: the suite printed nothing and
-        # the job sat in it for six hours. Twenty minutes is a hundred times the measured run (8 s).
-        shell: bash
-        run: timeout --kill-after=20 1200 npm test 2>&1 | tee test.log
-      - name: Run npm test (Windows advisory)
-        if: runner.os == 'Windows' && steps.test-policy.outputs.skip != 'true'
-        continue-on-error: true
+      - name: Run npm test
+        if: steps.test-policy.outputs.skip != 'true'
         timeout-minutes: 5
         shell: bash
         run: npm test 2>&1 | tee test.log
@@ -98,15 +88,12 @@ jobs:
         run: xvfb-run -a npm run test:servers
       - name: Exercise the packaged first screen on Windows
         if: runner.os == 'Windows' && steps.test-policy.outputs.skip != 'true'
+        timeout-minutes: 3
         run: node scripts/smoke.cjs ./release/win-unpacked/e-server.exe
-      - name: Packaged navigation journey (advisory)
+      - name: Packaged navigation journey
         if: runner.os == 'Windows' && steps.test-policy.outputs.skip != 'true'
-        continue-on-error: true
+        timeout-minutes: 3
         run: npm run test:navigation -- ./release/win-unpacked/resources/app.asar
-      - name: Packaged servers journey (advisory)
-        if: runner.os == 'Windows' && steps.test-policy.outputs.skip != 'true'
-        continue-on-error: true
-        run: npm run test:servers
       - if: runner.os == 'Linux'
         run: node scripts/build-update.cjs linux
       - if: runner.os == 'Windows'
