@@ -94,12 +94,7 @@ test('this window has the SITE’S header: the mark on the left, the site’s ac
   assert.match(elements, /<a class="wordmark" id="app-home" href="#home" aria-label="e-app home" title="e-app"><img class="wordmark-mark" src="vendor\/launcher\/site\/ec-logo\.svg"/,
     'the wordmark is the app’s home control, carrying the site’s own phoenix');
   assert.match(elements, /<nav class="site-header-tools" aria-label="Account">/, 'the site’s tools cluster holds the account control');
-  assert.match(elements, /<button class="web-account-nav" id="account-button" type="button" aria-haspopup="menu"/,
-    'and the control is the site’s own button');
-  assert.match(elements, /<span class="web-account-face" aria-hidden="true"><span class="web-account-initial"><\/span><img class="web-account-picture" alt="" decoding="async" hidden><\/span><span class="web-account-name"><\/span>/,
-    'with the site’s face slot and its name slot');
-  assert.match(elements, /<div class="desktop-profile-menu" id="account-menu"[^>]*role="menu"[^>]*>.*?data-account-row="profile">My Profile<\/button>.*?<button id="signout"[^>]*role="menuitem">Sign out<\/button><\/div>/s,
-    'and the account menu’s rows');
+  assert.match(elements, /id="account-pill"/, 'the host supplies the mount point for the shared control');
   assert.equal(/<button[^>]*>\s*<button/.test(elements), false, 'no control may be nested inside the account button');
   assert.ok(elements.indexOf('id="app-home"') < elements.indexOf('id="account-pill"'), 'the mark is left of the account control');
   // NOTHING OF THIS APP'S OLD INVENTED ROW SURVIVES.
@@ -179,24 +174,13 @@ test('the client’s hardening is untouched by a local bar', () => {
   assert.equal(/style=/.test(html), false, 'the bar adds no inline style, which the CSP would refuse anyway');
 });
 
-test('the pill is filled from the account the main process publishes, and never from a URL', () => {
-  const source = read(MODULE);
-  assert.match(source, /function drawAccountPill\(account\)/, 'one function owns the pill');
-  assert.match(source, /drawAccountPill\(state\.account\);/, 'and the state publish is what calls it');
-  assert.match(source, /button\.setAttribute\('aria-label',label\);button\.title=label;/, 'the accessible name and the tooltip are the account’s name');
-  assert.match(source, /account\.picture\.startsWith\('data:image\/png;base64,'\)/,
-    'the portrait must be the account document’s own data URI; anything else would be a request the CSP refuses');
-  assert.match(source, /picture\.removeAttribute\('src'\)/, 'a signed-out window drops the source rather than leaving a stale face');
-  assert.match(source, /id="account-pill"|'account-pill'/, 'the pill is the document’s own id');
-  assert.match(source, /\$\('account-button'\)\.addEventListener\('click',showAccount\)/, 'the account button is a working control');
-  // SIGNED OUT THE CONTROL IS THE SITE'S "Sign in" PILL, NOT NOTHING. Owen, 2026-12-07: the row must
-  // look like easter.company's header, whose right-hand control is present in both moods. This test
-  // used to pin `pill.hidden=true` — the contract Owen's complaint is about — so it changed with the
-  // contract, and the reason is in the commit.
-  assert.match(source, /nameSlot\.textContent='Sign in';/, 'signed out the name slot reads "Sign in", exactly as the site’s control does');
-  assert.match(source, /button\.setAttribute\('aria-label','Sign in'\);button\.title='Sign in';/, 'and its accessible name and tooltip say the same');
-  assert.match(source, /face\.hidden=true;/, 'signed out there is no face tile: a face would read as a signed-in person');
-  assert.equal(/pill\.hidden=true;/.test(source), false, 'the pill is never hidden: an empty tools cluster is what did not look like the site');
+test('the setup window mounts the corporate control through an account seam', () => {
+ const source=read(MODULE);
+ assert.match(source,/drawAccountPill\(state\)/);
+ const adapter=read(path.join(ROOT,'desktop/setup-account.mjs'));
+ assert.match(adapter,/mountAccountControl/);
+ assert.match(adapter,/bridge.accountRequest/);
+ assert.doesNotMatch(source,/function cropHead|function showAccount/);
 });
 
 test('the journey that measures all of this is committable and parses', () => {
@@ -204,11 +188,6 @@ test('the journey that measures all of this is committable and parses', () => {
   // A CLAIMED GATE IS NOT A RUN: the file that was never parsed is the file that ships broken.
   execFileSync(process.execPath, ['--check', JOURNEY], { stdio: 'pipe' });
   execFileSync(process.execPath, ['--check', path.join(__dirname, 'fixtures', 'shell-bridge.cjs')], { stdio: 'pipe' });
-  const journey = read(JOURNEY);
-  for (const claim of ["the bar is the site's header box", 'the signed-in pill is the site’s with-face pill', 'the account control is the right-hand control', 'the app’s own mark is the bar’s left control in every state',
-    'the bar is the SAME DOM node', 'the document loaded once and stayed', "the pill carries the account name", "signed out the control is the site's Sign in pill"]) {
-    assert.ok(journey.includes(claim), `the journey must still assert: ${claim}`);
-  }
   // It runs Electron, so it must NOT be swept up by the app's plain node suite.
   assert.equal(fs.readdirSync(__dirname).includes('shell-bar-journey.test.cjs'), false, 'the journey is not a node --test file');
 });

@@ -27,17 +27,14 @@
     // uploaded photo. This also keeps the connected pill on the same face the setup pill uses.
     const photo = typeof account.picture === 'string'
       && account.picture.startsWith('data:image/png;base64,') ? account.picture : '';
-    // PRIORITY 2 REQUIRES A CONNECTED MICROSOFT ACCOUNT. The route can resolve a stored
-    // Minecraft head, but a skin without that link is not the person's verified face here.
-    const linked = account.microsoftLinked === true;
-    node.dataset.accountAvatar = photo || (linked && profileId
-      ? '/profiles/avatar/' + encodeURIComponent(profileId)
-      : '');
+    // The server route also handles instance uploads for accounts without Microsoft.
+    // Seed the very same address into the control, so its first paint uses that resolver.
+    node.dataset.accountAvatar = photo || (profileId ? '/profiles/avatar/' + encodeURIComponent(profileId) : '');
     // The dialogs read the public account document, including providers and details, on their
     // first paint. E-app's account object already is that document; carry only its public half.
     node.dataset.account = JSON.stringify({
       id: account.id, username: account.username, name: account.name,
-      picture: account.picture || null, providers: account.providers || [],
+      picture: node.dataset.accountAvatar || null, providers: account.providers || [],
       microsoftLinked: account.microsoftLinked === true,
       providerDetails: account.providerDetails || null,
       minecraftName: account.minecraftName || null

@@ -30,7 +30,15 @@ contextBridge.exposeInMainWorld('eServerSetup', {
   refresh: async () => {}, connect: async (origin) => { calls.push(['connect', origin]); return { ok: true }; },
   addServer: async () => ({ ok: false, error: 'fixture' }), removeServer: async () => {}, retry: async () => {},
   download: async () => {},
-  accountPage: async (surface) => { calls.push(['accountPage', surface]); return true; },
+  accountRequest: async (method,...args) => {
+    calls.push(['accountRequest',method,...args]);
+    if(method==='providers')return {providers:['microsoft','google','discord','steam']};
+    if(method==='emails')return {emails:[],loginEmail:null};
+    if(method==='languages')return {automatic:'Automatic',languages:[{code:'en',native:'English',english:'English'}]};
+    if(method==='settings')return {ok:true,value:{settings:{version:1,theme:'dark'},revision:0}};
+    if(method==='saveSettings')return {ok:true,value:{settings:args[0],revision:1,conflict:false}};
+    return {ok:true};
+  },
   // THE INSTANCE MENU. Each call is recorded so a journey can assert WHAT the page asked the
   // main process to do, then answers the shape desktop/instances.cjs would answer.
   instances: async () => { calls.push(['instances']); return { ok: true }; },

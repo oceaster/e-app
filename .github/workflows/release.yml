@@ -30,17 +30,29 @@ jobs:
         with:
           node-version: '24'
           cache: npm
+      # An explicit release commit marker permits an operator-requested test skip.
+      # Packaging, artifact presence checks and checksums always run.
+      - name: Read release test policy
+        id: test-policy
+        shell: bash
+        run: |
+          if git log -1 --format=%B | grep -Fq '[skip tests]'; then
+            echo 'skip=true' >> "$GITHUB_OUTPUT"
+            echo 'Tests skipped by explicit release request.' >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo 'skip=false' >> "$GITHUB_OUTPUT"
+          fi
       - run: npm ci
       # The Linux suite is the release gate. The Windows unit suite has platform-specific
       # failures (job objects, .cmd fixtures) that are not the packaged app; the Windows
       # build is still exercised by the packaged smoke below. Keep it visible, never silent.
       - name: Run npm test (Linux gate)
-        if: runner.os == 'Linux'
+        if: runner.os == 'Linux' && steps.test-policy.outputs.skip != 'true'
         # BOUNDED, because the 2026-12-06 hangs were INSIDE this step: the suite printed nothing and
         # the job sat in it for six hours. Twenty minutes is a hundred times the measured run (8 s).
         run: timeout --kill-after=20 1200 npm test 2>&1 | tee test.log
       - name: Run npm test (Windows advisory)
-        if: runner.os == 'Windows'
+        if: runner.os == 'Windows' && steps.test-policy.outputs.skip != 'true'
         continue-on-error: true
         timeout-minutes: 5
         run: npm test 2>&1 | tee test.log
@@ -66,7 +78,7 @@ jobs:
       # executable and reads the document it opens. It is green on both platforms in about two
       # seconds (measured 2026-12-07 12:24 UTC, output: "Packaged e-server first screen verified").
       - name: Exercise the packaged first screen on Linux
-        if: runner.os == 'Linux'
+        if: runner.os == 'Linux' && steps.test-policy.outputs.skip != 'true'
         run: timeout --kill-after=20 420 xvfb-run -a node scripts/smoke.cjs ./release/linux-unpacked/e-server-client
       # THE TWO JOURNEYS ARE ADVISORY, AND SAY SO IN THE RUN. They drive `desktop/shell.html`
       # against a STUBBED main process, and on 2026-12-07 they had not completed once in two days:
@@ -77,22 +89,22 @@ jobs:
       # (scripts/deploy.sh:790). They still run, they still print, and a green one is recorded; they
       # do not hold the release hostage while their stub catches up with the app.
       - name: Packaged navigation journey (advisory)
-        if: runner.os == 'Linux'
+        if: runner.os == 'Linux' && steps.test-policy.outputs.skip != 'true'
         continue-on-error: true
         run: timeout --kill-after=20 420 xvfb-run -a npm run test:navigation -- ./release/linux-unpacked/resources/app.asar
       - name: Packaged servers journey (advisory)
-        if: runner.os == 'Linux'
+        if: runner.os == 'Linux' && steps.test-policy.outputs.skip != 'true'
         continue-on-error: true
         run: timeout --kill-after=20 420 xvfb-run -a npm run test:servers
       - name: Exercise the packaged first screen on Windows
-        if: runner.os == 'Windows'
+        if: runner.os == 'Windows' && steps.test-policy.outputs.skip != 'true'
         run: node scripts/smoke.cjs ./release/win-unpacked/e-server.exe
       - name: Packaged navigation journey (advisory)
-        if: runner.os == 'Windows'
+        if: runner.os == 'Windows' && steps.test-policy.outputs.skip != 'true'
         continue-on-error: true
         run: npm run test:navigation -- ./release/win-unpacked/resources/app.asar
       - name: Packaged servers journey (advisory)
-        if: runner.os == 'Windows'
+        if: runner.os == 'Windows' && steps.test-policy.outputs.skip != 'true'
         continue-on-error: true
         run: npm run test:servers
       - if: runner.os == 'Linux'

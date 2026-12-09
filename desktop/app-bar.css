@@ -118,13 +118,6 @@ body.account[data-account-state="signed-out"] .site-header {
   body.account[data-account-state="signed-out"] .site-header { background: var(--bg); }
 }
 
-/* THE CONTROL AT AN APP'S SCALE: the site's pill, one notch smaller, so a 680-wide window still has
-   room for the mark, the name and the row itself. Its colours, radius and type are the vendored
-   sheet's; only the padding is tightened here, in the document's own id, which is what outranks it. */
-#account-pill .web-account-nav { padding: 7px 11px; }
-#account-pill .web-account-nav.web-account-with-face { padding-block: 4px; height: 34px; }
-#account-pill .web-account-face { width: 26px; height: 26px; }
-
 /* THE SITE'S PILL BORDER, IN LIGHT TOO — and no colour is written here either.
    The vendored sheet paints it `color-mix(in srgb,var(--accent) 31%,transparent)`, and that is
    what easter.company serves in BOTH themes (browser measurement on 2026-12-08: light renders

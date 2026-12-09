@@ -65,149 +65,7 @@ async function action(work){try{await work();}catch(error){problem(error);}final
 const options=createSignInOptions({onSubmit:(id,password)=>{options.clearPassword();return action(()=>bridge.login(id,password));},onMicrosoft:()=>action(()=>bridge.provider('microsoft')),onProvider:provider=>action(()=>bridge.provider(provider)),onProblem:lines=>problem(lines)});
 $('account-root').append(options.node);
 let current={};
-// ── THE BAR'S ACCOUNT PILL ─────────────────────────────────────────────────────────────────────
-// Diana's pre-connection bar (shell-frame.html's second fragment) puts the account control at
-// x=12 y=12 as a 52x32 pill: identity only, with the account's full name as the accessible name
-// and the tooltip. The markup is HERS (desktop/shell.html copies the fragment, including her
-// {{ACCOUNT_PILL_INNER}} slot); this fills it from the account the main process already publishes
-// and gives it the one action an account control has before an instance is connected. It is not a
-// new menu: the bar's real controls arrive with the connected shell (ticket f1bdcd46), and this
-// screen has no instance whose state they could read.
-//
-// THE FACE IS THE LAUNCHER'S, copied as markup into her slot rather than nested as a control:
-// `.web-account-face` holding `.web-account-initial` and `.web-account-picture` — the account's
-// uploaded picture when the account document carries one (a data:image/png URI, which the vendored
-// account client is the only thing allowed to hand this window), else the first letter of the name
-// on the teal tile. Never a remote URL: the document's CSP allows `self` and `data:` and nothing
-// else, and a portrait that cannot be painted must not become a request.
-let headSkin=null, headPending=null;
-function cropHead(skin){
- if(headSkin!==skin){headSkin=skin;headPending=new Promise((resolve,reject)=>{
-  const image=new Image();
-  image.onload=()=>{
-   try{
-    const canvas=document.createElement('canvas');canvas.width=32;canvas.height=32;
-    canvas.getContext('2d').drawImage(image,8,8,8,8,0,0,32,32);
-    const head=canvas.toDataURL('image/png');
-    if(!head.startsWith('data:image/png;base64,'))throw Error('no head');
-    resolve(head);
-   }catch(error){reject(error);}
-  };
-  image.onerror=()=>reject(Error('the skin did not decode'));
-  image.src=skin;
- }).catch(()=>'');}
- return headPending;
-}
-function drawAccountPill(account){
- const pill=$('account-pill');if(!pill)return;
- const button=$('account-button');
- const name=account&&typeof account.name==='string'?account.name.trim():'';
- const username=account&&typeof account.username==='string'?account.username.trim():'';
- const signedIn=!!account;
- document.body.dataset.accountState=signedIn?'signed-in':'signed-out';
- // THE CONTROL IS PRESENT IN BOTH MOODS, AND IT IS THE SITE'S CONTROL IN BOTH. Signed out the site
- // paints no face and the word "Sign in" in the same `web-account-nav` pill (measured from the live
- // document's DOM on 2026-12-08: `<button class="web-account-nav" aria-label="Sign in or create an
- // Easter Company account"><span class="web-account-name">Sign in</span><span class="web-account-face
- // web-account-face-mark" aria-hidden="true" hidden>`); pressing it puts the cursor on the sign-in
- // options, exactly as `showAccount()` below already does. It never prints a name it does not have.
- pill.hidden=false;
- if(!signedIn){
-  // Owen, 2026-12-07, verbatim: "the e-app top nav bar while not logged into an e-server does not
-  // look anything like the user button or top nav found on https://easter.company". The row above
-  // has carried the site's structure since 1.0.74, but its right-hand control was hidden, so the
-  // header had an empty tools cluster where the site shows its pill. It shows it now — a "Sign in"
-  // button, not a user button, which is the distinction his 2026-11-28 note drew.
-  pill.classList.remove('web-account-with-face');
-  const face=button.querySelector('.web-account-face');
-  if(face){face.hidden=true;face.classList.remove('has-picture');}
-  const picture=button.querySelector('.web-account-picture');
-  if(picture){picture.removeAttribute('src');picture.hidden=true;}
-  const nameSlot=button.querySelector('.web-account-name');
-  if(nameSlot)nameSlot.textContent='Sign in';
-  button.setAttribute('aria-label','Sign in');button.title='Sign in';button.setAttribute('aria-expanded','false');
-  closeAccountMenu();
-  return;
- }
- pill.classList.remove('web-account-face-mark');
- const face=button.querySelector('.web-account-face');if(face){face.hidden=false;face.classList.remove('web-account-face-mark');}
- const label=name||username||'Account';
- button.setAttribute('aria-label',label);button.title=label;
- // THE SITE'S PILL PRINTS THE NAME BESIDE THE FACE (`web-account-with-face` + `.web-account-name`,
- // both in the vendored sheet); it ellipsizes at the sheet's own 140px rather than widening the row.
- const nameSlot=button.querySelector('.web-account-name');
- if(nameSlot)nameSlot.textContent=name||username||'';
- const initial=button.querySelector('.web-account-initial');
- const picture=button.querySelector('.web-account-picture');
- if(!face||!initial||!picture)return;
- initial.textContent=(name||username).slice(0,1);
- const paint=(src,head)=>{
-  // THE SITE'S PILL IS 40PX TALL ONLY WHEN THERE IS A FACE (`web-account-with-face`, measured in
- // easter.company/account-control.css), so the class follows the face the way the site's own
- // control does it rather than staying on and leaving a tall empty pill.
- const nav=button.closest('.web-account-nav')||button;
- nav.classList.toggle('web-account-with-face',!!src);
- if(!src){picture.removeAttribute('src');picture.hidden=true;face.classList.remove('has-picture');picture.classList.remove('web-account-head');return;}
-  if(picture.getAttribute('src')!==src)picture.src=src;
-  picture.hidden=false;face.classList.add('has-picture');
-  picture.classList.toggle('web-account-head',head===true);
- };
- const portrait=typeof account.picture==='string'&&account.picture.startsWith('data:image/png;base64,')?account.picture:null;
- const skin=account.microsoftLinked===true&&typeof account.skin==='string'&&account.skin.startsWith('data:image/png;base64,')?account.skin:null;
- if(portrait){paint(portrait,false);}
- else if(skin){
-  const id=String(account.id||account.username||'');
-  void cropHead(skin).then(head=>{if(String(current.account?.id||current.account?.username||'')===id)paint(head,true);});
- }else{paint('',false);}
- // THE IDENTITY PAIR LEADS THE MENU: display name over the username, and never the same word
- // twice. This is the launcher's rule and the one the site's account control draws.
- const identity=$('account-identity'),rule=$('account-menu-rule');
- const identityName=$('account-identity-name'),identityUser=$('account-identity-username');
- if(identity){identity.hidden=false;}
- if(rule){rule.hidden=false;}
- if(identityName)identityName.textContent=name||username;
- if(identityUser){identityUser.textContent=username===name?'':username;identityUser.hidden=!identityUser.textContent;}
-}
-function closeAccountMenu(){
- const menu=$('account-menu'),button=$('account-button');
- if(menu)menu.hidden=true;
- if(button)button.setAttribute('aria-expanded','false');
-}
-/** The setup view's user button: the standardised pill, the identity pair and the four rows. */
-function showAccount(){
- const menu=$('account-menu'),button=$('account-button');
- if(!menu||!button)return;
- // SIGNED OUT: the control is the door to the sign-in options, not an empty menu.
- if(!current.account){
-  const first=$('account-root').querySelector('button:not([hidden]),input:not([hidden])');
-  if(first)first.focus();
-  return;
- }
- if(!menu.hidden){closeAccountMenu();return;}
- const box=button.getBoundingClientRect();
- menu.hidden=false;
- menu.style.left=Math.round(box.left)+'px';
- menu.style.top=Math.round(box.bottom+4)+'px';
- button.setAttribute('aria-expanded','true');
- const row=menu.querySelector('button');if(row)row.focus({preventScroll:true});
-}
-document.addEventListener('pointerdown',function(event){
- const menu=$('account-menu'),button=$('account-button');
- if(!menu||menu.hidden)return;
- if(menu.contains(event.target)||button.contains(event.target))return;
- closeAccountMenu();
-});
-document.addEventListener('keydown',function(event){
- if(event.key==='Escape'&&$('account-menu')&&!$('account-menu').hidden){closeAccountMenu();$('account-button').focus();}
-});
-$('account-button').addEventListener('click',showAccount);
-for(const row of document.querySelectorAll('[data-account-row]')){
- row.onclick=async()=>{
-  closeAccountMenu();
-  const answer=await bridge.accountPage?.(row.dataset.accountRow);
-  if(answer===false)say('Your account page could not be opened.');
- };
-}
+const {drawAccountPill}=await import('./setup-account.mjs');
 function render(state){
  current=state;
  // THE ACCOUNT'S THEME, in the same publish that carries the account card and the e-server list.
@@ -218,7 +76,7 @@ function render(state){
  if(state.theme)window.easterShellTheme?.paint(state.theme);
  // The bar's pill is drawn from the same publish that carries the card and the list, so a
  // sign-in or a sign-out moves the face in the frame that learns it.
- drawAccountPill(state.account);
+ drawAccountPill(state);
  const ready=state.accountReady===true,finish=!!state.account&&!ready,busy=state.accountBusy===true;
  const updating=['checking','downloading','verifying'].includes(state.phase);
  $('version').textContent=state.version;
@@ -725,7 +583,7 @@ $('add-server').onsubmit=event=>{
   $('add-origin').focus();
  }).catch(error=>{settle();$('add-problem').textContent=sentence(error);});
 };
-$('signout').onclick=()=>action(()=>bridge.signOut());
+
 $('cancel-signin').onclick=()=>bridge.cancelAccount();
 $('retry').onclick=()=>bridge.retry();$('installer').onclick=()=>bridge.download();installHome();
 bridge.onState(render);bridge.state().then(render);

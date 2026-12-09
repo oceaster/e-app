@@ -1402,11 +1402,17 @@ ipcMain.handle('client:back-to-servers',async event=>{
  ipcMain.handle('client:instance-create',answered(payload=>createInstance(payload||{})));
  ipcMain.handle('client:instance-rename',answered((id,name)=>renameInstance(String(id||''),String(name||''))));
  ipcMain.handle('client:instance-plan',answered((id,plan)=>changePlanInstance(String(id||''),String(plan||''))));
- // THE SETUP BAR'S ACCOUNT ROWS. Before an instance is connected there is no server account
- // document to frame; the Company account page is the one surface that owns My Profile,
- // Linked Accounts and Settings, so the row opens it in the OS browser. The URL is fixed here
- // and the caller names a row, never an address.
- ipcMain.handle('client:account-page',answered(()=>openExternal('https://easter.company/account/')));
+ // Shared account dialogs use a bounded set of operations; the Company session stays here.
+ ipcMain.handle('client:account-request',answered(async(method,...args)=>{
+  const {AccountClient}=await import('./vendor/account-ui/account-client.mjs');
+  const client=new AccountClient({baseUrl:accountsOrigin,client:'e-server/'+VERSION});
+  return require('./account-actions.cjs').accountAction({company,client,
+   refreshTheme:()=>readAccountTheme({force:true}),
+   link:(provider,token,signal)=>provider==='microsoft'
+    ? new CompanyMicrosoft({accounts:client,credential:()=>token,openExternal:url=>shell.openExternal(externalURL(url)),log:{append(){}}}).signIn(()=>{},signal)
+    : providerSignIn(client,provider,{token,signal,openExternal:url=>shell.openExternal(externalURL(url))})
+  },method,...args);
+ }));
  ipcMain.handle('client:instance-delete',answered(id=>deleteInstance(String(id||''))));
  ipcMain.handle('client:instance-leave',answered(id=>leaveInstance(String(id||''))));
  // THE PERMISSION SCREEN'S TWO CALLS (desktop/preload.cjs wires them, so Diana's document carries
@@ -1487,6 +1493,7 @@ ipcMain.handle('client:back-to-servers',async event=>{
  boot('company-init-start');
  const accounts=await initializeCompany();
  boot('company-init-done');
+ ipcMain.handle('company:username-available',(event,username)=>{local(event);return company.client.usernameAvailable(username);});
  ipcMain.handle('company:login',async(event,identifier,password)=>{local(event);await company.login(identifier,password);await afterCompany();return company.view();});
  ipcMain.handle('company:provider',async(event,provider)=>{local(event);if(!['microsoft','google','steam','discord'].includes(provider))throw Error('Choose a sign-in provider.');await company.signIn(provider);await afterCompany();return company.view();});
  ipcMain.handle('company:providers',event=>{local(event);return accounts.providers();});
