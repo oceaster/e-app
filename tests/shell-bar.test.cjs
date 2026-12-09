@@ -140,10 +140,16 @@ test('the site’s account-control sheet and mark are the site’s own bytes', (
   for (const pair of ['--bg: var(--ec-bg)', '--line: var(--ec-line)', '--ink: var(--ec-ink)', '--muted: var(--ec-muted)', '--accent: var(--ec-accent)']) {
     assert.ok(css.includes(pair), `app-bar.css must bridge the site’s token ${pair}`);
   }
-  // THE SITE'S OWN BOX, measured in a browser on the live page at 1200 wide: x=48 w=1104, i.e.
-  // `min(1120px, calc(100% - 96px))` from styles.css line 31 — not `.shell`'s 1180/64, which this
-  // rule used to copy and which is 32px wider than the header the site actually paints.
-  assert.match(css, /width:\s*min\(1120px,\s*calc\(100% - 96px\)\)/, 'the row keeps the site’s own width');
+  // AN APP BAR IS THE WINDOW'S EDGE, NOT A PAGE'S COLUMN. The site's header is a page column
+  // (`min(1120px, calc(100% - 96px))`, measured in a browser at 1200: x=48 w=1104) and pasting that
+  // into a 680-wide window is what Owen called "extremely ugly and poor work" on 2026-12-07 — a
+  // floating box with 48px of empty page either side of it, 84px tall. The row is full-bleed now,
+  // at the app's own scale, and no page column width survives here.
+  assert.match(css, /width:\s*100%/, 'the row spans the window');
+  assert.match(css, /padding:\s*0 16px/, 'and takes the app’s own gutter');
+  // Comments may quote the site's box (they explain why it is not used); a DECLARATION may not.
+  const declarations = css.replace(/\/\*[\s\S]*?\*\//g, '');
+  assert.equal(/min\(1120px/.test(declarations), false, 'no page column width survives in a declaration');
 
   // THE SITE'S ACCOUNT SHEET IS SCOPED TO `.web-mode` (26 of its rules), and the live page carries it
   // on <html> — measured in a browser on 2026-12-08: `<html lang="en" data-easter-theme="light"

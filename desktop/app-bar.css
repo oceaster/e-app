@@ -57,15 +57,19 @@
   display: flex;
   flex-direction: column;
   align-items: stretch;
-  gap: 10px;
+  gap: 0;
   height: auto;
-  padding-block: 12px;
-  /* THE SITE'S OWN BOX. `header.site-header` also carries `.shell`, and the last declaration in
-     styles.css wins: line 31 sets `width:min(1120px,calc(100% - 96px))`. Measured in a browser at
-     1200 wide: the header box is x=48 w=1104 — not .shell's 1180/64 that this rule used to copy.
-     At the client's own 680: x=48 w=584. */
-  width: min(1120px, calc(100% - 96px));
-  margin-inline: auto;
+  /* AN APP BAR IS THE WINDOW'S EDGE, NOT A PAGE'S COLUMN.
+     The site's header box is `min(1120px, calc(100% - 96px))` inset from a page — correct there and
+     wrong here: in a 680-wide window it drew a floating box with 48px of empty page either side of
+     it, an 84px tall row at 680 (the site's ≤700 rule), and a rule that stopped short of the window
+     edges. Owen, 2026-12-07: "this is extremely ugly and poor work. the end result as viewed inside
+     of e-app is very very bad." He is describing a page header pasted into a window.
+     So the row is full-bleed and compact — the site's own identity, at an application's scale. */
+  width: 100%;
+  margin: 0;
+  min-height: 52px;
+  padding: 0 16px;
   border-bottom: 1px solid var(--line);
   /* A WINDOW'S ROW DOES NOT SCROLL AWAY. The page below it scrolls; this does not. */
   position: sticky;
@@ -78,31 +82,32 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 24px;
+  gap: 12px;
   width: 100%;
+  min-height: 52px;
 }
 .site-header-tools {
   display: flex;
   align-items: center;
-  gap: 14px;
+  gap: 10px;
   justify-content: flex-end;
   font-size: 12px;
 }
 .wordmark {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   text-decoration: none;
-  font-size: 17px;
+  font-size: 15px;
   font-weight: 650;
-  letter-spacing: -.035em;
+  letter-spacing: -.02em;
   color: var(--ink);
 }
-.wordmark img { width: 30px; height: 30px; object-fit: contain; }
-#app-home:focus-visible { outline: 2px solid var(--accent); outline-offset: 5px; }
+.wordmark img { width: 22px; height: 22px; object-fit: contain; }
+#app-home:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 
 /* THE SIGNED-OUT MOOD IS STILL GLASS. Owen, 2026-11-09: "top nav bar should be glassy when no user
-   is signed in". Only the surface changes here; the geometry above stays the site's. */
+   is signed in". Only the surface changes here. */
 body.account[data-account-state="signed-out"] .site-header {
   background: color-mix(in srgb, var(--bg) 62%, transparent);
   -webkit-backdrop-filter: blur(18px) saturate(1.35);
@@ -113,21 +118,12 @@ body.account[data-account-state="signed-out"] .site-header {
   body.account[data-account-state="signed-out"] .site-header { background: var(--bg); }
 }
 
-/* THE SITE'S OWN NARROW WIDTHS, because the window's minimum is 360 wide and the site does not
-   keep 48px gutters there either. Measured from the site's sheets and confirmed in a browser:
-   - at ≤700 `client-download-theme.css` gives `.site-header{min-height:84px;padding-block:18px;
-     gap:16px}`, which is the box the site actually paints at the client's default 680 (browser
-     measurement: header 584x184 including the section row, top row 42px tall at y=18);
-   - at ≤650 `styles.css` line 36 gives `.site-header{width:calc(100% - 36px)}` and its own
-     `nav{gap:2px}`. The pill's own narrow scale is the vendored sheet's (padding 8px 10px,
-     10px type), so nothing about the control is restated here. */
-@media (max-width: 700px) {
-  .site-header { min-height: 84px; padding-block: 18px; gap: 16px; }
-}
-@media (max-width: 650px) {
-  .site-header { width: calc(100% - 36px); }
-  .site-header-tools { gap: 2px; }
-}
+/* THE CONTROL AT AN APP'S SCALE: the site's pill, one notch smaller, so a 680-wide window still has
+   room for the mark, the name and the row itself. Its colours, radius and type are the vendored
+   sheet's; only the padding is tightened here, in the document's own id, which is what outranks it. */
+#account-pill .web-account-nav { padding: 7px 11px; }
+#account-pill .web-account-nav.web-account-with-face { padding-block: 4px; height: 34px; }
+#account-pill .web-account-face { width: 26px; height: 26px; }
 
 /* THE SITE'S PILL BORDER, IN LIGHT TOO — and no colour is written here either.
    The vendored sheet paints it `color-mix(in srgb,var(--accent) 31%,transparent)`, and that is

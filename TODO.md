@@ -1,5 +1,25 @@
 # e-app backlog
 
+## An app bar, not a page header pasted into a window (1.0.76, 2026-12-07)
+
+Owen, on 1.0.75: "this is extremely ugly and poor work. the end result as viewed inside of e-app is
+very very bad."
+
+He was right, and the mistake was mine: 1.0.75 took easter.company's header box — a page column,
+`min(1120px, calc(100% - 96px))`, 84px tall at 680 under the site's ≤700 rule — and put it inside a
+680-wide window. That is a floating box with 48px of empty page either side of it and a rule that
+stops short of the edges. The site's identity does not need the site's page geometry.
+
+The row is full-bleed now (100%, `padding: 0 16px`, 52px, rule edge to edge), the wordmark mark 22px
+and its name 15px/600, and the account control is the site's pill one notch smaller — its own
+padding at `#account-pill .web-account-nav`, a 26px face, no face at all when signed out. Same
+sheets, same tokens, same control; the scale of an application instead of a page.
+
+What the wrong version taught: rendering the document is necessary but not sufficient — I looked at a
+680-wide render of the 84px box and accepted it because the numbers were "the site's own". A
+measurement that is right for a page is still wrong for a window, and only judging the picture as a
+person would catches that.
+
 ## Why four releases did not fix the bar (1.0.75, 2026-12-07)
 
 The complaint was "does not look anything like the user button or top nav found on
