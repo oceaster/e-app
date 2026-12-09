@@ -13,10 +13,8 @@ app.whenReady().then(async()=>{
  await win.loadFile(path.join(__dirname,'../desktop/shell.html'));await wait();
  const account={id:'EC-7',name:'Owen Easter',username:'oceaster',providers:['microsoft'],microsoftLinked:true};
  const push=async data=>{await evaluate(`window.__barTest.push(${JSON.stringify(data)})`);await wait();};
- assert.equal(await evaluate(`document.querySelector('#account-button .web-account-name').textContent`),'Sign in');
- await evaluate(`document.querySelector('#account-button').click()`);await wait();
- assert.equal(await evaluate(`!!document.querySelector('dialog[open]')`),true,'Sign in opens the shared dialog');
- await evaluate(`document.querySelector('dialog[open]')?.close()`);
+ assert.equal(await evaluate(`document.querySelector('#account-pill').hidden`),true,'the sign-in page has no redundant nav Sign in button');
+ assert.equal(await evaluate(`document.querySelector('#app-home').textContent`),'Easter Company');
  await push({phase:'setup',account,accountReady:true});
  assert.equal(await evaluate(`document.querySelector('.web-account-initial').textContent`),'O');
  assert.equal(await evaluate(`document.querySelector('#account-button').offsetHeight`),40,'the face pill has the corporate height');
@@ -55,7 +53,7 @@ app.whenReady().then(async()=>{
  await push({account:{...account,skin:images.skin,picture:images.skin}});
  assert.equal(await evaluate(`document.querySelector('.web-account-picture').classList.contains('web-account-head')`),false,'uploaded picture wins over Minecraft');
  await push({account:null,accountReady:false});
- assert.equal(await evaluate(`document.querySelector('.web-account-face').hidden`),true,'sign out clears the face');
+ assert.equal(await evaluate(`document.querySelector('#account-pill').hidden`),true,'sign out hides the nav account button');
  assert.deepEqual(errors,[],'no browser errors');
  console.log('PASS: account menu bounds, dismissal, shared dialogs, profile save, uploaded picture priority, Minecraft overlay, fallback and sign-out');
  win.destroy();app.quit();

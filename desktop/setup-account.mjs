@@ -31,7 +31,7 @@ const seam={
   }catch(error){return {ok:false,error:error.message};}
  }
 };
-const nav=document.getElementById('account-pill');nav.hidden=false;
+const nav=document.getElementById('account-pill');
 const {account,menu}=await mountAccountControl({nav,seam});
 account.id='account-button';menu.id='account-menu';menu.setAttribute('role','menu');
 for(const row of menu.querySelectorAll('button'))row.setAttribute('role','menuitem');
@@ -46,6 +46,8 @@ function position(){
 }
 menu.addEventListener('toggle',position);window.addEventListener('resize',position);document.addEventListener('scroll',position,true);
 export function drawAccountPill(next){
+ // The signed-out document already contains the sign-in form.
+ nav.hidden=!next.account;
  document.body.dataset.accountState=next.account?'signed-in':'signed-out';
  state={account:next.account||null,startupReady:true,accountWorking:next.accountBusy===true};
  for(const listener of listeners)listener(state);

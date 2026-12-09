@@ -91,7 +91,7 @@ test('this window has the SITE’S header: the mark on the left, the site’s ac
   // THE SITE'S OWN STRUCTURE, element for element.
   assert.match(elements, /<header class="site-header" id="app-bar">/, 'the site’s header element');
   assert.match(elements, /<div class="site-header-top">/, 'the site’s top row');
-  assert.match(elements, /<a class="wordmark" id="app-home" href="#home" aria-label="e-app home" title="e-app"><img class="wordmark-mark" src="vendor\/launcher\/site\/ec-logo\.svg"/,
+  assert.match(elements, /<a class="wordmark" id="app-home" href="#home" aria-label="Easter Company home" title="Easter Company"><img class="wordmark-mark" src="vendor\/launcher\/site\/ec-logo\.svg"/,
     'the wordmark is the app’s home control, carrying the site’s own phoenix');
   assert.match(elements, /<nav class="site-header-tools" aria-label="Account">/, 'the site’s tools cluster holds the account control');
   assert.match(elements, /id="account-pill"/, 'the host supplies the mount point for the shared control');
