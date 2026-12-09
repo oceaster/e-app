@@ -350,11 +350,8 @@ function drawServers(state,shown){
  const instanceProblem=instances.state==='error';
  $('instances-error').hidden=!instanceProblem;
  $('instances-error-text').textContent=instanceProblem?(instances.error||'Your instances could not be loaded.'):'';
- $('server-add').hidden=servers.state==='loading'||servers.state==='error';
- const create=$('instance-create');
- create.hidden=unavailable||instanceProblem||servers.state==='loading';
- create.textContent='Create a new e-server';
- $('servers-actions').hidden=$('server-add').hidden&&create.hidden;
+ // Creating and adding are independent of the saved server list.
+ $('instance-create').hidden=unavailable||instanceProblem;
  // A WAIT IS VISIBLE, IN DIANA'S WORDS AND HER LAYOUT. Unchanged from the connections list: the
  // wait belongs to the address read, and it ends when that read does.
  const loading=servers.state==='loading'&&!rows.length;
