@@ -78,11 +78,20 @@ test('attach is ONE-SHOT per window: no loop, and no second load after a redirec
   assert.equal(attach.topLevelAllowed({ window: onShell, origin: ORIGIN, url: ORIGIN + '/messages' }), false);
 });
 
-test('the connected window keeps one document: same-origin navigation is refused AFTER the attach', async () => {
+test('the connected window keeps one document: same-origin navigation is refused while it hosts the shell', async () => {
+  // THE POLICY JUDGES THE DOCUMENT THE WINDOW IS SHOWING (2026-12-09). It used to judge the
+  // one-shot `tried` record instead, so every same-origin top-level navigation was refused for the
+  // rest of the connection once the shell had loaded once — including the server's gate handing
+  // over after an idle lock, whose form POST was cancelled and whose button stayed on
+  // "Unlocking..." for ever. A window showing the GATE is the window the server has to be able to
+  // hand over from; a window showing the CHROME is hosting the shell and nothing else may take it.
+  const gate = fakeWindow(ORIGIN + '/?entry=1');
+  assert.equal(attach.topLevelAllowed({ window: gate, origin: ORIGIN, url: ORIGIN + '/' }), true);
+  assert.equal(attach.topLevelAllowed({ window: gate, origin: ORIGIN, url: ORIGIN + '/account' }), true);
   const win = fakeWindow(attach.shellURL(ORIGIN));
-  // BEFORE the attach the server's own gate has to be able to hand over to its app.
-  assert.equal(attach.topLevelAllowed({ window: win, origin: ORIGIN, url: ORIGIN + '/' }), true);
-  assert.equal(attach.topLevelAllowed({ window: win, origin: ORIGIN, url: ORIGIN + '/account' }), true);
+  // A window whose document already IS the chrome is attached, whether or not this module has
+  // recorded it yet: the record exists to keep `attach()` from loading the shell twice.
+  assert.equal(attach.topLevelAllowed({ window: win, origin: ORIGIN, url: ORIGIN + '/agents' }), false);
   // AFTER it, the shell is the only top-level document.
   await attach.attach({ window: win, origin: ORIGIN, cookie: async () => '', load: async () => {} });
   assert.equal(attach.topLevelAllowed({ window: win, origin: ORIGIN, url: attach.shellURL(ORIGIN) }), true, 'the chrome itself is allowed (a reload of it is still the chrome)');
@@ -152,3 +161,28 @@ test('the client’s hardening is unchanged, and the shell is same-origin', () =
   assert.match(html, /default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'/);
 });
 
+
+test('the gate may still hand over after an idle lock emptied the window', async () => {
+  // Measured 2026-12-09: the idle lock blanks the window, drops the PIN cookie and puts the server's
+  // gate back as the top-level document. The one-shot record still held that window, so the gate's
+  // own form POST was refused by the navigation policy, no request ever reached the server, and the
+  // button stayed on "Unlocking..." for ever with nothing said. The policy is about the document the
+  // window is SHOWING: while it is the chrome, nothing else may take the top level; while it is the
+  // gate, the gate handing over IS the connection being restored.
+  const win = fakeWindow(attach.shellURL(ORIGIN));
+  await attach.attach({ window: win, origin: ORIGIN, cookie: async () => 'session', load: async () => {} });
+  assert.equal(attach.topLevelAllowed({ window: win, origin: ORIGIN, url: ORIGIN + '/messages' }), false,
+    'on the chrome, nothing else may take the top level');
+  // the idle lock: about:blank, then the server's own gate at a fresh entry token
+  win.webContents.url = 'about:blank';
+  assert.equal(attach.topLevelAllowed({ window: win, origin: ORIGIN, url: ORIGIN + '/' }), true);
+  win.webContents.url = ORIGIN + '/?entry=1';
+  assert.equal(attach.topLevelAllowed({ window: win, origin: ORIGIN, url: ORIGIN + '/auth' }), true,
+    'a POST to /auth IS the handover, and cancelling it is the hang');
+  assert.equal(attach.topLevelAllowed({ window: win, origin: ORIGIN, url: ORIGIN + '/' }), true,
+    'and the 303 it is answered with');
+  // a reload of the chrome itself is still the chrome, whatever the window was showing
+  assert.equal(attach.topLevelAllowed({ window: win, origin: ORIGIN, url: attach.shellURL(ORIGIN) }), true);
+  // a foreign origin is never allowed, gate or no gate
+  assert.equal(attach.topLevelAllowed({ window: win, origin: ORIGIN, url: 'https://elsewhere.example/login' }), false);
+});

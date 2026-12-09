@@ -1156,7 +1156,17 @@ async function connect(){
  // authentication-expiry redirect can never silently frame somebody else's login page.
  current.webContents.on('will-navigate',(event,url)=>{
   if(shellAttach.topLevelAllowed({window:current,origin:config.server,url}))return;
-  try{ if(new URL(String(url)).origin===config.server)return event.preventDefault(); }catch{}
+  try{ if(new URL(String(url)).origin===config.server){
+   // NEVER CANCELLED IN SILENCE. A refused same-origin navigation is the server's own page asking
+   // to be the window's document, and the person sees nothing at all when it is dropped: measured
+   // 2026-12-09, the PIN gate's form POST was answered with preventDefault and its button stayed on
+   // "Unlocking..." for ever, with no request on the server and no word in any log. The policy
+   // itself is narrowed now (shell-attach.cjs topLevelAllowed judges the document the window is
+   // showing), so this line should not fire for a handover at all; it stays as the record that it
+   // happened.
+   console.log('[navigate] refused a same-origin top-level navigation while this window hosts the shell: '+String(url));
+   event.preventDefault();return;
+  } }catch{}
   event.preventDefault();void openExternal(url);
  });
  // A SERVER WITHOUT THE SHELL IS NOT A BROKEN CLIENT. `/shell` arrives with ticket f1bdcd46, and a
