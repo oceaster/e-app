@@ -124,12 +124,17 @@
 /* The three chat bindings: the key as a chip, the behaviour as a select. */
 .web-user-settings .es-chat-row{display:grid;grid-template-columns:140px 1fr;align-items:center;gap:12px;margin-top:8px}
 .web-user-settings kbd{justify-self:start;padding:4px 7px;border:1px solid var(--es-border);border-radius:5px;color:var(--es-muted);font:12px system-ui,sans-serif}
-/* The editor switch. Disabled by aria-disabled and inert by construction: there is no feature
-   behind it yet, so it is not a control the panel pretends works. */
+/* Keep the 24px track inside a 44px button target. The general button padding and
+   minimum height must not stretch the track or move its thumb off centre. */
 .web-user-settings .es-editor{display:flex;align-items:center;justify-content:space-between;gap:16px}
 .web-user-settings .es-badge{margin-left:6px;font-size:11px;letter-spacing:.02em;color:var(--es-muted)}
-.web-user-settings .es-switch{flex:none;position:relative;display:block;width:44px;height:24px;border:1px solid var(--es-border);border-radius:999px}
-.web-user-settings .es-switch::after{content:"";position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:50%;background:var(--es-muted)}
+.web-user-settings .es-switch{flex:0 0 44px;position:relative;display:block;box-sizing:border-box;appearance:none;width:44px;min-width:44px;height:44px;min-height:44px;padding:0;border:0;border-radius:999px;background:transparent}
+.web-user-settings .es-switch:hover:not(:disabled){background:transparent}
+.web-user-settings .es-switch::before{content:"";position:absolute;box-sizing:border-box;top:50%;left:0;width:44px;height:24px;transform:translateY(-50%);border:1px solid var(--es-border);border-radius:999px;background:var(--es-surface);transition:background-color .16s ease,border-color .16s ease}
+.web-user-settings .es-switch::after{content:"";position:absolute;top:50%;left:4px;width:16px;height:16px;transform:translateY(-50%);border-radius:50%;background:var(--es-muted);transition:transform .16s ease,background-color .16s ease}
+.web-user-settings .es-switch[aria-checked="true"]::before{border-color:var(--es-accent);background:var(--es-accent)}
+.web-user-settings .es-switch[aria-checked="true"]::after{transform:translate(20px,-50%);background:var(--es-surface)}
+@media(prefers-reduced-motion:reduce){.web-user-settings .es-switch::before,.web-user-settings .es-switch::after{transition:none}}
 .web-user-settings .es-foot{padding:16px 28px 24px;border-top:1px solid var(--es-border)}
 .web-user-settings .es-status{display:flex;align-items:center;gap:8px;margin:0;font-size:12px;line-height:1.5;color:var(--es-muted)}
 .web-user-settings .es-mark{flex:none;display:grid;place-items:center;width:17px;height:17px;border:1px solid currentColor;border-radius:50%;font-size:11px;font-weight:700;line-height:1}
