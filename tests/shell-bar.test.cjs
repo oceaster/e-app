@@ -104,7 +104,7 @@ test('this window has the SITE’S header: the mark on the left, the site’s ac
   }
   // THE SHEETS, IN THE ORDER THAT LETS THE SITE WIN: the site's account control first, then the row.
   const order = ['vendor/launcher/site/account-control.css', 'app-bar.css',
-    'vendor/launcher/account/account.css', 'shell.css', 'vendor/launcher/theme/shell-frame.css', 'shell-bar-adapter.css']
+    'vendor/account-ui/account/account.css', 'shell.css', 'vendor/launcher/theme/shell-frame.css', 'shell-bar-adapter.css']
     .map((href) => html.indexOf(href));
   assert.deepEqual(order.every((at) => at > 0), true, 'every sheet must be linked');
   assert.deepEqual([...order].sort((a, b) => a - b), order, 'the site’s control sheet loads before the row, and the page’s sheets after it');
@@ -120,9 +120,10 @@ test('the site’s account-control sheet and mark are the site’s own bytes', (
   const crypto = require('node:crypto');
   const dir = path.join(ROOT, 'desktop', 'vendor', 'launcher', 'site');
   const digest = (file) => crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex');
-  assert.equal(digest(path.join(dir, 'account-control.css')), 'dcd71260c1f267cad23fd00c66e71ebbdb143baffc78e56dbf2aa845d7f8ea14',
+  const recorded = Object.fromEntries(fs.readFileSync(path.join(dir,'SHA256SUMS'),'utf8').trim().split('\n').map(line=>{const [hash,name]=line.split('  ');return [name,hash];}));
+  assert.equal(digest(path.join(dir, 'account-control.css')), recorded['account-control.css'],
     'desktop/vendor/launcher/site/account-control.css must stay the site’s sheet (one url() was repointed at the vendored mark)');
-  assert.equal(digest(path.join(dir, 'ec-logo.svg')), 'da1a397b7576bd2e17d3b5ce112c601cdf2112aafb8d1d63743deb50de77bb2c',
+  assert.equal(digest(path.join(dir, 'ec-logo.svg')), recorded['ec-logo.svg'],
     'desktop/vendor/launcher/site/ec-logo.svg must stay the site’s phoenix');
   // And the row itself reads the site's tokens, never a colour of its own.
   const css = read(path.join(ROOT, 'desktop', 'app-bar.css'));

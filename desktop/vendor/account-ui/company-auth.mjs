@@ -26,6 +26,37 @@ import {SIGN_IN_TITLE,SIGN_IN,SIGN_IN_WAIT,PROVIDER_WAIT,createSignInOptions,pro
 // the section that changes a password on My Profile (site/company-profile.mjs) applies the same
 // rule, and one literal is how they cannot drift apart.
 export const PASSWORD_POLICY={min:8,max:128,help:'Use 8–128 characters. A long passphrase works well.'};
+
+// Shared frame for account settings, profile, provider links and authentication.
+// Hosts supply behaviour and content; header, close control and scrolling stay here.
+export function createAccountFrame(dialog,{title,titleId=dialog.id+'-title',description='',layout='standard',document:doc=globalThis.document}={}){
+ dialog.classList.add('account-dialog');
+ dialog.dataset.layout=layout;
+ dialog.setAttribute('aria-labelledby',titleId);
+ const make=(tag,className,text)=>{const node=doc.createElement(tag);node.className=className;if(text)node.textContent=text;return node;};
+ const shell=make('div','account-dialog-shell');
+ const head=make('header','account-dialog-header');
+ const heading=make('div','account-dialog-heading');
+ const eyebrow=make('p','account-dialog-eyebrow','Easter Company');
+ const titleNode=make('h2','account-dialog-title',title);titleNode.id=titleId;
+ const subtitle=make('p','account-dialog-description',description);subtitle.id=titleId+'-description';subtitle.hidden=!description;
+ if(description)dialog.setAttribute('aria-describedby',subtitle.id);
+ const closeButton=make('button','dialog-close account-dialog-close','×');closeButton.type='button';closeButton.setAttribute('aria-label','Close '+title);closeButton.onclick=()=>dialog.close();
+ heading.append(eyebrow,titleNode,subtitle);head.append(heading,closeButton);
+ const body=make('div','account-dialog-body');
+ const foot=make('footer','account-dialog-footer');foot.hidden=true;
+ shell.append(head,body,foot);dialog.append(shell);
+ return {shell,head,heading,title:titleNode,subtitle,closeButton,body,foot};
+}
+
+function frameAuthDialog(dialog){
+ const title=dialog.querySelector('h2');
+ const close=dialog.querySelector('.dialog-close');
+ const nodes=[...dialog.childNodes].filter(node=>node!==title&&node!==close);
+ dialog.replaceChildren();
+ const frame=createAccountFrame(dialog,{title:title.textContent,titleId:title.id,layout:'compact'});
+ frame.body.append(...nodes);
+}
 const NO_EMAILS='No verified email is recorded for this account. Sign in with a linked provider or with your username.';
 const NO_LOGIN_EMAIL='No login email is selected. Sign in with a linked provider or with your username.';
 // `startsOnPage` is what a surface does with the Microsoft button. The website starts the flow on
@@ -59,6 +90,7 @@ export function createCompanyAuth({desktop,signInMicrosoft,onInlineError=null,st
  emails.className='desktop-company-dialog';emails.id='desktop-company-emails';
  emails.setAttribute('aria-labelledby','company-emails-title');
  emails.innerHTML='<button class="dialog-close" type="button" aria-label="Close verified emails">×</button><h2 id="company-emails-title">Verified emails</h2><p class="company-intro">Choose the address that signs you in to Easter Company. Only the selected address is a login key; the other addresses are recorded on your account and cannot be used to sign in.</p><div class="company-emails" role="radiogroup" aria-label="Verified emails"></div><p class="company-emails-loading" role="status">Reading your verified emails…</p><p class="company-emails-empty" hidden></p><p class="company-emails-unset" hidden></p><p class="company-error" role="alert" hidden></p><p class="company-status" role="status"></p><div class="company-email-actions"><button type="button" class="company-submit">Save selection</button><button type="button" class="company-clear text-link" hidden>Clear login email</button></div>';
+ for(const dialog of [chooser,username,password,emails])frameAuthDialog(dialog);
  document.body.append(chooser,username,password,emails);
  const waits=new Map();
  for(const dialog of [chooser,username,password,emails]){
@@ -82,11 +114,12 @@ export function createCompanyAuth({desktop,signInMicrosoft,onInlineError=null,st
  // refusal is painted (doc/launcher-states.md, *A chooser may scroll when the window is
  // short*) — and a dialog with no refusal opens at the top.
  const reveal=(dialog,node)=>{
-  const box=dialog.getBoundingClientRect(),rect=node.getBoundingClientRect();
-  const top=box.top+dialog.clientTop,bottom=top+dialog.clientHeight;
-  if(rect.height>=dialog.clientHeight)dialog.scrollTop-=top-rect.top;
-  else if(rect.bottom>bottom)dialog.scrollTop+=rect.bottom-bottom;
-  else if(rect.top<top)dialog.scrollTop-=top-rect.top;
+  const scroller=dialog.querySelector('.account-dialog-body')||dialog;
+  const box=scroller.getBoundingClientRect(),rect=node.getBoundingClientRect();
+  const top=box.top+scroller.clientTop,bottom=top+scroller.clientHeight;
+  if(rect.height>=scroller.clientHeight)scroller.scrollTop-=top-rect.top;
+  else if(rect.bottom>bottom)scroller.scrollTop+=rect.bottom-bottom;
+  else if(rect.top<top)scroller.scrollTop-=top-rect.top;
  };
  // A sentence in one of these dialogs is that failure's only home: the page notice gives up
  // its copy rather than showing the same failure twice. A closed dialog holds no text the

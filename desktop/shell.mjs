@@ -23,7 +23,7 @@
 // desktop/connections.css, and neither holds a secret: an address goes to the main process,
 // which normalizes it, proves an e-server answers there and stores the row on the account. The
 // PIN is never asked here - the server asks, after a row is chosen.
-import {SIGN_IN_TITLE,SIGN_IN_WAIT,createSignInOptions} from './vendor/launcher/signin-options.mjs';
+import {SIGN_IN_TITLE,SIGN_IN_WAIT,createSignInOptions} from './vendor/account-ui/signin-options.mjs';
 const $=id=>document.getElementById(id),bridge=window.eServerSetup;
 
 // THE BAR'S LEFT CONTROL IS HOME, AND HOME IS THIS SCREEN. Owen asked for it by name on 2026-12-07

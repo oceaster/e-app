@@ -24,7 +24,3 @@ html[data-easter-theme] .store,html[data-easter-theme] .store-app{
 }
 html[data-easter-theme] .site-wordmark .wordmark-mark,
 html[data-easter-theme] .signed-in-splash-mark{filter:none}
-/* Palette migrations must not weaken the shared primary hover. */
-.web-user-settings .es-primary:hover:not(:disabled){
- background:var(--ec-accent-hover);color:var(--ec-panel);
-}

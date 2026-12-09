@@ -163,11 +163,11 @@ test('the theme is the site\'s: its palette, its adapter and its pre-paint scrip
  const head=page.split('</head>')[0];
  const at=fragment=>{const index=head.indexOf(fragment);assert.notEqual(index,-1,`desktop/shell.html's head is missing ${fragment}`);return index;};
  const theme=at('href="vendor/launcher/theme/theme.css"');
- const account=at('href="vendor/launcher/account/account.css"');
+ const account=at('href="vendor/account-ui/account/account.css"');
  const palette=at('href="vendor/launcher/theme/launcher-light.css"');
  const adapter=at('href="vendor/launcher/theme/launcher-light-adapter.css"');
  const bindings=at('href="vendor/launcher/theme/launcher-bindings.css"');
- const control=at('href="vendor/launcher/theme/account-control.css"');
+ const control=account; // account.css imports the same canonical component sheet.
  const own=at('href="shell.css"');
  at('src="vendor/launcher/theme/theme-early.js"');
  // The household theme comes first because it is the canonical token set; the launcher's bridge

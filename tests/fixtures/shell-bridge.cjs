@@ -35,7 +35,7 @@ contextBridge.exposeInMainWorld('eServerSetup', {
     if(method==='providers')return {providers:['microsoft','google','discord','steam']};
     if(method==='emails')return {emails:[],loginEmail:null};
     if(method==='languages')return {automatic:'Automatic',languages:[{code:'en',native:'English',english:'English'}]};
-    if(method==='settings')return {ok:true,value:{settings:{version:1,theme:'dark'},revision:0}};
+    if(method==='settings')return {ok:true,value:{settings:{version:1,language:'auto',theme:'dark',chat:{enter:'submit',shiftEnter:'newline',ctrlEnter:'interrupt'},editor:{vim:false}},revision:0}};
     if(method==='saveSettings')return {ok:true,value:{settings:args[0],revision:1,conflict:false}};
     return {ok:true};
   },

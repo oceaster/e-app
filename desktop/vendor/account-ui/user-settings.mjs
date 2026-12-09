@@ -60,6 +60,7 @@
 //     both resolution buttons wear the accent outline, and the footer says what is wrong. It is
 //     never an error banner, a red fill, a sound or an auto-focused destructive action.
 import {AccountError} from './account-client.mjs';
+import {createAccountFrame} from './company-auth.mjs';
 
 // ---------------------------------------------------------------------------------------------
 // The copy. Diana's spec, sentence for sentence; the two sentences this port had to add are
@@ -199,20 +200,17 @@ function createPanel({seam, doc, win, host}) {
   // ---- the elements, built once -------------------------------------------------------------
   const dialog = el('dialog', 'web-user-settings');
   dialog.id = 'easter-user-settings';
-  const shell = el('div', 'es-shell');
-  const head = el('header', 'es-head');
-  const heading = el('div');
-  const title = el('h2', null, COPY.title);
-  title.id = 'es-settings-title';
+  const {shell,head,title,subtitle,closeButton,body,foot} = createAccountFrame(dialog, {
+    title: COPY.title, titleId: 'es-settings-title', description: COPY.subtitle, document: doc,
+  });
+  shell.classList.add('es-shell');
+  head.classList.add('es-head');
   title.tabIndex = -1;
-  const subtitle = el('p', 'es-sub', COPY.subtitle);
+  subtitle.classList.add('es-sub');
   subtitle.id = 'es-settings-subtitle';
-  heading.append(title, subtitle);
-  const closeButton = button('es-close', '×');
+  closeButton.classList.add('es-close');
   closeButton.setAttribute('aria-label', COPY.close);
-  head.append(heading, closeButton);
-
-  const body = el('div', 'es-body');
+  body.classList.add('es-body');
 
   // The instance's own look (optional) -------------------------------------------------------
   // A host whose theme belongs to the whole deployment supplies this group, and it is drawn with
@@ -353,7 +351,7 @@ function createPanel({seam, doc, win, host}) {
     : [languageSection, themeSection, chatSection, editorSection]));
 
   // The footer: status and the two conditional actions, pinned outside the scrolling body. -----
-  const foot = el('footer', 'es-foot');
+  foot.classList.add('es-foot');foot.hidden=false;
   const status = el('p', 'es-status');
   status.setAttribute('role', 'status');
   status.setAttribute('aria-live', 'polite');

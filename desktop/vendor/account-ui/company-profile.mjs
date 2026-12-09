@@ -1,4 +1,4 @@
-import {PASSWORD_POLICY} from './company-auth.mjs';
+import {PASSWORD_POLICY,createAccountFrame} from './company-auth.mjs';
 import {createWaitFeedback} from './wait-feedback.mjs';
 // The signed-in account has two surfaces, named by Owen on 2026-10-22: My Profile holds what the
 // player is called, their picture, their verified emails and their password; Linked Accounts
@@ -30,10 +30,12 @@ const shown=value=>typeof value==='string'&&value.trim()?value.trim():'';
 // `syncLock`, so a dialog already on screen follows a lock that went on behind it. This is the one
 // place a control's disabled state is decided: `busy` is an action already in flight, and
 // `data-unavailable` is a reason of the control's own.
-function accountSurface({id,title,markup,isAccountLocked,cancelSignIn}){
+function accountSurface({id,title,description='',markup,isAccountLocked,cancelSignIn}){
  const modal=document.createElement('dialog');
  modal.id=id;modal.className='desktop-company-dialog';modal.setAttribute('aria-labelledby',id+'-title');
- modal.innerHTML='<button class="dialog-close" type="button" aria-label="Close '+title+'">×</button><h2 id="'+id+'-title">'+title+'</h2>'+markup;
+ const frame=createAccountFrame(modal,{title,titleId:id+'-title',description});
+ frame.body.innerHTML=markup;
+ for(const notice of frame.body.querySelectorAll(':scope > .company-error,:scope > .company-status'))frame.foot.append(notice);
  document.body.append(modal);modal.showModal();
  const state={busy:false,external:false,paint:null};
  // One slot per kind of sentence, and a refusal that is really two answers (the service's own
@@ -45,6 +47,7 @@ function accountSurface({id,title,markup,isAccountLocked,cancelSignIn}){
   if(shownLines.length===1)node.textContent=shownLines[0];
   else node.replaceChildren(...shownLines.map(line=>{const paragraph=document.createElement('p');paragraph.textContent=line;return paragraph;}));
   node.hidden=!shownLines.length;
+  frame.foot.hidden=![...frame.foot.children].some(notice=>!notice.hidden&&notice.textContent.trim());
  };
  const applyLock=()=>{
   const locked=isAccountLocked()===true;
@@ -77,20 +80,20 @@ function accountSurface({id,title,markup,isAccountLocked,cancelSignIn}){
 export async function openMyProfile({desktop,getState,isAccountLocked,openEmails,cancelSignIn}){
  if(document.querySelector('#company-profile'))return null;
  const surface=accountSurface({
-  id:'company-profile',title:'My Profile',isAccountLocked,cancelSignIn,
-  markup:'<p>Your profile can be changed independently of your linked accounts.</p>'
-   +'<form data-name-form><label>Display name<input name="displayName" maxlength="64" required autocomplete="nickname"></label><button type="submit" data-account-change>Save name</button></form>'
+  id:'company-profile',title:'My Profile',description:'Your identity, sign-in details and account security.',isAccountLocked,cancelSignIn,
+  markup:'<section class="account-section"><h3>Public profile</h3>'
+   +'<form data-name-form><label>Display name<input name="displayName" maxlength="64" required autocomplete="nickname"></label><button type="submit" class="company-submit" data-account-change>Save name</button></form>'
    +'<div class="company-picture-actions"><button type="button" data-picture="upload" data-account-change>Choose picture</button><button type="button" data-picture="remove" data-account-change>Remove picture</button></div>'
-   +'<h3>Verified emails</h3><p class="company-section-note">The addresses that can sign you in to Easter Company. The list is opened on purpose: it is the only place an address is shown.</p>'
-   +'<button type="button" data-open-emails data-account-change>Verified emails</button>'
-   +'<h3>Password</h3><p class="company-section-note" id="company-password-help">'+PASSWORD_POLICY.help+' You do not need your current password: an active sign-in is enough.</p>'
+   +'</section><section class="account-section"><h3>Verified emails</h3><p class="company-section-note">Manage the verified addresses you can use to sign in.</p>'
+   +'<button type="button" data-open-emails data-account-change>Manage emails <span aria-hidden="true">→</span></button></section>'
+   +'<section class="account-section"><h3>Password</h3><p class="company-section-note" id="company-password-help">'+PASSWORD_POLICY.help+' Your current sign-in lets you change it here.</p>'
    // The form asks the browser not to validate it: every refusal is a sentence in this surface,
    // read where the player is looking, rather than a browser bubble that vanishes on the next
    // click (the same 8-to-128 rule is applied in the handler below, and the fields keep their
    // own minlength and maxlength for the keyboard hints they give).
    +'<form data-password-form novalidate><label>New password<input name="password" type="password" minlength="'+PASSWORD_POLICY.min+'" maxlength="'+PASSWORD_POLICY.max+'" autocomplete="new-password" required aria-describedby="company-password-help"></label>'
    +'<label>Confirm password<input name="confirm" type="password" minlength="'+PASSWORD_POLICY.min+'" maxlength="'+PASSWORD_POLICY.max+'" autocomplete="new-password" required></label>'
-   +'<button type="submit" class="company-submit" data-account-change>Change password</button></form>'
+   +'<button type="submit" class="company-submit" data-account-change>Change password</button></form></section>'
    +'<p class="company-error" role="alert" hidden></p><p class="company-status" role="status"></p>'
  });
  const {modal}=surface;
@@ -162,7 +165,7 @@ export async function openLinkedAccounts({desktop,getState,signInMicrosoft,isAcc
  // own quiet wait - the indeterminate ring in site/desktop.css, a decorative aria-hidden mark
  // beside one sentence in a role=status region - and this dialog adds no look of its own.
  const surface=accountSurface({
-  id:'company-linked-accounts',title:'Linked Accounts',isAccountLocked,cancelSignIn,
+  id:'company-linked-accounts',title:'Linked Accounts',description:'Manage the providers connected to your account.',isAccountLocked,cancelSignIn,
   // Owen, 2026-10-23, on why that line says what it says: "Since users create their Easter Company
   // account with a 3rd party auth as a verification method - we can't let people un-link stuff right
   // now, cause otherwise they could keep un-linking accounts in-order to make new easter company
@@ -213,8 +216,9 @@ export async function openLinkedAccounts({desktop,getState,signInMicrosoft,isAcc
    const linked=(account.providers||[]).includes(provider)||(provider==='microsoft'&&account.microsoftLinked);
    const row=document.createElement('div');row.className='company-provider-link';
    const head=document.createElement('div');head.className='company-provider-head';
-   const label=document.createElement('span');label.className='company-provider-name';label.textContent=name+(linked?' · linked':'');
+   const label=document.createElement('span');label.className='company-provider-name';label.textContent=name;
    head.append(label);
+   if(linked){const status=document.createElement('span');status.className='company-provider-status';status.textContent='Connected';head.append(status);}
    // A linked provider is described and not offered. The account service has no unlink route,
    // so a control over an already-linked provider could only ever fail: pressing Verify re-ran
    // the link flow and the API answered "this account is already linked to an Easter Company

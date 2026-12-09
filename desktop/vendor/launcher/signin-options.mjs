@@ -35,7 +35,7 @@ export const providerLabel=provider=>'Sign in with '+providerName(provider);
 // says what the dialog says instead of inventing a second way to say it.
 export const SIGN_IN={
  microsoft:'Sign in with Microsoft',
- providerNote:'Please sign up using an existing online account provider, and then create an Easter Company account username & password.',
+ providerNote:'Create your account with a provider, then choose your Easter Company username and password.',
  identifier:'Username or Email',
  password:'Password',
  submit:'Sign in',
@@ -75,6 +75,7 @@ function drawProblem(host,lines){
 export function createSignInOptions({onMicrosoft=null,onProvider=null,onSubmit=null,onProblem=null}={}){
  const node=document.createElement('div');
  node.className='company-signin';
+ const providerGrid=document.createElement('div');providerGrid.className='company-provider-grid';node.append(providerGrid);
  const microsoft=document.createElement('button');
  microsoft.type='button';microsoft.className='company-microsoft';microsoft.textContent=SIGN_IN.microsoft;
  microsoft.onclick=()=>{if(!microsoft.disabled&&typeof onMicrosoft==='function')void onMicrosoft();};
@@ -83,12 +84,13 @@ export function createSignInOptions({onMicrosoft=null,onProvider=null,onSubmit=n
   const button=document.createElement('button');
   button.type='button';button.className='company-provider';button.dataset.provider=provider;button.textContent=providerLabel(provider);
   button.onclick=()=>{if(!button.disabled&&typeof onProvider==='function')void onProvider(provider);};
-  providers.set(provider,button);node.append(button);
+  providers.set(provider,button);providerGrid.append(button);
  }
  const note=document.createElement('p');
  note.className='company-provider-note';note.textContent=SIGN_IN.providerNote;
- node.insertBefore(microsoft,node.firstChild);
+ providerGrid.insertBefore(microsoft,providerGrid.firstChild);
  node.append(note);
+ const divider=document.createElement('p');divider.className='company-signin-divider';divider.textContent='Or use your Easter Company account';node.append(divider);
  const form=document.createElement('form');
  const identifier=document.createElement('input');
  identifier.name='identifier';identifier.autocomplete='username';identifier.maxLength=254;identifier.required=true;identifier.spellcheck=false;
@@ -104,14 +106,17 @@ export function createSignInOptions({onMicrosoft=null,onProvider=null,onSubmit=n
  submit.type='submit';submit.className='company-submit';submit.textContent=SIGN_IN.submit;
  const noReset=document.createElement('p');
  noReset.className='company-no-reset';noReset.textContent=SIGN_IN.noReset;
- form.append(identifierLabel,passwordLabel,slot,submit,noReset);
+ const recovery=document.createElement('details');recovery.className='company-recovery';
+ const recoverySummary=document.createElement('summary');recoverySummary.textContent='Forgot your password?';
+ recovery.append(recoverySummary,noReset);
+ form.append(identifierLabel,passwordLabel,slot,submit,recovery);
  node.append(form);
  // Where a refusal lands: the host's own alert region when it has one (the account page keeps one
  // region for every failure), otherwise this panel's slot in the form (the dialog's own).
  const problemHost=typeof onProblem==='function'?null:slot;
  const problem=lines=>{
   const shown=drawProblem(problemHost,lines);
-  if(shown.length)drawProblem(slot,[]);
+  if(shown.length&&typeof onProblem==='function')drawProblem(slot,[]);
   if(shown.length&&typeof onProblem==='function')onProblem(shown);
   return shown;
  };
