@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en" class="web-mode"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'">
-<title>e-server</title><link rel="stylesheet" href="vendor/launcher/theme/theme.css"><link rel="stylesheet" href="vendor/launcher/site/account-control.css"><link rel="stylesheet" href="app-bar.css"><link rel="stylesheet" href="vendor/account-ui/account/account.css" data-account-control><link rel="stylesheet" href="vendor/launcher/theme/launcher-light.css"><link rel="stylesheet" href="vendor/launcher/theme/launcher-light-adapter.css"><link rel="stylesheet" href="vendor/launcher/theme/launcher-bindings.css"><link rel="stylesheet" href="connections.css"><link rel="stylesheet" href="connections-adapter.css"><link rel="stylesheet" href="shell.css"><link rel="stylesheet" href="vendor/launcher/theme/shell-frame.css"><link rel="stylesheet" href="shell-bar-adapter.css"><script src="vendor/launcher/theme/theme-early.js"></script><script src="theme-shell.js"></script><script src="shell.mjs" type="module"></script></head>
+<title>e-server</title><link rel="stylesheet" href="vendor/launcher/theme/theme.css"><link rel="stylesheet" href="vendor/launcher/site/account-control.css"><link rel="stylesheet" href="app-bar.css"><link rel="stylesheet" href="vendor/account-ui/account/account.css" data-account-control><link rel="stylesheet" href="vendor/launcher/theme/launcher-light.css"><link rel="stylesheet" href="vendor/launcher/theme/launcher-light-adapter.css"><link rel="stylesheet" href="vendor/launcher/theme/launcher-bindings.css"><link rel="stylesheet" href="connections.css"><link rel="stylesheet" href="shell.css"><link rel="stylesheet" href="vendor/launcher/theme/shell-frame.css"><link rel="stylesheet" href="shell-bar-adapter.css"><script src="vendor/launcher/theme/theme-early.js"></script><script src="theme-shell.js"></script><script src="shell.mjs" type="module"></script></head>
 <body class="account" data-account-state="signed-out">
 <!-- THE SITE'S HEADER, WITH THE e-app AS THE WORDMARK.
      Owen, 2026-12-07, verbatim: "the e-app top nav bar while not logged into an e-server does not
@@ -31,7 +31,7 @@
   </nav>
  </div>
 </header>
-<a class="account-skip" href="#account-root">Skip to account</a>
+<a class="account-skip" id="shell-skip" href="#account-root">Skip to account</a>
 <main class="account-main">
 <div class="account-panel" id="account-panel" data-busy="false">
 <p class="account-overline">EASTER COMPANY</p>
@@ -43,9 +43,9 @@
 <p class="client-copy" id="message"></p>
 <div class="company-signin" id="finish-block"><form id="account-finish" hidden><h2>Finish your account</h2><label for="username">Choose your username</label><input id="username" autocomplete="username" required pattern="[A-Za-z0-9_-]{3,20}" minlength="3" maxlength="20"><label for="new-password">Create a password</label><input id="new-password" type="password" autocomplete="new-password" required minlength="8" maxlength="128"><label for="confirm-password">Confirm your password</label><input id="confirm-password" type="password" autocomplete="new-password" required minlength="8" maxlength="128"><button type="submit" class="company-submit">Save account &amp; continue</button></form></div>
 
-<section class="client-servers" id="client-servers" data-state="idle" hidden>
+<section class="client-servers" id="client-servers" tabindex="-1" data-state="idle" hidden>
 <section id="servers">
-<p class="client-copy" id="servers-copy">Choose an e-server to connect to. It will ask for its own PIN.</p>
+<div class="workspace-intro"><div><h1 tabindex="-1">Your e-servers</h1><p class="workspace-description">Choose a server to connect. Each one will ask for its own PIN.</p></div><div class="client-actions" id="servers-actions"><button id="instance-create" type="button" class="company-submit">Create a new e-server</button><button id="server-add" type="button" class="account-provider">Add an existing e-server</button></div></div>
 <p class="client-copy" id="servers-status" role="status" aria-live="polite"></p>
 <p id="servers-loading" class="servers-loading" role="status" aria-live="polite" aria-atomic="true" hidden></p>
 <p class="client-copy instance-note" id="instances-unavailable" hidden>Instance management is not available on this account service yet. An e-server you added still connects.</p>
@@ -53,57 +53,65 @@
 <ul class="server-list" id="server-list"></ul>
 <p class="client-copy" id="servers-empty" hidden></p>
 <div class="server-problem" id="servers-error" hidden><p id="servers-error-text"></p><div class="client-actions"><button id="servers-retry" type="button" class="account-provider">Try again</button><button id="servers-fallback" type="button" class="account-provider" hidden></button></div></div>
-<div class="client-actions" id="servers-actions"><button id="instance-create" type="button" class="company-submit">Create a new e-server</button><button id="server-add" type="button" class="account-provider">Add an existing e-server</button></div>
+
 </section>
 <section id="create-instance-view" hidden>
+<div class="workspace-intro"><div><h1 tabindex="-1">Create an e-server</h1><p class="workspace-description">Choose a name, address and plan. Your e-server will be ready after payment is confirmed.</p></div></div>
 <div class="company-signin">
 <form id="create-instance" data-busy="false" novalidate>
-<label for="create-name">Display name</label>
-<input id="create-name" type="text" maxlength="80" required autocomplete="off" spellcheck="false" placeholder="Cy">
-<label for="create-domain">Domain</label>
-<input id="create-domain" type="text" required autocomplete="off" spellcheck="false" placeholder="cy.instance.easter.company">
-<p class="client-hint" id="create-domain-hint">The instance's own address, as a host name. It becomes https://&lt;domain&gt;.</p>
+<div class="workspace-fields"><div class="client-field"><label for="create-name">Display name</label>
+<input id="create-name" type="text" maxlength="80" required autocomplete="off" spellcheck="false" placeholder="Family server"></div>
+<div class="client-field"><label for="create-domain">Domain</label>
+<input id="create-domain" aria-describedby="create-domain-hint" type="text" required autocomplete="off" spellcheck="false" placeholder="cy.instance.easter.company">
+<p class="client-hint" id="create-domain-hint">The instance's own address, as a host name. It becomes https://&lt;domain&gt;.</p></div></div>
 <fieldset class="plan-fieldset" id="plan-fieldset"><legend>Plan</legend><div class="plan-list" id="plan-list"></div><p class="client-copy" id="plan-empty" hidden></p><button id="plan-retry" type="button" class="account-provider" hidden>Reload plans</button></fieldset>
 <div class="create-summary" id="create-summary" hidden><span id="create-summary-name"></span><span id="create-summary-plan"></span><span id="create-summary-price"></span></div>
-<button type="submit" class="company-submit" id="create-submit">Create and pay</button>
-<button id="create-cancel" type="button" class="account-provider">Back</button>
+<div class="client-actions"><button type="submit" class="company-submit" id="create-submit">Create and pay</button>
+<button id="create-cancel" type="button" class="account-provider">Back</button></div>
 <p class="client-problem" id="create-problem" role="alert"></p>
 <p class="client-copy" id="create-wait" role="status" aria-live="polite" hidden>Finish the payment in your browser. The instance appears here once it is confirmed.</p>
 </form>
 </div>
 </section>
 <section id="rename-instance-view" hidden>
+<div class="workspace-intro"><div><h1 tabindex="-1">Rename your e-server</h1><p class="workspace-description">Choose the name your household will see.</p></div></div>
 <div class="company-signin">
 <form id="rename-instance" data-busy="false" novalidate>
 <label for="rename-name">Display name</label>
 <input id="rename-name" type="text" maxlength="80" required autocomplete="off" spellcheck="false">
-<button type="submit" class="company-submit" id="rename-submit">Save name</button>
-<button id="rename-cancel" type="button" class="account-provider">Back</button>
+<div class="client-actions"><button type="submit" class="company-submit" id="rename-submit">Save name</button>
+<button id="rename-cancel" type="button" class="account-provider">Back</button></div>
 <p class="client-problem" id="rename-problem" role="alert"></p>
 </form>
 </div>
 </section>
+<section id="delete-instance-view" hidden>
+<div class="workspace-intro"><div><h1 tabindex="-1">Delete an e-server</h1></div></div>
+<div class="delete-review"><p id="delete-instance-copy"></p><p id="delete-instance-billing" class="client-hint"></p><p id="delete-instance-problem" class="client-problem" role="alert"></p><div class="client-actions"><button id="delete-instance-confirm" type="button" class="danger-action">Continue to deletion</button><button id="delete-instance-cancel" type="button" class="account-provider">Keep e-server</button></div></div>
+</section>
 <section id="change-plan-view" hidden>
+<div class="workspace-intro"><div><h1 tabindex="-1" id="change-plan-page-heading">Choose a plan</h1><p class="workspace-description">Review the available plans and select what works for this e-server.</p></div></div>
 <div class="company-signin">
 <form id="change-plan" data-busy="false" novalidate>
-<h2 class="client-copy" id="change-plan-title">Change plan</h2>
+
 <p class="client-copy" id="change-plan-pending" hidden></p>
 <fieldset class="plan-fieldset" id="change-plan-fieldset"><legend>Plan</legend><div class="plan-list" id="change-plan-list"></div><p class="client-copy" id="change-plan-empty" hidden></p></fieldset>
-<button type="submit" class="company-submit" id="change-plan-submit">Change plan</button>
-<button id="change-plan-cancel" type="button" class="account-provider">Back</button>
+<div class="client-actions"><button type="submit" class="company-submit" id="change-plan-submit">Change plan</button>
+<button id="change-plan-cancel" type="button" class="account-provider">Back</button></div>
 <p class="client-problem" id="change-plan-problem" role="alert"></p>
 </form>
 </div>
 </section>
 <section id="add-server-view" hidden>
+<div class="workspace-intro"><div><h1 tabindex="-1">Add an existing e-server</h1><p class="workspace-description">Add a server you can already access. It will appear alongside your other e-servers.</p></div></div>
 <div class="company-signin">
 <form id="add-server" data-busy="false" novalidate>
 <label for="add-origin">e-server HTTPS address</label>
 <input id="add-origin" type="url" placeholder="https://easter-server.char-istrian.ts.net" required autocomplete="url" spellcheck="false">
 <label for="add-name">Name <span class="client-hint">optional</span></label>
 <input id="add-name" type="text" maxlength="60" autocomplete="off" spellcheck="false">
-<button type="submit" class="company-submit" id="add-submit">Add e-server</button>
-<button id="add-cancel" type="button" class="account-provider">Back</button>
+<div class="client-actions"><button type="submit" class="company-submit" id="add-submit">Add e-server</button>
+<button id="add-cancel" type="button" class="account-provider">Back</button></div>
 <p class="client-problem" id="add-problem" role="alert"></p>
 </form>
 </div>

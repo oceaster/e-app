@@ -1,79 +1,211 @@
-/* Client-owned views. Load after the account and client adapters.
-   Palette is entirely the host's --ec-* contract. No theme detection or animation. */
-.client-servers{color:var(--ec-ink);font-family:var(--ec-font-body);font-size:14px;line-height:1.5;min-width:0}
-.client-servers *{box-sizing:border-box}
-.client-servers [hidden]{display:none!important}
-.client-servers p{margin:0}
-.client-servers #servers-copy{color:var(--ec-muted-panel);margin-bottom:22px}
-.client-servers #server-list{list-style:none;margin:0;padding:0;border-top:1px solid var(--ec-line)}
-.client-servers .server-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center;border-bottom:1px solid var(--ec-line);padding:8px 0}
-.client-servers button{font:inherit;cursor:pointer;letter-spacing:normal;text-transform:none;box-shadow:none}
-.client-servers .server-connect{display:flex;flex-direction:column;align-items:flex-start;text-align:left;width:100%;min-width:0;min-height:76px;padding:12px;border:1px solid transparent;border-radius:6px;background:var(--ec-panel);color:var(--ec-ink)}
-.client-servers .server-name{font-size:16px;font-weight:600;overflow-wrap:anywhere}
-.client-servers .server-origin{font-size:12px;color:var(--ec-muted-panel);overflow-wrap:anywhere;word-break:normal}
-.client-servers .server-recent{font-size:11px;font-weight:400;color:var(--ec-muted-panel);margin-top:5px}
-.client-servers .server-remove{min-width:44px;min-height:44px;padding:8px;border:1px solid transparent;border-radius:6px;background:var(--ec-panel);color:var(--ec-muted-panel);font-size:12px;text-decoration:underline;text-underline-offset:3px}
-.client-servers .server-connect:hover{background:var(--ec-panel-soft);border-color:var(--ec-control-line)}
-.client-servers .server-remove:hover{color:var(--ec-danger);background:var(--ec-danger-bg)}
-.client-servers :is(button,input):focus-visible{outline:2px solid var(--ec-accent-action);outline-offset:3px}
-.client-servers .client-actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:24px}
-.client-servers .company-submit,.client-servers .account-provider,.client-servers #servers-retry{min-height:44px;padding:11px 18px;border:1px solid var(--ec-control-line);border-radius:6px;font-weight:600}
-.client-servers .company-submit{background:var(--ec-accent-action);color:var(--ec-on-accent);border-color:var(--ec-accent-action)}
-.client-servers .company-submit:hover:not(:disabled){background:var(--ec-accent-hover);border-color:var(--ec-accent-hover)}
-.client-servers .account-provider,.client-servers #servers-retry{background:var(--ec-panel);color:var(--ec-ink)}
-.client-servers :is(.account-provider,#servers-retry):hover{background:var(--ec-panel-soft)}
-.client-servers #servers-empty{padding:26px 0;border-block:1px solid var(--ec-line);color:var(--ec-muted-panel)}
-.client-servers #servers-empty strong{display:block;color:var(--ec-ink);font-size:16px;font-weight:600;margin-bottom:6px}
-.client-servers .servers-loading{padding:26px 0;border-block:1px solid var(--ec-line);color:var(--ec-muted-panel)}
-.client-servers #servers-error{padding:16px;background:var(--ec-danger-bg);color:var(--ec-danger);border-left:2px solid var(--ec-danger);border-radius:2px;margin-bottom:16px}
-.client-servers #servers-fallback{display:block;background:var(--ec-panel);color:var(--ec-muted-panel);border:0;min-height:44px;margin-top:12px;padding:8px 0;text-align:left;text-decoration:underline;text-underline-offset:4px;overflow-wrap:anywhere;max-width:100%}
-.client-servers #servers-fallback:hover{color:var(--ec-ink)}
-.client-servers:not([data-state="ready"]) #server-list,
-.client-servers:not([data-state="empty"]) #servers-empty,
-.client-servers:not([data-state="loading"]) .servers-loading,
-.client-servers:not([data-state="error"]) .servers-recovery{display:none}
-.client-servers[data-state="loading"] #servers .client-actions{display:none}
-.client-servers #add-server{margin:0;display:grid;gap:20px}
-.client-servers .client-field{display:grid;gap:7px;min-width:0}
-.client-servers label{font-size:13px;font-weight:600;color:var(--ec-ink)}
-.client-servers label span{font-weight:400;color:var(--ec-muted-panel)}
-.client-servers input{width:100%;min-width:0;min-height:46px;border:1px solid var(--ec-control-line);border-radius:6px;padding:11px 12px;background:var(--ec-panel-soft);color:var(--ec-ink);font:inherit}
-.client-servers input::placeholder{color:var(--ec-muted-panel);opacity:1}
-.client-servers .client-hint{font-size:12px;color:var(--ec-muted-panel)}
-.client-servers input[aria-invalid="true"]{border-color:var(--ec-danger)}
-.client-servers #add-problem{color:var(--ec-danger);font-size:13px}
-.client-servers #add-problem:empty{display:none}
-.client-servers #add-server .client-actions{margin-top:4px}
-.client-servers .checking-copy{display:none}
-.client-servers #add-server[data-busy="true"] .checking-copy{display:inline}
-.client-servers #add-server[data-busy="true"] .submit-copy{display:none}
-.client-servers button:disabled{cursor:default;background:var(--ec-disabled-bg);color:var(--ec-disabled-ink);border-color:var(--ec-control-line)}
-@media(max-width:420px){
- .client-servers .server-connect{padding:10px 6px}
- .client-servers .server-row{gap:4px}
- .client-servers .client-actions{flex-direction:column}
- .client-servers .client-actions>button{width:100%}
+/* Signed-in setup workspace. Controls inherit the shared account theme. */
+.server-workspace {
+ --workspace-gutter: clamp(18px, 5vw, 76px);
+ --workspace-width: 1440px;
 }
-@media(forced-colors:active){
- .client-servers :is(button,input){border:1px solid ButtonText}
- .client-servers :is(button,input):focus-visible{outline:2px solid Highlight}
+body.server-workspace > .account-main {
+ display: block;
+ padding: 0;
 }
-/* Append to desktop/connections.css. Existing household tokens only. */
-#client-servers #servers-loading {
-  margin: 0;
-  padding: 26px 0;
-  border-block: 1px solid var(--ec-line);
-  color: var(--ec-muted-panel);
-  font-family: var(--ec-font-body);
-  font-size: 14px;
-  font-weight: 400;
-  line-height: 1.5;
-  text-align: start;
-  overflow-wrap: anywhere;
+.server-workspace .account-main > .account-panel {
+ width: 100%;
+ max-width: var(--workspace-width);
+ min-height: 100%;
+ padding: clamp(26px, 5vw, 68px) var(--workspace-gutter);
+ border: 0;
+ border-radius: 0;
+ background: transparent;
+ box-shadow: none;
 }
-#client-servers:not([data-state="loading"]) #servers-loading,
-#client-servers[data-state="loading"] #servers-copy,
-#client-servers[data-state="loading"] #server-list,
-#client-servers[data-state="loading"] #servers .client-actions {
-  display: none;
+.server-workspace .account-panel > :is(.account-overline,.account-heading,.account-wait),
+.server-workspace #client-steps > #message:empty,
+.server-workspace #finish-block:has(form[hidden]) { display: none; }
+.server-workspace .account-footer {
+ width: 100%;
+ max-width: var(--workspace-width);
+ padding: 10px var(--workspace-gutter);
+ border-top: 1px solid var(--ec-line);
+}
+.workspace-intro {
+ display: flex;
+ flex-wrap: wrap;
+ justify-content: space-between;
+ align-items: end;
+ gap: 20px 32px;
+ padding-bottom: 24px;
+ margin-bottom: 24px;
+ border-bottom: 1px solid var(--ec-line);
+}
+.workspace-intro h1 {
+ margin: 0;
+ font: 400 clamp(32px, 5vw, 56px)/1.08 Georgia, serif;
+ letter-spacing: -.035em;
+ overflow-wrap: anywhere;
+}
+.workspace-intro h1:focus { outline: none; }
+.workspace-intro .workspace-description {
+ margin: 10px 0 0;
+ color: var(--ec-muted);
+ max-width: 58ch;
+}
+.client-servers .client-actions {
+ display: flex;
+ flex-wrap: wrap;
+ gap: 10px;
+ align-items: center;
+}
+.client-servers .client-actions > button {
+ width: auto;
+ max-width: 100%;
+}
+#server-list {
+ display: grid;
+ grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr));
+ gap: 16px;
+ align-items: stretch;
+ list-style: none;
+ margin: 0;
+ padding: 0;
+}
+.server-row {
+ display: flex;
+ flex-direction: column;
+ min-width: 0;
+ border: 1px solid var(--ec-line);
+ border-radius: 16px;
+ background: var(--ec-panel);
+}
+.server-row:focus-within { border-color: var(--ec-accent-action); }
+.client-servers .server-row .server-connect {
+ flex: 1;
+ display: flex;
+ flex-direction: column;
+ align-items: flex-start;
+ gap: 6px;
+ min-width: 0;
+ padding: 20px;
+ text-align: left;
+ color: var(--ec-ink);
+ border: 0;
+ border-radius: inherit;
+ background: transparent;
+ font: inherit;
+ cursor: pointer;
+}
+.client-servers .server-row .server-connect:hover:not(:disabled) { background: var(--ec-panel-soft); }
+.client-servers .server-row .server-connect:disabled { cursor: default; }
+.server-name { font-size: 19px; font-weight: 650; line-height: 1.25; }
+.server-name,.server-origin,.server-billing { overflow-wrap: anywhere; }
+.server-origin,.server-billing { color: var(--ec-muted-panel); font-size: 13px; }
+.server-role {
+ padding: 2px 8px;
+ margin-top: 3px;
+ border: 1px solid var(--ec-control-line);
+ border-radius: 99px;
+ font-size: 11px;
+ font-weight: 600;
+}
+.server-connect-label {
+ padding-top: 12px;
+ margin-top: auto;
+ color: var(--ec-accent-action);
+ font-weight: 650;
+}
+.server-connect:disabled .server-connect-label { color: var(--ec-muted-panel); }
+.server-actions {
+ display: flex;
+ flex-wrap: wrap;
+ padding: 2px 10px;
+ border-top: 1px solid var(--ec-line);
+}
+.client-servers .server-actions button {
+ min-height: 42px;
+ padding: 6px 10px;
+ border: 0;
+ border-radius: 8px;
+ background: transparent;
+ color: var(--ec-muted-panel);
+ font: inherit;
+ font-size: 13px;
+ cursor: pointer;
+}
+.client-servers .server-actions button:hover { background: var(--ec-panel-soft); color: var(--ec-ink); }
+.client-servers .server-actions :is(.server-delete,.server-remove,.server-leave):hover {
+ color: var(--ec-danger);
+ background: var(--ec-danger-bg);
+}
+.client-servers :is(button,input):focus-visible {
+ outline: 2px solid var(--ec-accent-action);
+ outline-offset: 2px;
+}
+.client-servers :is(.server-problem,.instance-note,#servers-empty,#servers-loading) {
+ margin: 0 0 16px;
+ padding: 16px;
+ border: 1px solid var(--ec-line);
+ border-radius: 12px;
+ background: var(--ec-panel);
+}
+.client-servers .server-problem {
+ color: var(--ec-danger);
+ background: var(--ec-danger-bg);
+}
+.server-problem p { margin: 0 0 10px; }
+#servers-status { margin-bottom: 12px; }
+#servers-status:empty { display: none; }
+#servers-error:not(:first-child) { margin-top: 16px; }
+.client-servers .company-signin,.delete-review { max-width: 760px; }
+.client-servers form,.workspace-fields,.client-field,.delete-review {
+ display: grid;
+ gap: 12px;
+ min-width: 0;
+}
+.client-field { gap: 7px; }
+.workspace-fields { grid-template-columns: repeat(2,minmax(0,1fr)); }
+.client-servers form > .client-actions,.delete-review .client-actions {
+ margin-top: 8px;
+ padding-top: 16px;
+ border-top: 1px solid var(--ec-line);
+}
+.client-servers .client-hint { margin: 0; color: var(--ec-muted); font-size: 13px; }
+.client-servers .client-problem { color: var(--ec-danger); margin: 0; }
+.client-servers .client-problem:empty { display: none; }
+.client-servers .plan-fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
+.client-servers .plan-fieldset legend { padding: 0; margin-bottom: 8px; font-weight: 650; }
+.client-servers .plan-list { display: grid; gap: 8px; }
+.client-servers .plan-option {
+ display: grid;
+ grid-template-columns: auto minmax(0,1fr) auto;
+ align-items: center;
+ gap: 12px;
+ padding: 14px;
+ border: 1px solid var(--ec-control-line);
+ border-radius: 12px;
+ background: var(--ec-panel);
+ cursor: pointer;
+}
+.client-servers .plan-option:has(input:checked) { border-color: var(--ec-accent-action); }
+.client-servers .plan-option input { width: 18px; min-height: 18px; margin: 0; accent-color: var(--ec-accent-action); }
+.plan-name { font-weight: 650; }
+.plan-copy { display: block; font-size: 13px; color: var(--ec-muted-panel); }
+.plan-price { text-align: end; overflow-wrap: anywhere; }
+.create-summary { display: flex; flex-wrap: wrap; gap: 8px 16px; padding: 12px; background: var(--ec-panel); border-radius: 12px; overflow-wrap: anywhere; }
+#delete-instance-copy { margin: 0; font-size: 20px; overflow-wrap: anywhere; }
+.client-servers .danger-action {
+ min-height: 44px;
+ padding: 8px 14px;
+ border: 1px solid currentColor;
+ border-radius: 12px;
+ color: var(--ec-danger);
+ background: var(--ec-danger-bg);
+ font: inherit;
+ cursor: pointer;
+}
+.client-servers .danger-action:hover:not(:disabled) { background: var(--ec-panel); }
+.client-servers .danger-action:disabled { opacity: .6; cursor: wait; }
+@media (max-width: 560px) {
+ .workspace-fields { grid-template-columns: minmax(0,1fr); }
+}
+.server-workspace .account-main {
+ scrollbar-width: thin;
+ scrollbar-color: var(--ec-scrollbar-thumb, var(--ec-control-line)) var(--ec-bg);
 }

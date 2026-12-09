@@ -62,7 +62,7 @@ if(location.protocol==='file:'||chromeDocument){
   // sheets desktop/shell.html loads, in the same order, injected here rather than in her file.
   const HOST_SHEETS=['vendor/launcher/theme/theme.css','vendor/launcher/theme/launcher-light.css',
    'vendor/launcher/theme/launcher-light-adapter.css','vendor/launcher/theme/launcher-bindings.css',
-   'connections.css','connections-adapter.css','shell.css'];
+   'shell.css'];
   // A PRELOAD RUNS BEFORE THE PARSER HAS A <head>: `document.head` is null here (measured
   // 2026-11-06 — appending then threw "Cannot read properties of null" and the whole preload,
   // including the two buttons, never loaded). The sheets are appended as soon as a head exists.

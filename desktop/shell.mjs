@@ -78,6 +78,10 @@ function render(state){
  // sign-in or a sign-out moves the face in the frame that learns it.
  drawAccountPill(state);
  const ready=state.accountReady===true,finish=!!state.account&&!ready,busy=state.accountBusy===true;
+ const workspace=ready&&state.phase==='setup'&&!busy;
+ document.body.classList.toggle('server-workspace',workspace);
+ $('shell-skip').href=workspace?'#client-servers':'#account-root';
+ $('shell-skip').textContent=workspace?'Skip to e-servers':'Skip to account';
  const updating=['checking','downloading','verifying'].includes(state.phase);
  $('version').textContent=state.version;
  // The page's heading is the dialog's heading, written in one file (site/signin-options.mjs), so a
@@ -105,12 +109,12 @@ function render(state){
  // The two client steps keep their own hidden flag - the wrapper exists only to give the page's
  // .company-signin form rules something to match, exactly as the site's panel nests them.
  $('account-finish').hidden=!finish||updating;
- drawServers(state,ready&&state.phase==='setup'&&!updating);
+ drawServers(state,workspace);
  $('retry').hidden=!(ready&&['offline','update-error'].includes(state.phase));$('installer').hidden=state.phase!=='update-error';
  $('cancel-signin').hidden=!busy;
  // A plain sign-in is the page, entire: every client row is absent from it.
  $('client-steps').hidden=!(ready||finish||updating);
- $('note').hidden=!(ready||finish||updating)||busy;
+ $('note').hidden=workspace||!(ready||finish||updating)||busy;
  // AN UPDATE THAT IS WAITING SAYS SO. Without this line a downloaded, verified update was invisible:
  // the client installs it at the next start, and a window people keep open never restarts.
  const updateReady=$('update-ready');if(updateReady)updateReady.hidden=state.update!=='ready';
@@ -138,7 +142,8 @@ $('account-finish').onsubmit=event=>{
 // Every row is a real button, and the remove control says WHICH server it removes: a list of
 // places is read by a person and by a screen reader, and "Remove" alone is a control with no
 // object. `data-origin` on the row is how focus follows an add back to the row it made.
-let drawn=null;
+let drawn=null, workspaceView=null, returnControl=null;
+const workspaceSections={servers:'servers',add:'add-server-view',create:'create-instance-view',rename:'rename-instance-view',delete:'delete-instance-view','change-plan':'change-plan-view'};
 // A LIST THAT NEVER ANSWERS IS A BROKEN SCREEN, NOT A WAIT.
 // Measured 2026-11-04, Owen's report: after signing out (or reopening the app) and signing back
 // in, the e-server selector is bare 60-70% of the time — no rows, no Add button, no sentence, and
@@ -220,7 +225,7 @@ function instanceDay(value){
 }
 /** The quiet sentence under a row: what the plan is doing, if anything. */
 function planNameOf(key){
- const row=(state.plans?.rows||[]).find(plan=>plan.key===key);
+ const row=(current.plans?.rows||[]).find(plan=>plan.key===key);
  return row?row.name:(key?key.charAt(0).toUpperCase()+key.slice(1):'Plan');
 }
 function billingLine(inst){
@@ -258,16 +263,14 @@ function rowNode(entry){
   if(!inst&&!conn){const saved=await bridge.addServer({origin:entry.origin,label:entry.label});if(saved&&saved.ok)say('Added '+label+' to your e-servers.');}
   return bridge.connect(entry.origin);
  };
+ const connectLabel=document.createElement('span');
+ connectLabel.className='server-connect-label';
+ connectLabel.textContent=entry.origin?(entry.discovered?'Join →':'Connect →'):'Address unavailable';
+ choose.append(connectLabel);
  if(entry.origin)choose.onclick=()=>action(join);
  else{choose.disabled=true;choose.setAttribute('aria-disabled','true');choose.title='This instance has no domain yet.';}
 
  const actions=document.createElement('div');actions.className='server-actions';
- if(entry.discovered&&!inst&&!conn){
-  const joinButton=document.createElement('button');joinButton.type='button';joinButton.className='server-connect-action';
-  joinButton.textContent='Join';joinButton.setAttribute('aria-label','Join '+label);
-  joinButton.onclick=()=>action(join);
-  actions.append(joinButton);
- }
  if(inst&&inst.owned){
   const plan=document.createElement('button');plan.type='button';plan.className='server-plan';
   plan.textContent='Plan';plan.setAttribute('aria-label','Change plan for '+label);
@@ -277,11 +280,7 @@ function rowNode(entry){
   rename.onclick=()=>{startRename(inst);};
   const remove=document.createElement('button');remove.type='button';remove.className='server-delete';
   remove.textContent='Delete';remove.setAttribute('aria-label','Delete '+label);
-  remove.onclick=()=>action(async()=>{
-   const answer=await bridge.deleteInstance(inst.id);
-   if(!answer||!answer.ok)return;
-   say(answer.deleted?'Deleted '+label+'.':'Deleting '+label+' when its paid period ends'+(answer.deletion?.scheduledFor?' on '+instanceDay(answer.deletion.scheduledFor):'')+'.');
-  });
+  remove.onclick=()=>startDelete(inst);
   actions.append(plan,rename,remove);
  }else if(inst){
   const leave=document.createElement('button');leave.type='button';leave.className='server-leave';
@@ -307,7 +306,7 @@ function drawServers(state,shown){
  const servers=boundedList(state.servers||{state:'idle',rows:[]});
  const instances=state.instances||{state:'idle',rows:[],available:true};
  $('client-servers').hidden=!shown;
- if(!shown)return;
+ if(!shown){workspaceView=null;return;}
  watchLoading();
  const rows=mergeRows({servers,instances,tailnet:state.tailnet||{state:'idle',rows:[]}});
  // THE VISIBLE STATE is the menu's, not the connections list's: an account whose instances exist
@@ -318,17 +317,24 @@ function drawServers(state,shown){
  // The rows are rebuilt only when the list they came from changed, so a keystroke in a form or a
  // publish from the updater cannot move the person's focus out of a row.
  const key=JSON.stringify(rows.map(entry=>[entry.origin,entry.instance?.id||'',entry.instance?.displayName||'',entry.discovered?entry.label||'':'',
-  entry.instance?.role||'',entry.instance?.billing?.status||'',entry.connection?.label||'']));
+  entry.instance?.role||'',entry.instance?.owned||false,billingLine(entry.instance),entry.connection?.label||'']));
  if(key!==drawn){
   drawn=key;
   $('server-list').replaceChildren(...rows.map(rowNode));
  }
  const view=state.view||'servers';
- $('servers').hidden=view!=='servers';
- $('add-server-view').hidden=view!=='add';
- $('create-instance-view').hidden=view!=='create';
- $('rename-instance-view').hidden=view!=='rename';
- $('change-plan-view').hidden=view!=='change-plan';
+ for(const [name,id] of Object.entries(workspaceSections))$(id).hidden=view!==name;
+ if(view!==workspaceView){
+  const previous=workspaceView;
+  workspaceView=view;
+  $('account-panel').closest('main').scrollTop=0;
+  if(previous==='servers')returnControl=document.activeElement;
+  if(previous){
+   const target=view==='servers'&&returnControl?.isConnected&&!returnControl.closest('[hidden]')
+    ?returnControl:$(workspaceSections[view]||'servers').querySelector('h1');
+   target.focus({preventScroll:true});
+  }
+ }
  $('servers-empty').hidden=stateName!=='empty';
  $('servers-empty').textContent='No e-servers yet. Create a new one, or add the address of one you can reach.';
  $('servers-error').hidden=servers.state!=='error';
@@ -361,11 +367,9 @@ function drawServers(state,shown){
   if(!loading&&!line.hidden){line.textContent='';}
   line.hidden=!loading;
  }
- $('servers-copy').hidden=stateName==='error'||loading;
- $('servers-copy').textContent=state.message||'Choose an e-server to connect to. It will ask for its own PIN.';
- if(view==='add'&&!document.activeElement?.closest('#add-server'))setTimeout(()=>$('add-origin').focus(),0);
  if(view==='create')drawCreate(state);
- if(view==='rename')drawRename(state);
+ if(view==='rename'&&!renaming)void bridge.view('servers');
+ if(view==='delete')drawDelete();
  if(view==='change-plan')drawPlanChange(state);
  if(parkedFocus&&!loading){
   parkedFocus=false;
@@ -419,7 +423,6 @@ function drawCreate(state){
  const ready=plans.loaded&&plans.configured&&(plans.rows||[]).length>0&&!!chosenPlan;
  $('create-submit').disabled=!ready;
  $('plan-fieldset').hidden=!(plans.rows||[]).length&&plans.loaded&&!plans.error;
- if(!document.activeElement?.closest('#create-instance'))setTimeout(()=>$('create-name').focus(),0);
  drawSummary(state);
 }
 function drawSummary(state){
@@ -443,7 +446,7 @@ function startPlanChange(inst){
 }
 function drawPlanChange(state){
  if(!planChanging)return;
- $('change-plan-title').textContent='Change plan for '+planChanging.name;
+ $('change-plan-page-heading').textContent='Change plan for '+planChanging.name;
  const pending=$('change-plan-pending');
  const current=state.instances?.rows?.find(item=>item.id===planChanging.id);
  if(current?.pendingPlan?.effectiveAt){
@@ -459,7 +462,7 @@ function drawPlanChange(state){
    const option=document.createElement('label');option.className='plan-option';
    const input=document.createElement('input');input.type='radio';input.name='change-plan';input.value=plan.key;
    input.checked=plan.key===chosenChangePlan;
-   input.onchange=()=>{chosenChangePlan=plan.key;};
+   input.onchange=()=>{chosenChangePlan=plan.key;drawPlanChange(current);};
    const copy=document.createElement('span');
    const name=document.createElement('span');name.className='plan-name';name.textContent=plan.name;
    copy.append(name);
@@ -471,19 +474,35 @@ function drawPlanChange(state){
  const empty=$('change-plan-empty');
  empty.hidden=!!(plans.rows||[]).length;
  empty.textContent=!plans.loaded?'Loading plans…':(plans.error||'No plans are offered right now.');
- const ready=!!chosenChangePlan&&chosenChangePlan!==planChanging.current;
- $('change-plan-submit').disabled=!ready;
+ for(const input of list.querySelectorAll('input'))input.checked=input.value===chosenChangePlan;
+ const ready=(plans.rows||[]).some(plan=>plan.key===chosenChangePlan)&&chosenChangePlan!==planChanging.current;
+ $('change-plan-submit').disabled=!ready||$('change-plan').dataset.busy==='true';
  $('change-plan-submit').textContent=ready?'Change to '+((plans.rows||[]).find(p=>p.key===chosenChangePlan)?.name||''):'Change plan';
 }
 $('change-plan-cancel')?.addEventListener('click',()=>{planChanging=null;bridge.view('servers');});
-$('change-plan')?.addEventListener('submit',event=>{
+$('change-plan').addEventListener('submit',async event=>{
  event.preventDefault();
- if(!planChanging||!chosenChangePlan||chosenChangePlan===planChanging.current)return;
- void action(async()=>{
-  await bridge.changePlan(planChanging.id,chosenChangePlan);
-  say('Plan changed to '+chosenChangePlan+'.');
-  planChanging=null;bridge.view('servers');
- });
+ const form=event.currentTarget;
+ if(!planChanging||$('change-plan-submit').disabled)return;
+ const selection=planChanging, key=chosenChangePlan;
+ const errorSlot=$('change-plan-problem');
+ errorSlot.textContent='';
+ form.dataset.busy='true';
+ drawPlanChange(current);
+ try{
+  const answer=await bridge.changePlan(selection.id,key);
+  if(!answer?.ok)throw Error(answer?.error||'The plan could not be changed.');
+  say('Plan changed to '+planNameOf(key)+'.');
+  if(planChanging===selection&&current.view==='change-plan'){
+   planChanging=null;
+   await bridge.view('servers');
+  }
+ }catch(error){
+  if(planChanging===selection)errorSlot.textContent=sentence(error);
+ }finally{
+  form.dataset.busy='false';
+  if(current.view==='change-plan')drawPlanChange(current);
+ }
 });
 
 // ── the rename page ──────────────────────────────────────────────────────────────────────
@@ -494,15 +513,43 @@ function startRename(inst){
  $('rename-problem').textContent='';
  void bridge.view('rename');
 }
-function drawRename(state){
- if(!renaming){void bridge.view('servers');return;}
- if($('rename-name').value===''||$('rename-name').dataset.instance!==renaming.id){
-  $('rename-name').value=renaming.name;
-  $('rename-name').dataset.instance=renaming.id;
- }
- if(!document.activeElement?.closest('#rename-instance'))setTimeout(()=>$('rename-name').focus(),0);
- void state;
+let deleting=null;
+function startDelete(instance){
+ deleting=instance;
+ $('delete-instance-problem').textContent='';
+ void bridge.view('delete');
 }
+function drawDelete(){
+ if(!deleting){void bridge.view('servers');return;}
+ $('delete-instance-copy').textContent='Delete “'+deleting.displayName+'”?';
+ const scheduled=instanceDay(deleting.deletion?.scheduledFor);
+ const periodEnd=instanceDay(deleting.billing?.currentPeriodEnd);
+ $('delete-instance-billing').textContent=scheduled
+  ?'Deletion is scheduled for '+scheduled+'.'
+  :periodEnd?'The server stays active until the paid period ends on '+periodEnd+'.'
+   :'If a paid period remains, the server stays active until it ends.';
+}
+$('delete-instance-cancel').onclick=()=>{deleting=null;void bridge.view('servers');};
+$('delete-instance-confirm').onclick=async event=>{
+ if(!deleting)return;
+ const {id,displayName}=deleting;
+ const button=event.currentTarget;
+ button.disabled=true;
+ $('delete-instance-problem').textContent='';
+ try{
+  const answer=await bridge.deleteInstance(id);
+  if(answer?.cancelled)return;
+  if(!answer?.ok)throw Error(answer?.error||'The server could not be deleted.');
+  deleting=null;
+  await bridge.view('servers');
+  const scheduled=instanceDay(answer.deletion?.scheduledFor);
+  say(answer.deleted?'Deleted '+displayName+'.':'Deletion scheduled for '+displayName+(scheduled?' on '+scheduled:'')+'.');
+ }catch(error){
+  $('delete-instance-problem').textContent=sentence(error);
+ }finally{
+  button.disabled=false;
+ }
+};
 $('server-add').onclick=()=>{problem('');$('add-problem').textContent='';void bridge.view('add');};
 $('add-cancel').onclick=()=>{void bridge.view('servers');};
 $('servers-retry').onclick=()=>action(()=>bridge.refresh());

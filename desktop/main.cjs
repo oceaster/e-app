@@ -344,7 +344,9 @@ async function createInstance({displayName,domain,plan}={}){
  return {ok:true,instance:answer.instance,checkout:!!answer.checkout};
 }
 async function changePlanInstance(id,planKey){
- const answer=await instancesClient().changePlan(id,planKey);await refreshInstances();return answer;
+ const row=await instancesClient().changePlan(id,planKey);
+ await refreshInstances();
+ return {ok:true,instance:row};
 }
 async function renameInstance(id,displayName){
  const row=await instancesClient().rename(id,displayName);
@@ -1380,7 +1382,7 @@ ipcMain.handle('client:back-to-servers',async event=>{
  return {ok:true};
 });
  ipcMain.handle('client:view',(event,value)=>{
-  local(event);if(!['servers','add','create','rename','change-plan'].includes(value))throw Error('Unknown view.');
+  local(event);if(!['servers','add','create','rename','delete','change-plan'].includes(value))throw Error('Unknown view.');
   // The heading is the view's, and it is published from here so a second renderer (or a resume)
   // cannot show one view's title over another view's content.
   // Every sentence is here, so returning to the list never leaves another view's instruction
@@ -1390,6 +1392,7 @@ ipcMain.handle('client:back-to-servers',async event=>{
    add:['Add an e-server.','Type the HTTPS address of an e-server you can reach.'],
    create:['Create a new e-server.','Choose a display name, a domain and a plan. The plan is paid through Stripe.'],
    rename:['Rename your e-server.','Choose the display name other people will see.'],
+   delete:['Delete your e-server.','Review what happens before confirming.'],
    'change-plan':['Change plan.','Choose the plan this instance should use.']}[value];
   publish({view:value,title:copy[0],message:copy[1]});
   // THE PLANS ARE READ WHEN THE PAGE NEEDS THEM, not on every list paint: a price list only
