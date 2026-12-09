@@ -14,8 +14,8 @@
 // which is the reason the call exists in the main process at all.
 // `credential()` is the single door and only main.cjs's bound handlers go through it.
 class CompanyAccount{
- constructor({client,toSession,publicAccount,vault,file,changed=()=>{},microsoft,provider,now=Date.now}){
-  Object.assign(this,{client,toSession,publicAccount,vault,file,changed,microsoft,provider,now});
+ constructor({client,toSession,publicAccount,vault,file,changed=()=>{},microsoft,provider,hydrateAccount=async account=>account,now=Date.now}){
+  Object.assign(this,{client,toSession,publicAccount,vault,file,changed,microsoft,provider,hydrateAccount,now});
   this.session=null;this.busy=false;this.error='';this.notice='';this.controller=null;this.timer=null;this.generation=0;
  }
  authorized(){return !!this.session&&this.session.expiresAt>this.now()&&!this.session.account.passwordRequired;}
@@ -44,7 +44,7 @@ class CompanyAccount{
    if(!saved)return;
    let next;try{next=this.toSession({session:{token:saved.token,expiresAt:saved.expiresAt},account:saved.account});}catch{return;}
    if(!next||next.expiresAt<=this.now()){await this.vault.remove(this.file);return;}
-   const account=await this.client.me(next.token,this.controller.signal);
+   const account=await this.hydrateAccount(await this.client.me(next.token,this.controller.signal));
    if(mark!==this.generation)return;
    this.session={...next,account};this.arm();
   }catch(error){this.session=null;this.error=error.message;if(error.status===401||error.code==='invalid_session')await this.vault.remove(this.file);}
@@ -53,7 +53,7 @@ class CompanyAccount{
  async run(action){
   if(this.busy)throw Error('An account request is already in progress.');
   const mark=this.generation;this.busy=true;this.error='';this.controller=new AbortController();this.emit();
-  try{const signed=await action(this.controller.signal);if(mark!==this.generation)throw Error('Sign-in cancelled.');return await this.remember(signed);}
+  try{const result=await action(this.controller.signal);const signed={...result,account:await this.hydrateAccount(result.account)};if(mark!==this.generation)throw Error('Sign-in cancelled.');return await this.remember(signed);}
   catch(error){this.error=error.name==='AbortError'?'Sign-in cancelled.':error.message;throw Error(this.error);}
   finally{this.busy=false;this.controller=null;this.emit();}
  }

@@ -2,6 +2,8 @@
 
 These files are copied verbatim from `/root/easter-co-smp.github.io/site/`.
 `easter.company/site/account-corporate.mjs` imports these same launcher components.
+`profile.cjs` is copied from the same checkout’s `desktop/profile.cjs`; it resolves
+provider picture URLs to bounded PNG data in the main process before publication.
 The existing launcher account client remains unchanged for the sign-in transport;
 this snapshot includes the newer client needed by the shared settings panel.
 

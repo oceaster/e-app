@@ -55,3 +55,27 @@ test('Microsoft global sign-in never invokes Minecraft or hands over a refresh t
  auth.xstsAuthorize=auth.minecraftSignIn=auth.checkAccess=()=>{throw Error('Minecraft must not run');};
  assert.equal(await auth.exchange({access_token:'MS'}),'signed');assert.equal(args[0],'XBOX');assert.equal(args[3],'GRAPH');assert.equal(args[5],undefined);
 });
+test('custom picture URLs are resolved before the public account can fall back to Minecraft',async()=>{
+ const {publicAccount}=await import('../desktop/vendor/launcher/account-client.mjs');
+ const f=fixture();
+ f.signed.account.picture='https://images-eds-ssl.xboxlive.com/image';
+ f.signed.account.skin='data:image/png;base64,skin';
+ f.account.publicAccount=publicAccount;
+ const picture='data:image/png;base64,custom';
+ f.account.hydrateAccount=async account=>({...account,picture});
+ await f.account.login('oceaster','password');
+ assert.equal(f.account.view().account.picture,picture);
+ assert.equal(f.saved().account.picture,picture);
+ f.account.session=null;
+ await f.account.restore();
+ assert.equal(f.account.view().account.picture,picture);
+});
+test('signing out while a custom picture is loading cannot restore the session',async()=>{
+ const f=fixture();let release;
+ f.account.hydrateAccount=account=>new Promise(resolve=>{release=()=>resolve(account);});
+ const pending=f.account.login('oceaster','password');
+ await new Promise(resolve=>setImmediate(resolve));
+ await f.account.signOut();release();
+ await assert.rejects(pending,/cancelled/);
+ assert.equal(f.account.session,null);
+});
