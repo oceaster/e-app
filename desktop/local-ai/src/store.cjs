@@ -133,7 +133,14 @@ class Store extends EventEmitter {
     fs.writeFileSync(path.join(tmp, '.installed.json'), JSON.stringify({ version: this.manifest.engine.version, files: info.pack.files.map(({ name, size, sha256 }) => ({ name, size, sha256 })) }));
     fs.rmSync(info.dir, { recursive: true, force: true });
     fs.mkdirSync(path.dirname(info.dir), { recursive: true });
-    fs.renameSync(tmp, info.dir); // atomic install
+    // Atomic install. On Windows a virus scanner holds a just-written .exe for a moment and the rename
+    // answers EPERM/EACCES/EBUSY (seen in CI); retry for up to ~10 s, as graceful-fs does, then fail.
+    for (let wait = 50; ; wait *= 2) {
+      try { fs.renameSync(tmp, info.dir); break; } catch (error) {
+        if (!isWin || !['EPERM', 'EACCES', 'EBUSY'].includes(error.code) || wait > 5000) throw error;
+        await new Promise(resolve => setTimeout(resolve, wait));
+      }
+    }
     return this.engineInfo(backend);
   }
 
