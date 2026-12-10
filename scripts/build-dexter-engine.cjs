@@ -102,7 +102,9 @@ async function main() {
     flags.push('-DGGML_CUDA=ON', `-DCUDAToolkit_ROOT=${toolkit}`, `-DCMAKE_CUDA_COMPILER=${nvcc}`,
       // llama.cpp's own default architecture list: real code for current cards, PTX for the rest.
       ...(win ? [] : ['-DCMAKE_BUILD_WITH_INSTALL_RPATH=ON', '-DCMAKE_INSTALL_RPATH=$ORIGIN']));
-    env.PATH = path.join(toolkit, 'bin') + path.delimiter + env.PATH;
+    // Windows spells it `Path`; a second `PATH` key would hide every other tool from the child.
+    const pathKey = Object.keys(env).find(key => key.toUpperCase() === 'PATH') || 'PATH';
+    env[pathKey] = path.join(toolkit, 'bin') + path.delimiter + (env[pathKey] || '');
     if (!win) env.LIBRARY_PATH = path.join(toolkit, 'lib', 'stubs') + path.delimiter + (env.LIBRARY_PATH || '');
   }
   const build = path.join(work, 'build');
