@@ -17,9 +17,19 @@ function externalURL(value){const url=new URL(value);if(url.protocol!=='https:'|
 function connectionLink(value){const url=new URL(value);if(url.protocol!=='e-server:'||url.hostname!=='connect')throw Error('Invalid e-server connection link.');return serverOrigin(url.searchParams.get('server'));}
 function trusted(event,origin){return event.senderFrame===event.sender.mainFrame&&new URL(event.senderFrame.url).origin===origin;}
 function localFrame(event){return event.senderFrame===event.sender.mainFrame&&event.senderFrame.url.startsWith('file://');}
+function voiceFrame(value, origin, development = false) {
+ try {
+  const requester = new URL(value);
+  const server = new URL(origin);
+  if (requester.username || requester.password || requester.hostname !== server.hostname ||
+      requester.protocol !== server.protocol || requester.origin === server.origin) return false;
+  if (server.protocol === 'https:') return requester.port === '8443';
+  return development && server.protocol === 'http:' && ['127.0.0.1', 'localhost', '[::1]'].includes(server.hostname);
+ } catch { return false; }
+}
 function updateLevel(from,to){const a=from.split('.').map(Number),b=to.split('.').map(Number);return a[0]!==b[0]?'major':a[1]!==b[1]?'minor':'patch';}
 function relaunchOptions({platform=process.platform,env=process.env,execPath=process.execPath,argv=process.argv,packaged=true,appPath='',hidden=false}={}){
  const args=packaged?[]:[appPath];if(argv.includes('--no-sandbox'))args.push('--no-sandbox');if(hidden)args.push('--hidden-to-tray');
  return {execPath:platform==='linux'&&env.APPIMAGE?env.APPIMAGE:execPath,args};
 }
-module.exports={HEADER,CLIENT,serverRequest,serverOrigin,externalURL,connectionLink,trusted,localFrame,updateLevel,relaunchOptions};
+module.exports={HEADER,CLIENT,serverRequest,serverOrigin,externalURL,connectionLink,trusted,localFrame,voiceFrame,updateLevel,relaunchOptions};

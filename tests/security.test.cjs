@@ -1,6 +1,6 @@
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict');
-const {serverOrigin,serverRequest,externalURL,connectionLink,trusted,updateLevel}=require('../desktop/security.cjs');
+const {serverOrigin,serverRequest,externalURL,connectionLink,trusted,updateLevel,voiceFrame}=require('../desktop/security.cjs');
 test('native UI hint reaches this server and harness TLS ports only',()=>{
  for(const url of ['https://server.example/','https://server.example:8443/api/','wss://server.example:8443/socket'])assert.equal(serverRequest(url,'https://server.example'),true);
  for(const url of ['https://server.example.evil/','https://other.example/','http://server.example/','ws://server.example/','file:///etc/passwd','https://user:pass@server.example/'])assert.equal(serverRequest(url,'https://server.example'),false);
@@ -27,4 +27,13 @@ test('only the configured main frame can call native capabilities',()=>{
 });
 test('version policies preserve patch state, clear minor cache and major sessions',()=>{
  assert.equal(updateLevel('1.0.0','1.0.1'),'patch');assert.equal(updateLevel('1.0.1','1.1.0'),'minor');assert.equal(updateLevel('1.1.0','2.0.0'),'major');
+});
+test('voice microphone requests are limited to the connected server harness origin', () => {
+ assert.equal(voiceFrame('https://server.example:8443/', 'https://server.example'), true);
+ for (const url of ['https://other.example:8443/', 'https://server.example:8090/', 'http://server.example:8443/']) {
+  assert.equal(voiceFrame(url, 'https://server.example'), false);
+ }
+ assert.equal(voiceFrame('http://127.0.0.1:40123/', 'http://127.0.0.1:40124'), false);
+ assert.equal(voiceFrame('http://127.0.0.1:40123/', 'http://127.0.0.1:40124', true), true);
+ assert.equal(voiceFrame('http://server.example:40123/', 'http://server.example:40124', true), false);
 });

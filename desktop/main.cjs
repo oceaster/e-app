@@ -2,7 +2,7 @@
 const {app,BrowserWindow,Menu,Tray,ipcMain,shell,dialog,session,protocol,safeStorage,desktopCapturer,nativeTheme,nativeImage}=require('electron');
 const fs=require('node:fs/promises'),path=require('node:path'),crypto=require('node:crypto'),https=require('node:https'),os=require('node:os');
 const {pathToFileURL}=require('node:url');
-const {HEADER,CLIENT,serverRequest,serverOrigin,externalURL,connectionLink,trusted,localFrame,updateLevel,relaunchOptions}=require('./security.cjs');
+const {HEADER,CLIENT,serverRequest,serverOrigin,externalURL,connectionLink,trusted,localFrame,voiceFrame,updateLevel,relaunchOptions}=require('./security.cjs');
 const updater=require('./updater.cjs');
 const bridge=require('./bridge.cjs');
 const {Connections}=require('./connections.cjs');
@@ -1090,12 +1090,18 @@ async function connect(){
  });
  const complete=details=>requests.delete(details.id);
  activeSession.webRequest.onCompleted(complete);activeSession.webRequest.onErrorOccurred(complete);
+ let voicePermission;
+ let voiceGranted = false;
+ const isVoiceFrame = origin => voiceFrame(origin, config.server, Boolean(process.env.E_SERVER_CLIENT_TEST_ORIGIN));
  activeSession.setPermissionCheckHandler((contents,permission,origin,details)=>{
   // `origin` arrives as a URL (Electron states it as the requesting origin, with a trailing
   // slash), so it is normalised before it is compared with the server this window is on: a raw
   // string comparison refused every check on the connected server, which is why a page's own
   // getUserMedia could only ever fail.
   let from='';try{from=new URL(String(origin)).origin;}catch{from='';}
+  if (permission === 'media' && isVoiceFrame(from)) {
+   return details?.mediaType === 'audio' && voiceGranted;
+  }
   // THE CAMERA DOCUMENT IS THIS APP'S OWN FILE, not the server's origin: the device lives in
   // desktop/capture.html so that a page load cannot take it away (see `feedCaptureWindow`). It is
   // named here by its exact path, so no other local page can borrow the permission.
@@ -1115,6 +1121,16 @@ async function connect(){
  activeSession.setPermissionRequestHandler(async(contents,permission,answer,details)=>{
   const requested=String(details.requestingUrl||contents.getURL()||'');
   let origin;try{origin=new URL(requested).origin;}catch{return answer(false);}
+  if (permission === 'media' && isVoiceFrame(origin)) {
+   const kinds = details.mediaTypes;
+   if (!Array.isArray(kinds) || kinds.length !== 1 || kinds[0] !== 'audio') return answer(false);
+   voicePermission ??= dialog.showMessageBox(win, {
+    type: 'question', buttons: ['Allow', 'Deny'], defaultId: 1, cancelId: 1,
+    title: 'Voice messages', message: 'Allow e-app to use your microphone for voice messages?',
+    detail: config.server,
+   }).then(result => { voiceGranted = result.response === 0; return voiceGranted; }).catch(() => false);
+   return answer(await voicePermission);
+  }
   const fromCapture=requested===pathToFileURL(captureFile).href;
   if((origin!==config.server&&!fromCapture)||!['media','notifications','display-capture','clipboard-sanitized-write','fullscreen'].includes(permission))return answer(false);
   if(['fullscreen','clipboard-sanitized-write'].includes(permission))return answer(true);
