@@ -152,7 +152,7 @@ test('the client’s hardening is unchanged, and the shell is same-origin', () =
   // is the one addition and it does not add Node to a frame: it runs this app's own preload in
   // the instance pages the chrome frames, which is how the server's own handoff/sign-out reach
   // the main process at all (measured 2026-11-09: `bridge: undefined` inside /account).
-  assert.match(source, /const preferences=\(ses\)=>\(\{session:ses,preload:path\.join\(__dirname,'preload\.cjs'\),nodeIntegration:false,contextIsolation:true,sandbox:true,webSecurity:true,webviewTag:false,nodeIntegrationInSubFrames:true,allowRunningInsecureContent:false\}\);/);
+  assert.match(source, /const preferences=\(ses\)=>\(\{session:ses,preload:path\.join\(__dirname,'preload\.cjs'\),nodeIntegration:false,contextIsolation:true,sandbox:true,webSecurity:true,webviewTag:false,nodeIntegrationInSubFrames:true,allowRunningInsecureContent:false,plugins:true\}\);/);
   assert.match(source, /current\.webContents\.setWindowOpenHandler\(\(\{url\}\)=>\{void openExternal\(url\);return \{action:'deny'\};\}\);/);
   // The shell is fetched from the SAME origin the window is already on, so no new origin, permission
   // or preload surface is created for it: the permission handlers still name `config.server`.

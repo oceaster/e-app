@@ -980,7 +980,8 @@ function dexterInbox(contents,frame,frameUrl){
 // default the preload runs only in the main frame, so every framed page fell back to the sign-in
 // form (measured 2026-11-09: `bridge: undefined` inside /account). Subframe preloads are isolated
 // and sandboxed, and every bridge handler still checks the frame's origin in the main process.
-const preferences=(ses)=>({session:ses,preload:path.join(__dirname,'preload.cjs'),nodeIntegration:false,contextIsolation:true,sandbox:true,webSecurity:true,webviewTag:false,nodeIntegrationInSubFrames:true,allowRunningInsecureContent:false});
+// `plugins` is Chromium's built-in PDF viewer, so a PDF in Messenger opens in the app instead of downloading.
+const preferences=(ses)=>({session:ses,preload:path.join(__dirname,'preload.cjs'),nodeIntegration:false,contextIsolation:true,sandbox:true,webSecurity:true,webviewTag:false,nodeIntegrationInSubFrames:true,allowRunningInsecureContent:false,plugins:true});
 // THE CHOOSER HAS NO STATE TO KEEP, so raising the connection closes it rather than hiding it — and
 // a window that is already gone must not make that throw inside an IPC handler.
 function closeChooser(){if(setup&&!setup.isDestroyed())setup.close();chooserHides=null;}

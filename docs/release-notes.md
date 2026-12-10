@@ -1,1 +1,1 @@
-Use the microphone button in Messenger or Agent Harness to record a voice message. e-app asks separately for voice-message microphone access. You can listen to a recording or discard it before sending.
+Messenger opens PDFs, videos, audio, images and text files in the app. Select a file to view it, or download it from the viewer.
