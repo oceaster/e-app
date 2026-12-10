@@ -233,45 +233,39 @@ test('an engine started under a trusted origin stops when that window navigates 
 
 /* ------------------------------------------------------------------ the two files Electron loads */
 
-test('main.cjs creates the engine with a LIVE trust list and adopts an orphan at boot', () => {
+test('main.cjs creates a desktop-only engine and recovers its process at boot', () => {
   const main = read('desktop/main.cjs');
   // The app loads the engine through the one debug-aware resolver: the bundle in production, the
   // readable sources in debug (desktop/debug.cjs's `engineEntry`).
   assert.match(main, /const \{createLocalAI,userFailure,detailFor,redact\}=require\(ENGINE_ENTRY\.require\)/);
   assert.match(main, /const ENGINE_ENTRY=engineEntry\(\{debug:DEBUG_MODE,base:__dirname\}\)/);
-  assert.match(main, /localAI=createLocalAI\(\{app,ipcMain,BrowserWindow,debug:DEBUG_MODE,trustedOrigins:\(\)=>\[config\.server\]\.filter\(Boolean\)\}\)/,
-    'trustedOrigins must be a FUNCTION reading config.server, not a snapshot of it');
+  assert.match(main, /localAI=createLocalAI\(\{[\s\S]*?wireIpc:false/, 'the connected server cannot control the engine');
   assert.match(main, /await localAI\.recover\(\)/, 'a crash may leave an engine holding VRAM: adopt or kill it at boot');
-  assert.match(main, /localAI\?\.syncTrust\(\)/, 'switching servers must retire the engine of the old one');
 });
 
-test('the preload bridge is ONE self-contained block: only electron, no relative require', () => {
+test('only the app-owned Dexter preload can access private conversation IPC', () => {
   const preload = read('desktop/preload.cjs');
-  const vendored = fs.readFileSync(path.join(MODULE, 'dev', 'preload-block.cjs'), 'utf8');
-  assert.ok(preload.includes(vendored.trim()), 'the block shipped in preload.cjs is not the block the module documents');
-  assert.ok(!/require\(['"]\.{1,2}\//.test(preload), 'a sandboxed preload cannot resolve a relative require');
-  const requires = [...preload.matchAll(/require\((['"])([^'"]+)\1\)/g)].map((m) => m[2]);
-  assert.deepStrictEqual([...new Set(requires)], ['electron'], `preload requires ${requires.join(', ')}`);
-  assert.match(vendored, /contextBridge\.exposeInMainWorld\('localAI'/);
-  assert.match(vendored, /if \(!trusted\) return;/, 'an untrusted document must get nothing at all');
-  assert.match(vendored, /sendSync\('localai:isTrusted'\)/, 'trust is asked of main, never assumed from the URL');
+  const boundary = preload.indexOf('const chromeDocument=');
+  const dexter = preload.slice(0, boundary);
+  const remote = preload.slice(boundary);
+  assert.match(remote, /sendSync\('dexter:url'\)/);
+  assert.doesNotMatch(remote, /localai:|dexter:(history|send|chunk|stop)/);
+  assert.match(dexter, /location\.protocol==='e-app-dexter:'/);
+  assert.match(dexter, /invoke\('dexter:history'\)/);
+  assert.match(dexter, /invoke\('dexter:send'/);
+  const requires = [...preload.matchAll(/require\((['"])([^'"]+)\1\)/g)].map(match => match[2]);
+  assert.deepStrictEqual([...new Set(requires)], ['electron']);
   // Both files must PARSE: a claimed gate is not a run.
   for (const file of ['desktop/main.cjs', 'desktop/preload.cjs']) {
     execFileSync(process.execPath, ['--check', path.join(ROOT, file)], { stdio: 'pipe' });
   }
 });
 
-test('the module ships no UI of its own, and the app gained no window or page', () => {
+test('the engine module ships no UI of its own', () => {
   const files = fs.readdirSync(SRC);
   for (const name of files) {
     assert.ok(!/\.(html?|css|mjs|jsx|tsx|svg|png)$/i.test(name), `${name} is a user-visible asset in the engine module`);
   }
-  const main = read('desktop/main.cjs');
-  const created = (main.match(/new BrowserWindow\(/g) || []).length;
-  assert.strictEqual(created, 3, `main.cjs creates ${created} windows; the engine must not add one`);
-  assert.ok(!/localAI.*BrowserWindow/.test(main.replace(/localAI=createLocalAI\(\{[^}]*\}\)/, '')));
-  const block = fs.readFileSync(path.join(MODULE, 'dev', 'preload-block.cjs'), 'utf8');
-  assert.ok(!/document\.|createElement|appendChild|insertAdjacentHTML/.test(block), 'the bridge must paint nothing');
 });
 
 test('the model is ALWAYS a local path: -m, never -hf, anywhere in the module', () => {

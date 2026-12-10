@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; base-uri 'none'; form-action 'none'">
+  <title>Dexter</title>
+  <script src="dexter.mjs" type="module"></script>
+  <link rel="stylesheet" href="dexter.css">
+</head>
+<body>
+  <header>
+    <div><h1>Dexter</h1><p>Private · On this device</p></div>
+    <button type="button" id="share-reply" disabled>Share reply</button>
+  </header>
+  <main id="conversation" aria-label="Conversation"></main>
+  <form id="share" hidden>
+    <label for="channel">Agent channel</label>
+    <select id="channel" required></select>
+    <label for="shared-text">Message to share</label>
+    <textarea id="shared-text" rows="3" maxlength="8000" required></textarea>
+    <p id="share-status" role="status" aria-live="polite"></p>
+    <div class="composer">
+      <button type="submit" disabled>Post to channel</button>
+      <button type="button" id="cancel-share">Cancel</button>
+    </div>
+  </form>
+  <form id="chat">
+    <p id="status" role="status"></p>
+    <progress id="download-progress" aria-label="Model download" hidden></progress>
+    <label for="message">Message Dexter</label>
+    <div class="composer">
+      <textarea id="message" rows="2" maxlength="8000" required></textarea>
+      <button type="submit" disabled>Send</button>
+      <button type="button" id="download" hidden>Download model</button>
+      <button type="button" id="stop" hidden>Stop</button>
+    </div>
+  </form>
+</body>
+</html>

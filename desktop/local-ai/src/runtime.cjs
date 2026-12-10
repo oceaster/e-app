@@ -110,6 +110,7 @@ class Runtime extends EventEmitter {
         try {
           await this._launch(p, launch);
           this.diag.vramAfter = await this._vram();
+          if (this._cancelled) throw err('cancelled', 'Local engine start cancelled');
           this._finishKv(p);
           this.setState('ready', { plan: this.plan });
           this._watchAdopted();
@@ -131,6 +132,7 @@ class Runtime extends EventEmitter {
 
   async _launch(plan, { binaryPath, modelArgs, cfg, env = {}, overrides, family }) {
     const port = await freePort();
+    if (this._cancelled) throw err('cancelled', 'Local engine start cancelled');
     const apiKey = crypto.randomBytes(16).toString('hex');
     this._secret = apiKey;
     this.head = []; this.tail = []; this._kvSummary = 0; this._kvBuffers = 0;

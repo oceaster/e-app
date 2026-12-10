@@ -124,7 +124,7 @@ async function loadManifest({ manifest, manifestUrl, cacheFile }) {
   }
 }
 
-function createLocalAI({ app, ipcMain, BrowserWindow, config = {}, manifest, manifestUrl, trustedOrigins = [], allowInsecureHttp = false, wireIpc = true, exec, probe, debug = false }) {
+function createLocalAI({ app, ipcMain, BrowserWindow, config = {}, manifest, manifestUrl, bundledRoot, onProgress, trustedOrigins = [], allowInsecureHttp = false, wireIpc = true, exec, probe, debug = false }) {
   // `exec` and `probe` exist for ONE reason: a test must be able to drive this whole stack (probes ->
   // planner -> tiers) against a synthetic machine, because no test in this repository may read the
   // hardware of the computer it happens to run on. `probe` carries a machine's platform/arch/os, which
@@ -153,6 +153,7 @@ function createLocalAI({ app, ipcMain, BrowserWindow, config = {}, manifest, man
   const serial = (fn) => { const r = chain.then(fn); chain = r.catch(() => {}); return r; };
 
   const broadcast = (ch, payload) => {
+    if (!wireIpc) return;
     for (const w of BrowserWindow.getAllWindows()) {
       try { if (!w.isDestroyed()) w.webContents.send(ch, payload); } catch { /* closing */ }
     }
@@ -162,8 +163,11 @@ function createLocalAI({ app, ipcMain, BrowserWindow, config = {}, manifest, man
   async function getStore() {
     if (store) return store;
     const m = await loadManifest(data);
-    store = new Store({ dir: dataDir, manifest: m, allowInsecureHttp, ids: cfg.ids });
-    store.on('progress', (p) => broadcast('localai:progress', p));
+    store = new Store({ dir: dataDir, manifest: m, allowInsecureHttp, ids: cfg.ids, bundledRoot });
+    store.on('progress', p => {
+      broadcast('localai:progress', p);
+      onProgress?.(p);
+    });
     manifestState = { state: 'ready', reason: null };
     return store;
   }
@@ -171,6 +175,13 @@ function createLocalAI({ app, ipcMain, BrowserWindow, config = {}, manifest, man
   /** The store if the manifest is readable, else null plus a NAMED state: capabilities never throws. */
   async function storeOrNull() {
     try { return await getStore(); } catch (e) { manifestState = { state: 'unavailable', reason: e.message }; return null; }
+  }
+
+  function hardwareForPacks(hw, storeNow) {
+    if (!bundledRoot || !storeNow) return hw;
+    return { ...hw, gpus: hw.gpus.filter(gpu => {
+      try { storeNow.variant(gpu.backend); return true; } catch { return false; }
+    }) };
   }
 
   /* ---- trust: a live list, re-evaluated on every call ---- */
@@ -226,13 +237,20 @@ function createLocalAI({ app, ipcMain, BrowserWindow, config = {}, manifest, man
   }
 
   const api = {
+    async modelDownloadBytes(quant) {
+      const storeNow = await getStore();
+      const model = storeNow.inventory()[quant];
+      if (!model) throw Error('E_MODEL: the local model is unavailable');
+      return model.installed ? 0 : model.bytes;
+    },
+
     /** What this machine can hold. Never throws; an unreadable manifest is a named state. */
     async capabilities() {
       const storeNow = await storeOrNull();
       const hw = withOwnVramBack(await probeHardware());
       lastHw = hw;
       const inv = storeNow ? storeNow.inventory() : {};
-      const tiers = planAll(hw, cfg, inv).map((plan) => {
+      const tiers = planAll(hardwareForPacks(hw, storeNow), cfg, inv).map((plan) => {
         if (!plan.ok) return plan;
         const download = { engineBytes: null, modelBytes: (inv[plan.quant] && inv[plan.quant].bytes) || null, state: manifestState.state };
         if (storeNow) {
@@ -255,26 +273,31 @@ function createLocalAI({ app, ipcMain, BrowserWindow, config = {}, manifest, man
 
     start(tier, ctxOwner) {
       return serial(async () => {
+        const signal = ctxOwner?.signal;
+        signal?.throwIfAborted();
         const storeNow = await getStore();
         await runtime.stop();                     // measure free VRAM WITHOUT our own engine
         const hw = await detect({ cfg });
+        signal?.throwIfAborted();
         lastHw = hw;
-        const plan = planTier(Number(tier), hw, cfg, storeNow.inventory());
+        const plan = planTier(Number(tier), hardwareForPacks(hw, storeNow), cfg, storeNow.inventory());
         if (!plan.ok) throw new Error(`Tier ${tier} is not available on this computer: ${plan.reason}`);
         abort = new AbortController();
+        const installSignal = signal ? AbortSignal.any([signal, abort.signal]) : abort.signal;
         runtime.setState('installing', { plan, error: null });
         try {
-          await storeNow.ensureEngine(plan.backend, { signal: abort.signal });
-          await storeNow.ensureModel(plan.quant, { signal: abort.signal });
+          await storeNow.ensureEngine(plan.backend, { signal: installSignal });
+          await storeNow.ensureModel(plan.quant, { signal: installSignal });
         } catch (e) {
           runtime.note(`install failed: ${detailFor(e, debug)}`);
           runtime.setState('error', { error: e.message });
           throw e;
         }
-        if (abort.signal.aborted) { runtime.setState('stopped'); return runtime.status(); }
+        if (installSignal.aborted) { runtime.setState('stopped'); return runtime.status(); }
         let engine;
         try { engine = await storeNow.verifyEngine(plan.backend); } catch (e) { runtime.note(`engine refused: ${detailFor(e, debug)}`); runtime.setState('error', { error: e.message }); throw e; }
-        if (ctxOwner) setOwner(ctxOwner.sender, ctxOwner.origin);
+        installSignal.throwIfAborted();
+        if (ctxOwner?.sender) setOwner(ctxOwner.sender, ctxOwner.origin);
         // THE ENGINE'S OWN METADATA COMES FROM THE MANIFEST, not from this bundle: `launchData()` is
         // validated at manifest parse (E_MANIFEST names the missing field), so a launch can never fall
         // back to a hard-coded family or an empty --override-kv.

@@ -288,8 +288,16 @@ function cpuFallback(tier, hw, cfg, inv, label) {
   if (!hw.cpu || hw.cpu.logical < m.logicalCores) return no(tier, `needs >= ${m.logicalCores} logical cores (found ${(hw.cpu && hw.cpu.logical) || 0})`);
   const room = ramRoom(cfg, hw, cfg.memory.cpuT1.ramFraction);
   const threads = Math.max(1, Math.floor(hw.cpu.logical * cfg.memory.cpuT1.threadFraction));
-  const loops = cfg.loops[tier];
-  const chosen = chooseQuant(cfg, inv, { allowed: cfg.quant.t1, room, loops, candidates: cfg.candidates.default, minCtx: cfg.ctx.min[tier], targetCtx: cfg.ctx.target[tier] });
+  const boost = cfg.tier1.cpuBoost;
+  const boosted = boost && hw.cpu.logical >= boost.cores && room >= boost.bytes;
+  let loops = boosted ? boost.loops : cfg.loops[tier];
+  const choose = () => chooseQuant(cfg, inv, { allowed: cfg.quant.t1, room, loops,
+    candidates: cfg.candidates.default, minCtx: cfg.ctx.min[tier], targetCtx: cfg.ctx.target[tier] });
+  let chosen = choose();
+  if (!chosen.ok && boosted) {
+    loops = cfg.loops[tier];
+    chosen = choose();
+  }
   if (!chosen.ok) return no(tier, `needs >= ${fmt(chosen.needsBytes)} GiB of RAM budget for ${label} (found ${fmt(room)} GiB)`);
   return {
     ...plan,
@@ -433,11 +441,12 @@ function buildServerArgs(plan, { port, apiKey, cfg, overrides } = {}) {
     '-c', String(plan.ctx * np), '-np', String(np),
     '-ngl', plan.backend === 'cpu' ? '0' : '999', // virtual layers (192 at 4 loops): a small -ngl silently offloads part of the model
     '-t', String(plan.threads), '--threads-batch', String(plan.threads),
-    '-fa', 'on', '-ctk', plan.kvq, '-ctv', plan.kvq, '--no-context-shift',
+    '-fa', cfg.server.flashAttention, '-ctk', plan.kvq, '-ctv', plan.kvq, '--no-context-shift',
     '--override-kv', `${keys.loops}=int:${plan.loops},${keys.cache}=str:${plan.cache}`,
     ...cfg.server.baseArgs,
   ];
   if (cfg.server.swaFull) args.push('--swa-full');
+  if (cfg.server.modelName) args.push('--alias', cfg.server.modelName);
   if (plan.tensorSplit) args.push('--tensor-split', plan.tensorSplit.join(','));
   if (plan.nkvo) args.push('-nkvo');
   return args;

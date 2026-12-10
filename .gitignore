@@ -3,3 +3,4 @@ release/
 .openai/
 *.log
 release-debug/
+desktop/local-ai/dist/runtime/

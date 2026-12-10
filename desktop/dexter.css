@@ -1,0 +1,78 @@
+:root {
+  color-scheme: dark;
+  --background: #0d2029;
+  --panel: #152e38;
+  --ink: #f2f8fa;
+  --muted: #a8c3cb;
+  --border: #38545d;
+  --accent: #9de4dc;
+  --accent-ink: #102a30;
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+  --background: #eef2f9;
+  --panel: #fff;
+  --ink: #142833;
+  --muted: #526773;
+  --border: #b5c8d1;
+  --accent: #19545b;
+  --accent-ink: #fff;
+}
+
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  height: 100dvh;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  background: var(--background);
+  color: var(--ink);
+  font: 15px/1.5 system-ui, sans-serif;
+}
+
+header, form { padding: 1rem clamp(1rem, 4vw, 2.5rem); }
+header { border-bottom: 1px solid var(--border); display: flex; gap: 0.75rem; align-items: center; justify-content: space-between; }
+header h1 { margin: 0; font-size: 1.5rem; }
+header p, #status { margin: 0; color: var(--muted); }
+main { overflow-y: auto; padding: 1.25rem clamp(1rem, 4vw, 2.5rem); }
+article {
+  width: fit-content;
+  max-width: min(85%, 65ch);
+  margin-bottom: 0.9rem;
+  padding: 0.65rem 0.9rem;
+  border: 1px solid var(--border);
+  border-radius: 0.9rem;
+  background: var(--panel);
+  overflow-wrap: anywhere;
+}
+article.sent { margin-inline-start: auto; }
+article p { margin: 0.15rem 0 0; white-space: pre-wrap; }
+article p:empty { display: none; }
+article strong, label { font-size: 0.85rem; color: var(--muted); }
+form { border-top: 1px solid var(--border); }
+#share:not([hidden]) { grid-row: 3; display: grid; gap: 0.4rem; }
+body:has(#share:not([hidden])) #chat { display: none; }
+#share-status { margin: 0; color: var(--muted); }
+#share-status:empty { display: none; }
+#share :is(select, textarea) { width: 100%; }
+#status:not(:empty) { margin-bottom: 0.5rem; }
+progress { width: 100%; accent-color: var(--accent); }
+.composer { display: flex; align-items: flex-end; gap: 0.5rem; margin-top: 0.25rem; }
+textarea, button, select { font: inherit; border-radius: 0.55rem; }
+textarea {
+  flex: 1;
+  min-width: 0;
+  max-height: 25vh;
+  padding: 0.5rem 0.65rem;
+  resize: vertical;
+  border: 1px solid var(--border);
+  background: var(--panel);
+  color: var(--ink);
+}
+button { padding: 0.5rem 0.75rem; border: 1px solid transparent; background: var(--accent); color: var(--accent-ink); }
+button:disabled { opacity: 0.55; }
+button:not(:disabled) { cursor: pointer; }
+button:is(#stop, #share-reply, #cancel-share), select { border: 1px solid var(--border); background: var(--panel); color: var(--ink); }
+select { padding: 0.45rem 0.65rem; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }

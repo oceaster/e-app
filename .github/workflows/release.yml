@@ -18,7 +18,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest]
+        os: [ubuntu-22.04, windows-latest]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v6
@@ -62,6 +62,9 @@ jobs:
           fi
       - if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y libarchive-tools xvfb
+      - name: Build the pinned desktop inference runtime
+        timeout-minutes: 20
+        run: npm run build:dexter-runtime
       - name: Exercise server management and account controls in Electron
         if: runner.os == 'Linux' && steps.test-policy.outputs.skip != 'true'
         timeout-minutes: 3

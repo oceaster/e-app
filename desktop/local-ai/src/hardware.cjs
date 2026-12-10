@@ -35,6 +35,7 @@
  *     streaming:{ active, processes }, probes:[{ name, ok, ms, error }] }
  */
 const os = require('os');
+const fs = require('node:fs/promises');
 const { execFile } = require('child_process');
 
 const MiB = 1024 ** 2;
@@ -530,7 +531,13 @@ async function detect(options = {}) {
 
   const cpus = Array.isArray(info.cpus) ? info.cpus : [];
   const ramTotal = Number(info.totalmem) || 0;
-  const ramFree = Number(info.freemem) || 0;
+  let ramFree = Number(info.freemem) || 0;
+  if (!options.os && platform === 'linux') {
+    // Linux can reclaim its filesystem cache. freemem() omits that capacity.
+    const meminfo = await fs.readFile('/proc/meminfo', 'utf8').catch(() => '');
+    const available = /^MemAvailable:\s+(\d+) kB$/m.exec(meminfo);
+    if (available) ramFree = Number(available[1]) * 1024;
+  }
 
   const build = PLATFORM_PROBES[platform] || PLATFORM_PROBES.linux;
   const results = await Promise.all(build(call));

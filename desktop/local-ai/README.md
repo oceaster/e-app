@@ -22,26 +22,31 @@ answer.
 sources build. Ids carry the whole naming scheme (`m1`, `q1..q4`, `b0..b4`, `en`, `e1`), and the
 manifest we serve is keyed by them.
 
-## Wire-up (already done in this app)
+## Dexter in e-app
 
-1. **Main** (`desktop/main.cjs`): `createLocalAI({app, ipcMain, BrowserWindow, trustedOrigins})`,
+Dexter's inbox entry uses the Harness conversation pane. An isolated app-owned protocol serves the chat document, and the desktop main process holds history, inference requests and engine credentials. History is stored per Easter Company account id on this device. Sign-out, PIN lock and leaving the connection end access to the chat.
+
+The e-app release workflow builds the pinned CPU runtime for Linux and Windows x64. Dexter offers a one-time download of the [upstream Q5_K_M checkpoint](https://huggingface.co/nvidia/NVIDIA-Nemotron-Labs-Dory1.0-4B-GGUF/tree/df53755cb8741843af8e019e088819fbef17e29b). Its manifest pins the checkpoint and the engine files by size and SHA-256. The model uses one inference slot and two loops by default. On a machine with at least 12 logical cores and a 24 GiB memory budget, the planner uses four loops when they fit.
+
+For a local desktop build, run `npm run build:dexter-runtime` before packaging. A development build can also read a compatible artifact manifest from `E_APP_DEXTER_MANIFEST`. The packaged app uses the manifest it ships.
+
+**Share reply** opens an editable draft and lists the person's writable agent channels. The server resolves the author as `Dexter ({owner_username})` from the bound account. Only the selected message is posted to the shared history.
+
+## Engine interface
+
+1. **Main** (`desktop/main.cjs`): `createLocalAI({app, manifest, wireIpc: false})`,
    then `await localAI.recover()` once at boot (adopts a healthy orphan engine from a crash, or kills
-   it). `trustedOrigins` is a FUNCTION read live on every call, so it follows the server the person
-   connected to; `syncTrust()` retires the engine when they switch.
-2. **Preload** (`desktop/preload.cjs`): one self-contained block — `preload-block.cjs` — requiring
-   only `electron`. A sandboxed preload cannot resolve a relative require, so the bridge asks main
-   for trust synchronously (`localai:isTrusted`) and exposes `window.localAI` only when the answer is
-   yes. It parses nothing and paints nothing.
-3. **Manifest** (served by us): `{engine:{version, build, features:["dory"],
+   it). Dexter calls the resulting API from the main process.
+2. **Manifest** (trusted local input): `{engine:{version, build, features:["dory"],
    platforms:{"win32-x64-cuda":{files:[{name,url,sha256,size}]}, "win32-x64-vulkan":{…},
    "linux-x64-rocm":{…}, "darwin-arm64-metal":{…}, "…-cpu":{…}}}, models:{Q8_0:{name,url,sha256,size}}}`
    Every file is sha256-pinned, names must be basenames, https only, and the engine binary must pass
    `--version` carrying the pinned Dory commit or it is refused.
 
-Web page: `localAI.capabilities()` → `{hardware, manifest, tiers}` where each tier is a plan with
+Main process: `localAI.capabilities()` → `{hardware, manifest, tiers}` where each tier is a plan with
 `placement` + `why` or a refusal with `reason`; `localAI.start(tier)`, `localAI.endpoint()` →
-`{baseUrl, apiKey}` (an OpenAI-compatible base URL; the page's CSP needs `connect-src
-http://127.0.0.1:*`), `onStatus`, `onProgress`, `diagnostics()`, `selfTest()`.
+`{baseUrl, apiKey}` for the loopback service. Dexter's renderer receives streamed reply text through
+the app preload's local-document branch.
 
 ## Tiers are CAPABILITY CLASSES, not hardware
 
@@ -113,7 +118,7 @@ code/tech/design". So the app loads `desktop/local-ai/bundle/index.cjs`, built b
 silently run a different model configuration. Consequence: `grep -E 'dory|<family>|num_loops'` of
 `desktop/local-ai/dist/local-ai.cjs` extracted from a packed `app.asar` returns nothing.
 
-The manifest these fields belong to (served by e-server, not written yet):
+The desktop preview reads these fields from its local artifact manifest:
 
 ```json
 { "engine": { "version": "…", "build": "<pinned build id>",

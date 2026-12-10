@@ -137,6 +137,7 @@ module.exports = {
   },
 
   server: {
+    flashAttention: 'on',
     startTimeoutMs: 300000,
     healthIntervalMs: 500,
     parallel: 2, // -np: a long agent turn must not block the person's chat

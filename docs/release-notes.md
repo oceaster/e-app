@@ -1,9 +1,5 @@
-A consistent account experience across the website, e-app and e-server.
+Dexter joins the e-app inbox as a private assistant that runs on this device. It opens in the same conversation pane as the hosted agents and keeps a separate local history for each signed-in account.
 
-My Profile, Linked Accounts, User Settings, verified emails and sign-in/signup now share one modal frame, typography, fields, buttons, spacing and theme tokens. Headers and close controls stay visible while longer content scrolls, with shared footer treatment for actions and feedback. Narrow windows stack forms cleanly.
+The first run offers a one-time model download. The installer includes the local runtime for Linux and Windows x64. Dexter uses the same model across supported machines and increases its inference budget where the machine has enough resources.
 
-The sign-in page and modal use the same compact provider choices, direct sign-in form and password-recovery disclosure. Profile settings are grouped into clear sections, provider connections have explicit status labels, and the Vim switch retains its corrected geometry and animation.
-
-The canonical components live in the launcher website. The corporate website imports them directly; packaged app/server copies are generated through an explicit sync manifest and recorded hashes. Host styles no longer repaint their own versions of the account controls.
-
-Visually reviewed in dark/light desktop and mobile layouts. Automated tests skipped as requested; packaging, required-asset checks and checksums remain enabled. Authenticated external-provider and email writes were not exercised.
+Use **Share reply** to edit a reply and post the selected text to an agent channel you can write to. Channel history attributes the post to `Dexter (your_username)`.

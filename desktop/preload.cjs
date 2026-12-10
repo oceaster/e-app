@@ -1,5 +1,23 @@
 'use strict';
 const {contextBridge,ipcRenderer}=require('electron');
+if(location.protocol==='e-app-dexter:' && location.host==='chat' && location.pathname==='/dexter.html'){
+ contextBridge.exposeInMainWorld('dexter',{
+  history:()=>ipcRenderer.invoke('dexter:history'),
+  setup:()=>ipcRenderer.invoke('dexter:setup'),
+  prepare:()=>ipcRenderer.invoke('dexter:prepare'),
+  send:text=>ipcRenderer.invoke('dexter:send',text),
+  stop:()=>ipcRenderer.invoke('dexter:stop'),
+  channels:()=>ipcRenderer.invoke('dexter:channels'),
+  share:data=>ipcRenderer.invoke('dexter:share',data),
+  onChunk:callback=>{ipcRenderer.on('dexter:chunk',(_event,text)=>callback(text));},
+  onProgress:callback=>{ipcRenderer.on('dexter:progress',(_event,value)=>callback(value));}
+ });
+ window.addEventListener('pagehide',()=>ipcRenderer.send('dexter:detach'),{once:true});
+ for(const kind of ['keydown','pointerdown']){
+  window.addEventListener(kind,()=>ipcRenderer.send('dexter:activity'),{passive:true});
+ }
+ return;
+}
 const chromeDocument=location.protocol!=='file:'&&location.pathname==='/desktop/chrome/';
 if(location.protocol==='file:'||chromeDocument){
  contextBridge.exposeInMainWorld('eServerSetup',{
@@ -435,48 +453,11 @@ button:focus-visible { outline: 2px solid var(--build-ink); outline-offset: 1px;
  for(const kind of ['keydown','pointerdown','input'])window.addEventListener(kind,()=>{if(Date.now()-last>300){last=Date.now();ipcRenderer.send('client:activity');}},{capture:true,passive:true});
 }
 
-// ===== local-ai bridge — THIS WHOLE BLOCK GOES INSIDE desktop/preload.cjs =====================
-// Self-contained on purpose: it requires only 'electron' (contextBridge + ipcRenderer), declares
-// nothing at module scope, and returns early when this document is not on a trusted e-server. That
-// shape is what makes it safe in a `sandbox: true` preload, where a relative module import would not
-// resolve at all: a sandboxed preload runs in an isolated world with no filesystem of its own, so the
-// main-process module (desktop/local-ai/index.cjs) is reached through IPC and never by requiring it.
-//
-// THE TRUST ANSWER IS ASKED, NOT ASSUMED. `localai:isTrusted` is a synchronous question to the main
-// process, which compares this frame's origin against the trusted list it reads LIVE on every call —
-// so switching e-servers needs no preload change, and a page that is not the person's e-server never
-// gets a bridge at all. The two listeners are the only push channels and each returns its own
-// unsubscribe, so a page that reloads cannot stack handlers.
-(() => {
-  const { contextBridge, ipcRenderer } = require('electron');
-  let trusted = false;
-  try { trusted = ipcRenderer.sendSync('localai:isTrusted') === true; } catch (_) { /* main not ready */ }
-  if (!trusted) return;
-
-  // THIS IS A BRIDGE AND NOTHING ELSE: no parsing, no painting, no policy. A sandboxed preload is a
-  // security surface (desktop/bridge.test.cjs pins what it may mention), so anything that reads an
-  // engine answer belongs to the main process — local-ai/context-window.cjs is where that lives.
-  contextBridge.exposeInMainWorld('localAI', {
-    capabilities: () => ipcRenderer.invoke('localai:capabilities'),
-    start: (tier) => ipcRenderer.invoke('localai:start', tier),
-    stop: () => ipcRenderer.invoke('localai:stop'),
-    status: () => ipcRenderer.invoke('localai:status'),
-    endpoint: () => ipcRenderer.invoke('localai:endpoint'),     // { baseUrl, apiKey } or null
-    diagnostics: () => ipcRenderer.invoke('localai:diagnostics'),
-    selfTest: () => ipcRenderer.invoke('localai:selftest'),
-    onStatus: (cb) => {
-      const listener = (_event, status) => cb(status);
-      ipcRenderer.on('localai:status', listener);
-      return () => ipcRenderer.removeListener('localai:status', listener);
-    },
-    onProgress: (cb) => {
-      const listener = (_event, progress) => cb(progress);
-      ipcRenderer.on('localai:progress', listener);
-      return () => ipcRenderer.removeListener('localai:progress', listener);
-    },
-  });
-})();
-// ===== end local-ai bridge ==================================================================
+// The Harness receives the address of Dexter's isolated pane and lays it out like any conversation.
+if(!process.isMainFrame&&(location.pathname==='/'||location.pathname.startsWith('/_agent-harness/'))){
+ const url=ipcRenderer.sendSync('dexter:url');
+ if(url)contextBridge.exposeInMainWorld('eAppDexter',{url});
+}
 
 
 // ===== media file bridge ===================================================================

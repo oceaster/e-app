@@ -6,15 +6,15 @@ const crypto = require('crypto');
 const https = require('https');
 const http = require('http');
 
-function request(url, { headers, allowInsecure }, redirects = 5) {
+function request(url, { headers, allowInsecure, signal }, redirects = 5) {
   return new Promise((resolve, reject) => {
     const u = new URL(url);
     if (u.protocol !== 'https:' && !(allowInsecure && u.protocol === 'http:')) return reject(new Error(`E_INSECURE: ${u.protocol} is not allowed`));
-    const req = (u.protocol === 'https:' ? https : http).get(u, { headers }, (res) => {
+    const req = (u.protocol === 'https:' ? https : http).get(u, { headers, signal }, (res) => {
       if ([301, 302, 303, 307, 308].includes(res.statusCode) && res.headers.location) {
         res.resume();
         if (!redirects) return reject(new Error('too many redirects'));
-        return resolve(request(new URL(res.headers.location, u).toString(), { headers, allowInsecure }, redirects - 1));
+        return resolve(request(new URL(res.headers.location, u).toString(), { headers, allowInsecure, signal }, redirects - 1));
       }
       return resolve(res);
     });
@@ -50,8 +50,7 @@ async function downloadVerified({ url, dest, sha256, size, onProgress, allowInse
   }
 
   if (have < size) {
-    const res = await request(url, { headers: have ? { Range: `bytes=${have}-` } : {}, allowInsecure });
-    if (signal) signal.addEventListener('abort', () => res.destroy(new Error('aborted')), { once: true });
+    const res = await request(url, { headers: have ? { Range: `bytes=${have}-` } : {}, allowInsecure, signal });
     if (res.statusCode === 200 && have > 0) { have = 0; hash = crypto.createHash('sha256'); } // server ignored Range
     else if (res.statusCode !== 200 && res.statusCode !== 206) { res.resume(); throw new Error(`E_DOWNLOAD: HTTP ${res.statusCode}`); }
 

@@ -24,12 +24,13 @@ const isWin = process.platform === 'win32';
 const IDS = DEFAULT_IDS;
 const EXE = isWin ? IDS.binary.win32 : IDS.binary.unix;
 
-function validateManifest(m, { allowInsecure = false } = {}) {
+function validateManifest(m, { allowInsecure = false, bundledRoot } = {}) {
   const bad = (x) => { throw new Error(`E_MANIFEST: ${x}`); };
-  const file = (f, where) => {
+  const file = (f, where, platformPack = false) => {
     if (!f || !SAFE_NAME.test(f.name || '')) bad(`${where}: unsafe file name`);
     if (!/^[0-9a-f]{64}$/i.test(f.sha256 || '')) bad(`${where}: sha256`);
     if (!Number.isInteger(f.size) || f.size <= 0) bad(`${where}: size`);
+    if (f.bundled === true && platformPack && bundledRoot) return;
     let u; try { u = new URL(f.url); } catch { bad(`${where}: url`); }
     if (u.protocol !== 'https:' && !(allowInsecure && u.protocol === 'http:')) bad(`${where}: url must be https`);
   };
@@ -49,21 +50,23 @@ function validateManifest(m, { allowInsecure = false } = {}) {
     if (overrides[field].slice(0, e.family.length + 1) !== `${e.family}.`) bad(`engine.overrides.${field} must belong to engine.family`);
   }
   for (const [k, pack] of Object.entries(e.platforms || {})) {
+    if (!SAFE_NAME.test(k)) bad('unsafe platform key');
     if (!Array.isArray(pack.files) || !pack.files.some((f) => f.name === EXE)) bad(`platform ${k}: no engine binary`);
-    pack.files.forEach((f) => file(f, `platform ${k}`));
+    pack.files.forEach((f) => file(f, `platform ${k}`, true));
   }
   for (const [q, f] of Object.entries(m.models || {})) file(f, `model ${q}`);
   return m;
 }
 
 class Store extends EventEmitter {
-  /** @param {{dir:string, manifest:object, allowInsecureHttp?:boolean}} o */
-  constructor({ dir, manifest, allowInsecureHttp = false, ids = IDS }) {
+  /** @param {{dir:string, manifest:object, allowInsecureHttp?:boolean, bundledRoot?:string}} o */
+  constructor({ dir, manifest, allowInsecureHttp = false, ids = IDS, bundledRoot }) {
     super();
     this.dir = dir;
     this.allowInsecure = allowInsecureHttp;
     this.ids = ids;
-    this.manifest = validateManifest(manifest, { allowInsecure: allowInsecureHttp });
+    this.bundledRoot = bundledRoot;
+    this.manifest = validateManifest(manifest, { allowInsecure: allowInsecureHttp, bundledRoot });
   }
 
   /** The manifest key for one weight build: `model-<id>-<buildid>`, opaque by construction. */
@@ -106,8 +109,16 @@ class Store extends EventEmitter {
     fs.mkdirSync(tmp, { recursive: true });
     let base = 0;
     for (const f of info.pack.files) {
-      await downloadVerified({ url: f.url, dest: path.join(tmp, f.name), sha256: f.sha256, size: f.size, allowInsecure: this.allowInsecure, signal,
-        onProgress: (p) => this.emit('progress', { kind: 'engine', name: f.name, received: base + p.received, total: info.bytes }) });
+      const dest = path.join(tmp, f.name);
+      if (f.bundled && this.bundledRoot) {
+        signal?.throwIfAborted();
+        const data = await fs.promises.readFile(path.join(this.bundledRoot, info.variant, f.name));
+        await fs.promises.writeFile(dest, data);
+        if ((await hashFile(dest)) !== f.sha256.toLowerCase()) throw Error('E_ENGINE_HASH: the packaged runtime does not match its manifest');
+      } else {
+        await downloadVerified({ url: f.url, dest, sha256: f.sha256, size: f.size, allowInsecure: this.allowInsecure, signal,
+          onProgress: (p) => this.emit('progress', { kind: 'engine', name: f.name, received: base + p.received, total: info.bytes }) });
+      }
       base += f.size;
       if (!isWin && (f.exec || f.name === EXE)) fs.chmodSync(path.join(tmp, f.name), 0o755);
     }
@@ -173,6 +184,12 @@ class Store extends EventEmitter {
     if (this.modelInstalled(quant)) return p;
     await downloadVerified({ url: f.url, dest: p, sha256: f.sha256, size: f.size, allowInsecure: this.allowInsecure, signal,
       onProgress: (x) => this.emit('progress', { kind: 'model', name: f.name, received: x.received, total: x.total }) });
+    if (this.bundledRoot) {
+      const notices = path.join(this.bundledRoot, 'notices');
+      for (const name of ['NOTICE-MODEL.md', 'NOTICE-LICENSE.txt']) {
+        await fs.promises.writeFile(path.join(path.dirname(p), name), await fs.promises.readFile(path.join(notices, name)));
+      }
+    }
     const st = fs.statSync(p);
     fs.writeFileSync(`${p}.ok`, JSON.stringify({ size: st.size, mtimeMs: st.mtimeMs, sha256: f.sha256.toLowerCase() }));
     return p;
