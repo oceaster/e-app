@@ -13,13 +13,14 @@ const { Store } = require('../desktop/local-ai/src/store.cjs');
 
 const sha = data => crypto.createHash('sha256').update(data).digest('hex');
 const variant = `${process.platform}-${process.arch}-b0`;
+const EXE = process.platform === 'win32' ? 'en.exe' : 'en';
 
 function pack(root, bytes) {
   fs.mkdirSync(path.join(root, variant), { recursive: true });
-  fs.writeFileSync(path.join(root, variant, 'en'), bytes);
+  fs.writeFileSync(path.join(root, variant, EXE), bytes);
   return {
     engine: { version: 'v1', build: 'abcdef0', family: 'fx', overrides: { loops: 'fx.loops', cache: 'fx.cache' },
-      platforms: { [variant]: { files: [{ name: 'en', size: bytes.length, sha256: sha(bytes), bundled: true }] } } },
+      platforms: { [variant]: { files: [{ name: EXE, size: bytes.length, sha256: sha(bytes), bundled: true }] } } },
     models: {},
   };
 }
