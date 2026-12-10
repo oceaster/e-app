@@ -139,7 +139,9 @@ async function main() {
   // nvcuda.dll) is the one library the pack may not carry. On Linux, ldd then proves that every
   // OTHER library resolves from the pack itself or the base system; the machine's own run is proved
   // by the app (desktop/local-ai verifies the pack before it starts it).
-  const noDriver = toolkit && /libcuda\.so\.1|nvcuda\.dll/i.test(said);
+  // Windows says nothing when a DLL is missing: the process ends with STATUS_DLL_NOT_FOUND.
+  const dllMissing = win && (probe.status === 0xC0000135 || probe.status === -1073741515);
+  const noDriver = toolkit && (/libcuda\.so\.1|nvcuda\.dll/i.test(said) || dllMissing);
   if (noDriver) {
     if (!win) {
       const linked = execFileSync('ldd', [path.join(destination, exe)], { encoding: 'utf8', env: { ...process.env, LD_LIBRARY_PATH: '' } });
@@ -148,6 +150,19 @@ async function main() {
       const fromPack = ['libcudart.so.12', 'libcublas.so.12', 'libcublasLt.so.12'].every(lib =>
         linked.includes(`${lib} => ${path.join(destination, lib)}`));
       if (!fromPack) throw Error(`the CUDA pack does not load its own libraries:\n${linked}`);
+    }
+    if (win) {
+      // dumpbin comes with the MSVC environment the build already runs in. Every DLL the engine
+      // imports must be in the pack, be Windows' own, or be the driver (nvcuda.dll).
+      const imports = execFileSync('dumpbin', ['/dependents', path.join(destination, exe)], { encoding: 'utf8' })
+        .split(/\r?\n/).map(line => line.trim()).filter(line => /\.dll$/i.test(line));
+      const packed = new Set(fs.readdirSync(destination).map(name => name.toLowerCase()));
+      const foreign = imports.filter(dll => !packed.has(dll.toLowerCase()) && !/^nvcuda\.dll$/i.test(dll)
+        && !fs.existsSync(path.join(process.env.SystemRoot, 'System32', dll)));
+      if (foreign.length) throw Error(`the CUDA pack imports DLLs it does not carry: ${foreign.join(', ')}`);
+      if (!imports.some(dll => /^cudart64_12\.dll$/i.test(dll)) && !imports.some(dll => /^cublas64_12\.dll$/i.test(dll))) {
+        throw Error(`the CUDA engine imports no CUDA runtime: ${imports.join(', ')}`);
+      }
     }
     console.log('no NVIDIA driver on this builder: the pack links everything but the driver itself');
   } else if (!said.includes(ENGINE.build.slice(0, 7))) {
