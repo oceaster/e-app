@@ -97,8 +97,16 @@ class Store extends EventEmitter {
     const pack = this.manifest.engine.platforms[variant];
     const dir = path.join(this.dir, 'e', this.manifest.engine.version, variant);
     const exeFile = pack.files.find((f) => f.name === EXE) || pack.files.find((f) => f.name.startsWith(this.ids.binary.unix));
-    const installed = pack.files.every((f) => { try { return fs.statSync(path.join(dir, f.name)).size === f.size; } catch { return false; } })
-      && fs.existsSync(path.join(dir, '.installed.json'));
+    // INSTALLED MEANS THIS MANIFEST'S FILES, not files of the same size: a release can ship a rebuilt
+    // engine under the same version, and a size-only check kept the old binary forever while
+    // verifyEngine refused it as damaged (measured 2026-12-10 on e-app 1.3.2). The install record
+    // carries each file's hash, so a pack whose hashes moved is reinstalled instead.
+    let record = null;
+    try { record = JSON.parse(fs.readFileSync(path.join(dir, '.installed.json'), 'utf8')); } catch { record = null; }
+    const recorded = new Map((record?.files || []).map((f) => [f.name, String(f.sha256 || '').toLowerCase()]));
+    const installed = !!record && pack.files.every((f) => {
+      try { return fs.statSync(path.join(dir, f.name)).size === f.size && recorded.get(f.name) === f.sha256.toLowerCase(); } catch { return false; }
+    });
     return { variant, dir, pack, exe: path.join(dir, exeFile.name), exeFile, installed, bytes: pack.files.reduce((a, f) => a + f.size, 0) };
   }
 
