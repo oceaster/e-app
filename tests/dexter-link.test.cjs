@@ -34,14 +34,26 @@ async function localEngine(lines) {
   return { server, seen, baseUrl: 'http://127.0.0.1:' + server.address().port };
 }
 
-function engineWith({ installed, baseUrl }) {
+/**
+ * A fake engine with the real API's shape. `tiers` lists what the manifest offers here; a tier
+ * is installed when its `installed` flag is set (engineBytes/modelBytes 0, as capabilities() says).
+ */
+function engineWith({ installed, baseUrl, tiers = [{ tier: 1, installed: true }], startFails = [] }) {
   const engine = {
-    capabilities: async () => ({ tiers: [{ tier: 1, available: true, download: { state: 'ready' } }] }),
+    notes: [], started: [], installs: [], running: null,
+    capabilities: async () => ({ tiers: tiers.map(t => ({ tier: t.tier, available: true,
+      download: { state: 'ready', engineBytes: t.installed ? 0 : 500, modelBytes: 0 } })) }),
     modelDownloadBytes: async () => (installed ? 0 : 1000),
-    endpoint: () => (baseUrl ? { baseUrl, apiKey: 'local' } : null),
-    start: async () => {},
+    endpoint: () => (baseUrl && engine.running !== null ? { baseUrl, apiKey: 'local' } : null),
+    start: async tier => {
+      engine.started.push(tier);
+      if (startFails.includes(tier)) throw Object.assign(Error('E_ENGINE_BUILD: no driver'), { name: 'Error' });
+      engine.running = tier;
+    },
+    install: async tier => { engine.installs.push(tier); tiers.find(t => t.tier === tier).installed = true; return { tier, backend: tier === 3 ? 'cuda' : 'cpu', placement: 'GPU 1' }; },
+    note: line => engine.notes.push(line),
     stop: async () => { engine.stopped = (engine.stopped || 0) + 1; },
-    status: () => ({ contextTokens: 8192 }),
+    status: () => ({ contextTokens: 8192, tier: engine.running, placement: 'GPU 1' }),
   };
   return engine;
 }
@@ -96,4 +108,55 @@ test('the prompt keeps the system message and the newest turns that fit the loca
   assert.equal(fitted[0].content, 'S');
   assert.equal(fitted.at(-1).content, 'latest');
   assert.ok(fitted.length < messages.length, 'an old turn was dropped to fit');
+});
+
+async function turn(ws, id) {
+  ws.emit('message', { data: JSON.stringify({ type: 'complete', id, body: { messages: [{ role: 'user', content: 'hi' }] } }) });
+  await until(() => ws.sent.some(m => m.id === id && (m.type === 'done' || m.type === 'error')));
+  return ws.sent.find(m => m.id === id && (m.type === 'done' || m.type === 'error'));
+}
+
+test('a turn never waits for the GPU pack: it runs on what is installed, the GPU pack arrives behind it, and the next turn switches', async () => {
+  const delta = JSON.stringify({ choices: [{ delta: { content: 'ok' } }] });
+  const local = await localEngine([delta, '[DONE]']);
+  try {
+    const ws = fakeSocket();
+    let release;
+    const gate = new Promise(r => { release = r; });
+    const engine = engineWith({ installed: true, baseUrl: local.baseUrl, tiers: [{ tier: 3, installed: false }, { tier: 1, installed: true }] });
+    const install = engine.install;
+    engine.install = async tier => { await gate; return install(tier); };   // the CUDA download, still running
+    const link = createDexterLink({ engine, server: () => 'https://example.test', socket: () => ws, log: { error() {} } });
+    link.start('cookie');
+    ws.emit('open');
+    await until(() => ws.sent.some(m => m.type === 'state' && m.model.state === 'ready'));
+    assert.equal((await turn(ws, 'a')).type, 'done');
+    assert.deepStrictEqual(engine.started, [1], 'the first turn ran on the installed CPU tier');
+    release();
+    await until(() => engine.installs.includes(3));
+    assert.equal((await turn(ws, 'b')).type, 'done');
+    assert.deepStrictEqual(engine.started, [1, 3], 'the next turn switched to the GPU tier');
+    assert.ok(engine.notes.some(line => /running tier 3/.test(line)), engine.notes.join('\n'));
+    link.stop();
+  } finally { local.server.close(); }
+});
+
+test('a GPU engine that cannot start is passed over and the turn still answers on the CPU', async () => {
+  const delta = JSON.stringify({ choices: [{ delta: { content: 'ok' } }] });
+  const local = await localEngine([delta, '[DONE]']);
+  try {
+    const ws = fakeSocket();
+    const engine = engineWith({ installed: true, baseUrl: local.baseUrl, startFails: [3],
+      tiers: [{ tier: 3, installed: true }, { tier: 1, installed: true }] });
+    const link = createDexterLink({ engine, server: () => 'https://example.test', socket: () => ws, log: { error() {} } });
+    link.start('cookie');
+    ws.emit('open');
+    await until(() => ws.sent.some(m => m.type === 'state' && m.model.state === 'ready'));
+    assert.equal((await turn(ws, 'c')).type, 'done');
+    assert.deepStrictEqual(engine.started, [3, 1]);
+    assert.ok(engine.notes.some(line => /tier 3 passed over/.test(line)));
+    assert.equal((await turn(ws, 'd')).type, 'done');
+    assert.deepStrictEqual(engine.started, [3, 1], 'a failed tier is not retried every turn');
+    link.stop();
+  } finally { local.server.close(); }
 });

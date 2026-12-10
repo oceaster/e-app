@@ -307,6 +307,26 @@ function createLocalAI({ app, ipcMain, BrowserWindow, config = {}, manifest, man
       });
     },
 
+    /**
+     * Fetch and verify one tier's engine and model WITHOUT starting it, so a better pack (a GPU
+     * engine) can arrive in the background while the running engine keeps answering. Deliberately
+     * NOT serialised with start(): a download of several hundred MB must never queue in front of a
+     * turn. The store installs into a temporary folder and renames, so it cannot tear a running pack.
+     * Resolves with the tier's plan summary; rejects when the tier cannot run here.
+     */
+    async install(tier, { signal } = {}) {
+      const storeNow = await getStore();
+      const hw = withOwnVramBack(await probeHardware());
+      lastHw = hw;
+      const plan = planTier(Number(tier), hardwareForPacks(hw, storeNow), cfg, storeNow.inventory());
+      if (!plan.ok) throw new Error(`Tier ${tier} is not available on this computer: ${plan.reason}`);
+      await storeNow.ensureEngine(plan.backend, { signal });
+      await storeNow.ensureModel(plan.quant, { signal });
+      try { await storeNow.verifyEngine(plan.backend); } catch (e) { runtime.note(`engine refused: ${detailFor(e, debug)}`); throw e; }
+      return { tier: plan.tier, backend: plan.backend, placement: plain(plan.placement) };
+    },
+    /** One line in the engine's own log (e1/l/l): what was chosen, and why a choice was passed over. */
+    note: (line) => runtime.note(String(line)),
     async stop() { clearOwner(); if (abort) abort.abort(); await runtime.stop(); },
     /**
      * The public status: what is running, on which rung, how much room it has, and — when something

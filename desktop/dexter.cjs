@@ -101,30 +101,83 @@ function createDexterLink({ engine, server, socket, log = console }) {
     send({ type: 'state', model });
   }
 
-  async function readyTier() {
-    const { tiers } = await engine.capabilities();
-    const usable = tiers.filter(plan => plan.available && plan.download.state === 'ready');
-    return { usable, tier: [3, 2, 1, 0].find(id => usable.some(plan => plan.tier === id)) };
+  // TIERS, BEST FIRST. A tier the manifest can serve here is `offered`; one whose engine and model
+  // are on disk is `installed`. A TURN ONLY EVER STARTS AN INSTALLED TIER: the GPU pack is hundreds
+  // of MB, and a turn that began its download would outlive the relay's patience. The better pack
+  // arrives in the background (upgrade) and the next turn switches to it. A tier that failed here
+  // (a CUDA engine with no usable driver, say) is passed over for the rest of this launch.
+  const failed = new Set();
+  let upgrading = null;
+  let preparing = Promise.resolve();
+
+  async function tiers() {
+    const { tiers: all } = await engine.capabilities();
+    const offered = all.filter(plan => plan.available && plan.download.state === 'ready' && !failed.has(plan.tier))
+      .sort((a, b) => b.tier - a.tier);
+    const installed = offered.filter(plan => plan.download.engineBytes === 0 && plan.download.modelBytes === 0);
+    return { offered, installed };
+  }
+
+  function passOver(tier, error) {
+    failed.add(tier);
+    engine.note?.(`dexter: tier ${tier} passed over for this launch: ${error.message}`);
+    log.error('[Dexter] tier', tier, 'passed over:', error.name);
   }
 
   async function refresh() {
     if (downloading) return;
     try {
-      const { tier } = await readyTier();
-      if (tier === undefined) return report({ state: 'unsupported' });
+      const { offered } = await tiers();
+      if (!offered.length) return report({ state: 'unsupported' });
       report({ state: (await engine.modelDownloadBytes('q3')) === 0 ? 'ready' : 'missing' });
+      if (model.state === 'ready') void upgrade();
     } catch (error) {
       log.error('[Dexter] model check:', error.name);
       report({ state: 'missing' });
     }
   }
 
-  async function prepare(signal) {
-    if (engine.endpoint()) return engine.endpoint();
-    const { tier } = await readyTier();
-    if (tier === undefined) throw Error('no model build for this computer');
-    await engine.start(tier, { signal });
-    return engine.endpoint();
+  /** Bring the best offered tier onto disk, in the background; turns keep using what is installed. */
+  function upgrade() {
+    if (upgrading || closed) return upgrading;
+    upgrading = (async () => {
+      const { offered, installed } = await tiers();
+      for (const plan of offered) {
+        if (installed.some(row => row.tier === plan.tier)) return;   // the best reachable tier is already here
+        try {
+          const done = await engine.install(plan.tier, { signal: AbortSignal.timeout(2 * 60 * 60_000) });
+          engine.note?.(`dexter: installed tier ${done.tier} (${done.backend}, ${done.placement}); the next turn uses it`);
+          return;
+        } catch (error) {
+          passOver(plan.tier, error);
+        }
+      }
+    })().catch(error => log.error('[Dexter] upgrade:', error.name)).finally(() => { upgrading = null; });
+    return upgrading;
+  }
+
+  /** The endpoint for a turn: the best INSTALLED tier, switching up between turns, falling back on failure. */
+  function prepare(signal) {
+    const next = preparing.then(async () => {
+      const { installed } = await tiers();
+      const current = engine.endpoint() ? engine.status().tier : null;
+      if (current !== null && (!installed.length || installed[0].tier <= current)) return engine.endpoint();
+      for (const plan of installed) {
+        try {
+          await engine.start(plan.tier, { signal });
+          const status = engine.status();
+          engine.note?.(`dexter: running tier ${status.tier} on ${status.placement || 'the CPU'}, ${status.contextTokens} tokens of context`);
+          return engine.endpoint();
+        } catch (error) {
+          if (signal.aborted) throw error;
+          passOver(plan.tier, error);
+        }
+      }
+      if (engine.endpoint()) return engine.endpoint();
+      throw Error('no installed tier could start');
+    });
+    preparing = next.catch(() => {});
+    return next;
   }
 
   async function complete(id, body) {
@@ -204,7 +257,13 @@ function createDexterLink({ engine, server, socket, log = console }) {
       downloading = (async () => {
         report({ state: 'downloading', progress: 0 });
         try {
-          await prepare(AbortSignal.timeout(60 * 60_000));
+          const { offered } = await tiers();
+          let done = null;
+          for (const plan of offered) {
+            try { done = await engine.install(plan.tier, { signal: AbortSignal.timeout(2 * 60 * 60_000) }); break; } catch (error) { passOver(plan.tier, error); }
+          }
+          if (!done) throw Error('no tier could be installed on this computer');
+          engine.note?.(`dexter: installed tier ${done.tier} (${done.backend}, ${done.placement})`);
         } finally {
           downloading = null;
           await refresh();
@@ -214,6 +273,8 @@ function createDexterLink({ engine, server, socket, log = console }) {
     },
     /** The engine's install progress. */
     progress({ kind, received, total }) {
+      // The model's progress is the download a person waits for; an engine pack arriving in the
+      // background behind a ready model is not, so it never turns a ready Dexter into a progress bar.
       if (kind === 'model' && downloading && total > 0) report({ state: 'downloading', progress: Math.min(1, received / total) });
     },
     state: () => model,

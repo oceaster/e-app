@@ -24,13 +24,30 @@ manifest we serve is keyed by them.
 
 ## Dexter in e-app
 
-Dexter's inbox entry uses the Harness conversation pane. An isolated app-owned protocol serves the chat document, and the desktop main process holds history, inference requests and engine credentials. History is stored per Easter Company account id on this device. Sign-out, PIN lock and leaving the connection end access to the chat.
+Dexter's conversation lives on the e-server, like every agent's. Only his model runs here. `desktop/dexter.cjs` keeps one socket to the server (`/api/dexter/device`). It reports whether the model is downloaded and answers each model call with this engine's stream. The Harness frame receives only `eAppDexter.download`.
 
-The e-app release workflow builds the pinned CPU runtime for Linux and Windows x64. Dexter offers a one-time download of the [upstream Q5_K_M checkpoint](https://huggingface.co/nvidia/NVIDIA-Nemotron-Labs-Dory1.0-4B-GGUF/tree/df53755cb8741843af8e019e088819fbef17e29b). Its manifest pins the checkpoint and the engine files by size and SHA-256. The model uses one inference slot and two loops by default. On a machine with at least 12 logical cores and a 24 GiB memory budget, the planner uses four loops when they fit.
+Dexter offers a one-time download of the [upstream Q5_K_M checkpoint](https://huggingface.co/nvidia/NVIDIA-Nemotron-Labs-Dory1.0-4B-GGUF/tree/df53755cb8741843af8e019e088819fbef17e29b), pinned by size and SHA-256.
 
-For a local desktop build, run `npm run build:dexter-runtime` before packaging. A development build can also read a compatible artifact manifest from `E_APP_DEXTER_MANIFEST`. The packaged app uses the manifest it ships.
+### Engine packs: CPU bundled, CUDA when the machine can use it
 
-**Share reply** opens an editable draft and lists the person's writable agent channels. The server resolves the author as `Dexter ({owner_username})` from the bound account. Only the selected message is posted to the shared history.
+`.github/workflows/dexter-engine.yml` builds the engine packs once per engine pin from pinned sources (`scripts/build-dexter-engine.cjs`), and publishes them to an immutable `dexter-engine-*` release. That release is never the latest one. The app build (`npm run build:dexter-runtime`) reads that release's `engine-packs.json` by pinned hash. It bundles this platform's CPU pack and lists the CUDA pack by URL.
+
+The packs are built from:
+
+- **Engine:** NVIDIA's Dory fork of llama.cpp at one commit. Upstream llama.cpp has no Dory support yet; [ggml-org/llama.cpp#30306](https://github.com/ggml-org/llama.cpp/pull/30306), by the fork's author, is open. When it merges, the pin moves upstream.
+- **CUDA:** the 12.9.1 redistributable archives, checked against NVIDIA's hash-pinned manifest. 12.9 is the last 12.x, and it reaches the widest range of drivers and GPUs. The runtime and cuBLAS ship beside the engine. The driver is the machine's own.
+- **Vulkan: not used.** At this commit Dory's graph splits about 1,155 times on Vulkan, so every layer round-trips through the CPU. Vulkan was 14 tok/s against CUDA's 25 on an RTX 3060. Add it, against the pinned LunarG SDK 1.4.363.1, once the upstream port lands.
+
+The link chooses the engine itself:
+
+- **Turns:** a turn only starts an installed tier.
+- **GPU pack:** a better tier's pack installs in the background (`install()`), and the next turn switches to it.
+- **Failures:** a tier that cannot start, such as a CUDA engine without a usable driver, is passed over for the launch and logged.
+- **GPUs:** the planner uses one GPU, preferring the free one without a display. Splitting Dory across two cards was slower than either card alone (`tests/local-ai-dexter-gpu.test.cjs`).
+
+Each choice is written to the engine log (`e1/l/l`) as a `dexter:` line.
+
+A development build can read a compatible manifest from `E_APP_DEXTER_MANIFEST`.
 
 ## Engine interface
 
