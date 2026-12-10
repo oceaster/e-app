@@ -455,7 +455,7 @@ button:focus-visible { outline: 2px solid var(--build-ink); outline-offset: 1px;
 
 // The Harness receives the address of Dexter's isolated pane and lays it out like any conversation.
 if(!process.isMainFrame&&(location.pathname==='/'||location.pathname.startsWith('/_agent-harness/'))){
- const url=ipcRenderer.sendSync('dexter:url');
+ const url=ipcRenderer.sendSync('dexter:url',location.origin+location.pathname);
  if(url)contextBridge.exposeInMainWorld('eAppDexter',{url});
 }
 

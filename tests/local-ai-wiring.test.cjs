@@ -248,7 +248,7 @@ test('only the app-owned Dexter preload can access private conversation IPC', ()
   const boundary = preload.indexOf('const chromeDocument=');
   const dexter = preload.slice(0, boundary);
   const remote = preload.slice(boundary);
-  assert.match(remote, /sendSync\('dexter:url'\)/);
+  assert.match(remote, /sendSync\('dexter:url',location\.origin\+location\.pathname\)/);
   assert.doesNotMatch(remote, /localai:|dexter:(history|send|chunk|stop)/);
   assert.match(dexter, /location\.protocol==='e-app-dexter:'/);
   assert.match(dexter, /invoke\('dexter:history'\)/);
@@ -259,6 +259,20 @@ test('only the app-owned Dexter preload can access private conversation IPC', ()
   for (const file of ['desktop/main.cjs', 'desktop/preload.cjs']) {
     execFileSync(process.execPath, ['--check', path.join(ROOT, file)], { stdio: 'pipe' });
   }
+});
+
+test('Dexter can identify the Harness preload before its frame URL commits', () => {
+  const { isHarnessFrame } = require('../desktop/dexter.cjs');
+  const origin = 'https://server.example';
+  const contents = { mainFrame: {} };
+  const parent = { origin, url: origin + '/agent/harness?shell=1', parent: contents.mainFrame };
+  const frame = { url: '', parent };
+  assert.equal(isHarnessFrame(contents, frame, origin), false);
+  assert.equal(isHarnessFrame(contents, frame, origin, origin + ':8443/'), true);
+  assert.equal(isHarnessFrame(contents, frame, origin, 'https://other.example:8443/'), false);
+  assert.equal(isHarnessFrame(contents, frame, origin, origin + ':8443/account'), false);
+  assert.equal(isHarnessFrame(contents, { ...frame, parent: contents.mainFrame }, origin, origin + ':8443/'), false);
+  assert.equal(isHarnessFrame(contents, { ...frame, url: origin + ':8443/' }, origin), true);
 });
 
 test('the engine module ships no UI of its own', () => {

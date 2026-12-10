@@ -92,14 +92,14 @@ function registerDexterScheme(protocol) {
   }]);
 }
 
-function isHarnessFrame(contents, frame, serverOrigin) {
+function isHarnessFrame(contents, frame, serverOrigin, frameUrl = frame?.url) {
   const parent = frame?.parent;
   if (!parent || parent.origin !== serverOrigin || parent.parent !== contents.mainFrame ||
-      !serverRequest(frame.url, serverOrigin)) return false;
+      !serverRequest(frameUrl, serverOrigin)) return false;
   const parentPath = new URL(parent.url).pathname;
   if (!/^\/agent\/harness(?:\/|$)/.test(parentPath) && parentPath !== '/system/file-storage') return false;
-  const pathname = new URL(frame.url).pathname;
-  return frame.origin === serverOrigin ? pathname.startsWith('/_agent-harness/') : pathname === '/';
+  const url = new URL(frameUrl);
+  return url.origin === serverOrigin ? url.pathname.startsWith('/_agent-harness/') : url.pathname === '/';
 }
 
 function createDexter({ app, ipcMain, engine, account, theme, activity, fromInbox, channelRequest }) {

@@ -972,9 +972,9 @@ function serverFrame(event){
  let from='';try{from=new URL(String(event.senderFrame&&event.senderFrame.url)).origin;}catch{from='';}
  if(from!==config.server)throw Error('This request did not come from your e-server.');
 }
-function dexterInbox(contents,frame){
+function dexterInbox(contents,frame,frameUrl){
  return !!(win&&!win.isDestroyed()&&contents===win.webContents&&shellAttach.isShell(contents.getURL(),config.server)
-  &&isHarnessFrame(contents,frame,config.server));
+  &&isHarnessFrame(contents,frame,config.server,frameUrl));
 }
 // THE PRELOAD MUST RUN IN THE FRAMED SERVER PAGES, not only in the chrome document. The Company
 // handoff is the page's own script calling `window.eServerClient.bindSession`; with Electron's
@@ -1371,11 +1371,13 @@ async function start(){
  // THE APP'S OWN FRAMES ASK THIS: the setup shell and the connected chrome (both file://, main
  // frame). It carries the account view and the server origin, never a token.
  ipcMain.handle('client:state',event=>{if(!localFrame(event)&&!chromeFrame(event))throw Error('This action is only available in e-server.');return state;});
- ipcMain.on('dexter:url',event=>{
-  event.returnValue='';
-  if(dexter && company?.authorized() && company.key()===windowAccount && dexterInbox(event.sender,event.senderFrame)){
-   event.returnValue=dexter.url(event.senderFrame.origin);
-  }
+ ipcMain.on('dexter:url',(event,preloadUrl)=>{
+  const frame=event.senderFrame;
+  // The isolated preload can run before Electron has committed the frame URL in main.
+  // The fallback identifies only the embedding origin. Chat IPC still checks the committed frame.
+  const frameUrl=frame?.url||(typeof preloadUrl==='string'?preloadUrl:'');
+  const allowed=dexter&&company?.authorized()&&company.key()===windowAccount&&dexterInbox(event.sender,frame,frameUrl);
+  event.returnValue=allowed?dexter.url(new URL(frameUrl).origin):'';
  });
  // Choosing an e-server, from the list or from anywhere else. One path, so the switch
  // confirmation, the PIN session partition and the restart-on-switch cannot drift apart.
