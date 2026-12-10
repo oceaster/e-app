@@ -35,13 +35,15 @@ async function localEngine(lines) {
 }
 
 function engineWith({ installed, baseUrl }) {
-  return {
+  const engine = {
     capabilities: async () => ({ tiers: [{ tier: 1, available: true, download: { state: 'ready' } }] }),
     modelDownloadBytes: async () => (installed ? 0 : 1000),
     endpoint: () => (baseUrl ? { baseUrl, apiKey: 'local' } : null),
     start: async () => {},
+    stop: async () => { engine.stopped = (engine.stopped || 0) + 1; },
     status: () => ({ contextTokens: 8192 }),
   };
+  return engine;
 }
 
 const until = async check => { for (let i = 0; i < 100 && !check(); i += 1) await new Promise(r => setTimeout(r, 10)); };
@@ -68,7 +70,8 @@ test('a device without the model reports missing; with it, it streams the engine
 
 test('a request before the model is downloaded answers a plain error, never a reply', async () => {
   const ws = fakeSocket();
-  const link = createDexterLink({ engine: engineWith({ installed: false }),
+  const engine = engineWith({ installed: false });
+  const link = createDexterLink({ engine,
     server: () => 'https://example.test', socket: () => ws, log: { error() {} } });
   link.start('cookie');
   ws.emit('open');
@@ -77,10 +80,16 @@ test('a request before the model is downloaded answers a plain error, never a re
   await until(() => ws.sent.some(m => m.type === 'error'));
   assert.match(ws.sent.find(m => m.type === 'error').message, /not downloaded/);
   link.stop();
+  assert.equal(engine.stopped, 1, 'closing the link releases the engine');
 });
 
 test('the prompt keeps the system message and the newest turns that fit the local context', () => {
-  const old = 'x'.repeat(3000);
+  // The harness composes Dexter's system prompt at ~3.2 KB (measured by
+  // e-server tests/dexter_turn_electron.mjs); the smallest tier has 4096 tokens.
+  const system = 'S'.repeat(3200);
+  const whole = promptMessages([{ role: 'system', content: system }, { role: 'user', content: 'hi' }], 4096);
+  assert.equal(whole[0].content, system, 'the system prompt reaches the smallest tier whole');
+  const old = 'x'.repeat(6000);
   const messages = [{ role: 'system', content: 'S' }, { role: 'user', content: old }, { role: 'assistant', content: old },
     { role: 'user', content: 'latest' }];
   const fitted = promptMessages(messages, 4096);

@@ -17,20 +17,33 @@ const RESERVE_TOKENS = 1536;
 const MAX_REPLY_TOKENS = 1024;
 
 /**
- * Fit the server's messages into the local context: the system message first, then the newest
- * turns that fit. Bytes stand in for tokens, which over-counts and so never overflows.
+ * A token estimate that never undercounts English: about 3 bytes per token, where real text
+ * runs closer to 4. (Bytes as tokens over-counted ~3x and cut Dexter's ~3 KB system prompt
+ * in half on the smallest tier.)
+ */
+const tokens = text => Math.ceil(Buffer.byteLength(text) / 3);
+
+/**
+ * Fit the server's messages into the local context: the system message whole, then the
+ * newest turns that fit. Only a system message larger than the whole budget is shortened,
+ * and the latest message is always kept.
  */
 function promptMessages(messages, contextTokens) {
   const list = Array.isArray(messages) ? messages.filter(m => m && typeof m.content === 'string') : [];
   const system = list[0]?.role === 'system' ? list[0] : null;
   const rest = system ? list.slice(1) : list;
   let budget = Math.max(0, contextTokens - RESERVE_TOKENS);
-  const head = system ? { role: 'system', content: system.content.slice(0, Math.floor(budget / 2)) } : null;
-  if (head) budget -= Buffer.byteLength(head.content);
+  const latest = rest.length ? tokens(rest[rest.length - 1].content) : 0;
+  let head = null;
+  if (system) {
+    const room = Math.max(0, budget - latest);
+    head = { role: 'system', content: tokens(system.content) <= room ? system.content : system.content.slice(0, room * 3) };
+    budget -= tokens(head.content);
+  }
   const kept = [];
   for (let i = rest.length - 1; i >= 0; i -= 1) {
     const message = { role: rest[i].role === 'assistant' ? 'assistant' : 'user', content: rest[i].content };
-    budget -= Buffer.byteLength(message.content) + 16;
+    budget -= tokens(message.content) + 8;
     if (budget < 0 && kept.length) break;
     kept.unshift(message);
   }
@@ -177,12 +190,13 @@ function createDexterLink({ engine, server, socket, log = console }) {
       const previous = ws; ws = null; previous?.close();
       connect();
     },
-    /** Close the link and stop any running turn. */
+    /** Close the link, stop any running turn, and release the engine (and its VRAM). */
     stop() {
       closed = true;
       clearTimeout(retry);
       for (const abort of running.values()) abort.abort();
       const current = ws; ws = null; current?.close();
+      if (!downloading) void engine.stop().catch(error => log.error('[Dexter] engine shutdown:', error.name));
     },
     /** Download the model (the locked page's button). Resolves when it is ready. */
     async download() {
