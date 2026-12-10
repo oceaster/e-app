@@ -1,0 +1,73 @@
+# DEXTER'S ENGINE PACKS: built once per engine pin and published to an immutable release.
+#
+# The app release (release.yml) does not compile the engine: scripts/build-dexter-runtime.cjs
+# reads this workflow's `engine-packs.json` by URL and pinned hash, bundles the CPU pack, and lists
+# the GPU packs so a machine that can use one downloads it. A new engine pin (or a new CUDA) is a
+# new run of this workflow with a new release name; a published release is never rewritten.
+# scripts/build-dexter-engine.cjs says why each dependency is the one it is.
+name: Build Dexter engine packs
+
+on:
+  workflow_dispatch:
+    inputs:
+      release:
+        description: Release tag to publish, e.g. dexter-engine-98a74c97ea-cu1291-1
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  pack:
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, windows-2022]
+        backend: [cpu, cuda]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+      # The build tools are pinned like everything else the engine is made from.
+      - run: python -m pip install cmake==3.31.6 ninja==1.11.1.4
+      - name: Build (Linux)
+        if: runner.os == 'Linux'
+        run: node scripts/build-dexter-engine.cjs --backend ${{ matrix.backend }} --out engine-packs
+      - name: Build (Windows)
+        if: runner.os == 'Windows'
+        shell: cmd
+        run: |
+          for /f "usebackq delims=" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath`) do set VSROOT=%%i
+          call "%VSROOT%\VC\Auxiliary\Build\vcvars64.bat" || exit /b 1
+          node scripts/build-dexter-engine.cjs --backend ${{ matrix.backend }} --out engine-packs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pack-${{ matrix.os }}-${{ matrix.backend }}
+          path: engine-packs
+          retention-days: 7
+
+  publish:
+    needs: pack
+    runs-on: ubuntu-22.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/download-artifact@v4
+        with:
+          path: packs
+          merge-multiple: true
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE: ${{ inputs.release }}
+        run: |
+          set -euo pipefail
+          if gh release view "$RELEASE" >/dev/null 2>&1; then
+            echo "::error::$RELEASE already exists; a published engine release is never rewritten"; exit 1
+          fi
+          node scripts/publish-dexter-engine.cjs packs "$RELEASE" assets
+          # Never "latest": the app's installer link is releases/latest.
+          gh release create "$RELEASE" assets/* --title "$RELEASE" --notes-file assets/NOTES.md --target "$GITHUB_SHA" --latest=false
