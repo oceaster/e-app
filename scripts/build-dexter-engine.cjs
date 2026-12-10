@@ -46,7 +46,10 @@ if (!BACKEND_ID[backend]) throw Error('--backend must be cpu or cuda');
 const out = path.resolve(args.out || 'engine-packs');
 const variant = `${process.platform}-${process.arch}-${BACKEND_ID[backend]}`;
 const work = fs.mkdtempSync(path.join(os.tmpdir(), 'dexter-engine-'));
-const cmake = process.env.E_APP_DEXTER_CMAKE || 'cmake';
+// Resolved to an absolute path BEFORE the CUDA toolkit changes the environment: on Windows a child
+// given its own environment did not find a bare `cmake` (spawnSync cmake ENOENT in CI).
+const cmake = process.env.E_APP_DEXTER_CMAKE
+  || execFileSync(win ? 'where' : 'which', ['cmake'], { encoding: 'utf8' }).split(/\r?\n/)[0].trim();
 const run = (command, argv, options = {}) => execFileSync(command, argv, { stdio: 'inherit', ...options });
 const sha256 = data => createHash('sha256').update(data).digest('hex');
 
