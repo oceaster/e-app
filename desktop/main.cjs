@@ -1549,9 +1549,9 @@ ipcMain.handle('client:back-to-servers',async event=>{
  const bundledRoot=customPack?undefined:path.join(__dirname,'local-ai','dist','runtime');
  try{dexterPack=JSON.parse(await fs.readFile(customPack||path.join(bundledRoot,'manifest.json'),'utf8'));}
  catch(error){if(error.code!=='ENOENT'||customPack)console.error('[Dexter] manifest:',error.name,error.code||'');}
- const dexterModel=dexterPack?.models?.['model-m1-q3'];
+ const dexterModel=dexterPack?.models?.['m1-q3'];
  const localAI=createLocalAI({
-  app,manifest:dexterModel?{engine:dexterPack.engine,models:{'model-m1-q3':dexterModel}}:undefined,
+  app,manifest:dexterModel?{engine:dexterPack.engine,models:{'m1-q3':dexterModel}}:undefined,
   bundledRoot,wireIpc:false,debug:DEBUG_MODE,onProgress:progress=>dexter?.progress(progress),
   config:{
    quant:{cpu:['q3'],t1:['q3'],t2:['q3'],t3:['q3']},loops:{0:2,1:2},

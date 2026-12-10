@@ -5,6 +5,7 @@ const { createHash } = require('node:crypto');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const { Store } = require('../desktop/local-ai/src/store.cjs');
 
 const build = '98a74c97ea09ac72f6ceda1559808fc0a2f447ce';
 const modelRevision = 'df53755cb8741843af8e019e088819fbef17e29b';
@@ -66,7 +67,7 @@ async function main() {
       platforms: { [variant]: { files } },
     },
     models: {
-      'model-m1-q3': {
+      'm1-q3': {
         name: 'm1-q3.bin',
         url: modelSource + 'NVIDIA-Nemotron-Labs-Dory1.0-4B-Q5_K_M.gguf?download=true',
         sha256: '96080be49ffd67b916018b7bdef8c484762576fb52780e10ab98ac4978a660e0',
@@ -74,6 +75,10 @@ async function main() {
       },
     },
   };
+  const store = new Store({ dir: source, manifest, bundledRoot: output });
+  if (!store.inventory().q3 || store.engineInfo('cpu').variant !== variant) {
+    throw Error('The runtime package is missing its model or CPU pack.');
+  }
   fs.writeFileSync(path.join(output, 'manifest.json'), JSON.stringify(manifest, null, 2) + '\n');
 }
 

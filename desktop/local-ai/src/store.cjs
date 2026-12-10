@@ -69,7 +69,7 @@ class Store extends EventEmitter {
     this.manifest = validateManifest(manifest, { allowInsecure: allowInsecureHttp, bundledRoot });
   }
 
-  /** The manifest key for one weight build: `model-<id>-<buildid>`, opaque by construction. */
+  /** The manifest key for one weight build. */
   modelKey(quant) {
     return `${this.ids.model}-${quant}`;
   }
@@ -203,7 +203,7 @@ class Store extends EventEmitter {
   inventory() {
     const inv = {};
     for (const [key, f] of Object.entries(this.manifest.models || {})) {
-      // `model-m1-q2` -> the build id `q2`; anything that is not ours is left alone.
+      // `m1-q2` -> the build id `q2`; anything that is not ours is left alone.
       const quant = key.startsWith(`${this.ids.model}-`) ? key.slice(this.ids.model.length + 1) : key;
       inv[quant] = { bytes: f.size, name: f.name, installed: this.modelInstalled(quant), path: path.join(this.dir, 'm', f.name) };
     }

@@ -125,7 +125,7 @@ The desktop preview reads these fields from its local artifact manifest:
               "family": "<build family token>",
               "overrides": { "loops": "<family>.…", "cache": "<family>.…" },
               "platforms": { "<platform>-<arch>-<b#>": { "files": [ … ] } } },
-  "models":   { "model-m1-q#": { "name": "m1-q#.bin", … } } }
+  "models":   { "m1-q#": { "name": "m1-q#.bin", … } } }
 ```
 
 ## Debug mode — how to run it, what it changes, and what production never ships
