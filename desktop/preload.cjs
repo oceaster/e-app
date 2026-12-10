@@ -1,23 +1,5 @@
 'use strict';
 const {contextBridge,ipcRenderer}=require('electron');
-if(location.protocol==='e-app-dexter:' && location.host==='chat' && location.pathname==='/dexter.html'){
- contextBridge.exposeInMainWorld('dexter',{
-  history:()=>ipcRenderer.invoke('dexter:history'),
-  setup:()=>ipcRenderer.invoke('dexter:setup'),
-  prepare:()=>ipcRenderer.invoke('dexter:prepare'),
-  send:text=>ipcRenderer.invoke('dexter:send',text),
-  stop:()=>ipcRenderer.invoke('dexter:stop'),
-  channels:()=>ipcRenderer.invoke('dexter:channels'),
-  share:data=>ipcRenderer.invoke('dexter:share',data),
-  onChunk:callback=>{ipcRenderer.on('dexter:chunk',(_event,text)=>callback(text));},
-  onProgress:callback=>{ipcRenderer.on('dexter:progress',(_event,value)=>callback(value));}
- });
- window.addEventListener('pagehide',()=>ipcRenderer.send('dexter:detach'),{once:true});
- for(const kind of ['keydown','pointerdown']){
-  window.addEventListener(kind,()=>ipcRenderer.send('dexter:activity'),{passive:true});
- }
- return;
-}
 const chromeDocument=location.protocol!=='file:'&&location.pathname==='/desktop/chrome/';
 if(location.protocol==='file:'||chromeDocument){
  contextBridge.exposeInMainWorld('eServerSetup',{
@@ -453,10 +435,12 @@ button:focus-visible { outline: 2px solid var(--build-ink); outline-offset: 1px;
  for(const kind of ['keydown','pointerdown','input'])window.addEventListener(kind,()=>{if(Date.now()-last>300){last=Date.now();ipcRenderer.send('client:activity');}},{capture:true,passive:true});
 }
 
-// The Harness receives the address of Dexter's isolated pane and lays it out like any conversation.
+// Dexter's locked page in the Harness frame may start his model's download on this device; it
+// learns nothing else. His conversation lives on the e-server.
 if(!process.isMainFrame&&(location.pathname==='/'||location.pathname.startsWith('/_agent-harness/'))){
- const url=ipcRenderer.sendSync('dexter:url',location.origin+location.pathname);
- if(url)contextBridge.exposeInMainWorld('eAppDexter',{url});
+ if(ipcRenderer.sendSync('dexter:available',location.origin+location.pathname)){
+  contextBridge.exposeInMainWorld('eAppDexter',{download:()=>ipcRenderer.invoke('dexter:download')});
+ }
 }
 
 

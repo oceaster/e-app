@@ -1,58 +1,49 @@
 'use strict';
-
-const { createHash, randomUUID } = require('node:crypto');
-const fs = require('node:fs/promises');
-const path = require('node:path');
+// DEXTER'S MODEL, ANSWERED BY THIS DEVICE.
+//
+// His conversation is an ordinary Agent Harness conversation stored on the e-server, one per
+// person, shown by the same view as every agent. Only his model runs here: this module keeps one
+// socket open to the server (`/api/dexter/device`, authenticated by the app's own session cookie),
+// tells it whether the model is downloaded, and answers each `complete` request by running the
+// local engine and streaming its `data:` payloads back. No transcript is kept on this device.
+//
+// Protocol (the server's core/dexter_devices.py owns it):
+//   device -> server  {type:'state', model:{state, progress?}} | {type:'chunk', id, data}
+//                     | {type:'done', id} | {type:'error', id, message}
+//   server -> device  {type:'complete', id, body} | {type:'cancel', id}
 const { serverRequest } = require('./security.cjs');
-const scheme = 'e-app-dexter';
-const pageUrl = scheme + '://chat/dexter.html';
-const assets = new Map([
-  ['/dexter.html', 'text/html'],
-  ['/dexter.css', 'text/css'],
-  ['/dexter.mjs', 'text/javascript'],
-]);
-const system = 'You are Dexter, the user’s private on-device assistant in e-app. Help directly and concisely. You can converse, but cannot access files, tools, or shared channels.';
-const maxMessage = 8000;
 
-async function readHistory(file) {
-  try {
-    return JSON.parse(await fs.readFile(file, 'utf8'));
-  } catch (error) {
-    if (error.code === 'ENOENT') return [];
-    throw error;
+const RESERVE_TOKENS = 1536;
+const MAX_REPLY_TOKENS = 1024;
+
+/**
+ * Fit the server's messages into the local context: the system message first, then the newest
+ * turns that fit. Bytes stand in for tokens, which over-counts and so never overflows.
+ */
+function promptMessages(messages, contextTokens) {
+  const list = Array.isArray(messages) ? messages.filter(m => m && typeof m.content === 'string') : [];
+  const system = list[0]?.role === 'system' ? list[0] : null;
+  const rest = system ? list.slice(1) : list;
+  let budget = Math.max(0, contextTokens - RESERVE_TOKENS);
+  const head = system ? { role: 'system', content: system.content.slice(0, Math.floor(budget / 2)) } : null;
+  if (head) budget -= Buffer.byteLength(head.content);
+  const kept = [];
+  for (let i = rest.length - 1; i >= 0; i -= 1) {
+    const message = { role: rest[i].role === 'assistant' ? 'assistant' : 'user', content: rest[i].content };
+    budget -= Buffer.byteLength(message.content) + 16;
+    if (budget < 0 && kept.length) break;
+    kept.unshift(message);
   }
+  return head ? [head, ...kept] : kept;
 }
 
-async function saveHistory(file, messages) {
-  const temp = file + '.' + randomUUID();
-  await fs.mkdir(path.dirname(file), { recursive: true, mode: 0o700 });
-  try {
-    await fs.writeFile(temp, JSON.stringify(messages), { mode: 0o600, flag: 'wx' });
-    await fs.rename(temp, file);
-  } finally {
-    await fs.rm(temp, { force: true });
-  }
-}
-
-function promptMessages(history, content, contextTokens) {
-  const messages = [];
-  let budget = Math.max(0, contextTokens - 1536)
-    - Buffer.byteLength(content) - Buffer.byteLength(system);
-  for (let i = history.length - 2; i >= 0; i -= 2) {
-    const turn = history.slice(i, i + 2);
-    budget -= Buffer.byteLength(turn[0].content) + Buffer.byteLength(turn[1].content) + 64;
-    if (budget < 0) break;
-    messages.unshift(...turn);
-  }
-  return [{ role: 'system', content: system }, ...messages, { role: 'user', content }];
-}
-
-async function streamReply(endpoint, messages, signal, onText) {
+/** Run one completion on the local engine, passing each SSE `data:` payload to `onData`. */
+async function streamLocal(endpoint, messages, signal, onData) {
   const response = await fetch(endpoint.baseUrl + '/chat/completions', {
     method: 'POST',
     headers: { Authorization: 'Bearer ' + endpoint.apiKey, 'Content-Type': 'application/json' },
     body: JSON.stringify({
-      model: 'dexter', messages, stream: true, max_tokens: 1024,
+      model: 'dexter', messages, stream: true, max_tokens: MAX_REPLY_TOKENS,
       chat_template_kwargs: { enable_thinking: false },
     }),
     redirect: 'error',
@@ -61,7 +52,6 @@ async function streamReply(endpoint, messages, signal, onText) {
   if (!response.ok || !response.body) throw Error('Local inference returned HTTP ' + response.status);
   const decoder = new TextDecoder();
   let buffer = '';
-  let reply = '';
   for await (const chunk of response.body) {
     buffer += decoder.decode(chunk, { stream: true });
     const lines = buffer.split('\n');
@@ -69,29 +59,154 @@ async function streamReply(endpoint, messages, signal, onText) {
     for (const line of lines) {
       if (!line.startsWith('data:')) continue;
       const data = line.slice(5).trim();
-      if (data === '[DONE]') {
-        if (reply.trim()) return reply;
-        throw Error('Local inference returned no reply.');
-      }
-      const value = JSON.parse(data);
-      if (value.error) throw Error('Local inference reported a streaming error.');
-      const content = value.choices?.[0]?.delta?.content;
-      if (typeof content === 'string' && content) {
-        reply += content;
-        onText(content);
-      }
+      if (data === '[DONE]') return;
+      if (JSON.parse(data).error) throw Error('Local inference reported a streaming error.');
+      onData(data);
     }
   }
   throw Error('Local inference ended before returning a complete reply.');
 }
 
-function registerDexterScheme(protocol) {
-  protocol.registerSchemesAsPrivileged([{
-    scheme,
-    privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true },
-  }]);
+/**
+ * The link. `socket(url, cookie)` opens an authenticated WebSocket (main.cjs's feedSocket); `server()`
+ * names the connected e-server or '' when there is none.
+ */
+function createDexterLink({ engine, server, socket, log = console }) {
+  let ws = null;
+  let retry = null;
+  let closed = true;
+  let model = { state: 'missing' };
+  let downloading = null;
+  let key = '';
+  const running = new Map();
+
+  function send(value) {
+    if (ws && ws.readyState === 1) ws.send(JSON.stringify(value));
+  }
+  function report(next) {
+    model = next;
+    send({ type: 'state', model });
+  }
+
+  async function readyTier() {
+    const { tiers } = await engine.capabilities();
+    const usable = tiers.filter(plan => plan.available && plan.download.state === 'ready');
+    return { usable, tier: [3, 2, 1, 0].find(id => usable.some(plan => plan.tier === id)) };
+  }
+
+  async function refresh() {
+    if (downloading) return;
+    try {
+      const { tier } = await readyTier();
+      if (tier === undefined) return report({ state: 'unsupported' });
+      report({ state: (await engine.modelDownloadBytes('q3')) === 0 ? 'ready' : 'missing' });
+    } catch (error) {
+      log.error('[Dexter] model check:', error.name);
+      report({ state: 'missing' });
+    }
+  }
+
+  async function prepare(signal) {
+    if (engine.endpoint()) return engine.endpoint();
+    const { tier } = await readyTier();
+    if (tier === undefined) throw Error('no model build for this computer');
+    await engine.start(tier, { signal });
+    return engine.endpoint();
+  }
+
+  async function complete(id, body) {
+    const abort = new AbortController();
+    running.set(id, abort);
+    const signal = AbortSignal.any([abort.signal, AbortSignal.timeout(15 * 60_000)]);
+    try {
+      if (model.state !== 'ready') throw Object.assign(Error('not ready'), { sentence: 'Dexter’s model is not downloaded on this device yet.' });
+      const endpoint = await prepare(signal);
+      if (!endpoint) throw Error('engine did not start');
+      const contextTokens = engine.status().contextTokens || 4096;
+      await streamLocal(endpoint, promptMessages(body?.messages, contextTokens), signal, data => {
+        if (!signal.aborted) send({ type: 'chunk', id, data });
+      });
+      send({ type: 'done', id });
+    } catch (error) {
+      if (abort.signal.aborted) return;
+      log.error('[Dexter] local turn:', error.name, error.code || '');
+      send({ type: 'error', id, message: error.sentence || 'Dexter could not finish the reply on this device.' });
+    } finally {
+      running.delete(id);
+    }
+  }
+
+  function receive(raw) {
+    let message;
+    try { message = JSON.parse(String(raw)); } catch { return; }
+    if (message?.type === 'complete' && typeof message.id === 'string') void complete(message.id, message.body);
+    else if (message?.type === 'cancel') running.get(String(message.id))?.abort();
+  }
+
+  function connect() {
+    clearTimeout(retry);
+    const origin = server();
+    if (closed || !origin || !serverRequest(origin, origin)) return;
+    const url = new URL('/api/dexter/device', origin);
+    url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
+    let opened;
+    try { opened = socket(url.href, key); } catch (error) { log.error('[Dexter] link:', error.name); return schedule(); }
+    ws = opened;
+    opened.addEventListener('open', () => { send({ type: 'state', model }); void refresh(); });
+    opened.addEventListener('message', event => receive(event.data));
+    opened.addEventListener('close', () => {
+      if (ws !== opened) return;
+      ws = null;
+      for (const abort of running.values()) abort.abort();
+      schedule();
+    });
+    opened.addEventListener('error', () => {});
+  }
+  function schedule() {
+    if (!closed) retry = setTimeout(connect, 5000);
+  }
+
+  return {
+    /**
+     * Open the link for this session cookie. The same cookie keeps the open socket (a page
+     * reload is not a new connection); a new one replaces it.
+     */
+    start(cookie) {
+      if (!closed && cookie === key && ws) return;
+      closed = false; key = cookie;
+      const previous = ws; ws = null; previous?.close();
+      connect();
+    },
+    /** Close the link and stop any running turn. */
+    stop() {
+      closed = true;
+      clearTimeout(retry);
+      for (const abort of running.values()) abort.abort();
+      const current = ws; ws = null; current?.close();
+    },
+    /** Download the model (the locked page's button). Resolves when it is ready. */
+    async download() {
+      if (downloading) return downloading;
+      downloading = (async () => {
+        report({ state: 'downloading', progress: 0 });
+        try {
+          await prepare(AbortSignal.timeout(60 * 60_000));
+        } finally {
+          downloading = null;
+          await refresh();
+        }
+      })();
+      return downloading;
+    },
+    /** The engine's install progress. */
+    progress({ kind, received, total }) {
+      if (kind === 'model' && downloading && total > 0) report({ state: 'downloading', progress: Math.min(1, received / total) });
+    },
+    state: () => model,
+  };
 }
 
+/** Whether a frame is the Harness client inside the e-server's own shell. */
 function isHarnessFrame(contents, frame, serverOrigin, frameUrl = frame?.url) {
   const parent = frame?.parent;
   if (!parent || parent.origin !== serverOrigin || parent.parent !== contents.mainFrame ||
@@ -102,190 +217,4 @@ function isHarnessFrame(contents, frame, serverOrigin, frameUrl = frame?.url) {
   return url.origin === serverOrigin ? url.pathname.startsWith('/_agent-harness/') : url.pathname === '/';
 }
 
-function createDexter({ app, ipcMain, engine, account, theme, activity, fromInbox, channelRequest }) {
-  let current;
-  let pending;
-
-  function close() {
-    if (!current) return;
-    const entry = current;
-    current = undefined;
-    clearInterval(entry.watchFrame);
-    if (pending?.entry === entry) pending.abort.abort();
-    void engine.stop().catch(error => console.error('[Dexter] engine shutdown:', error.name));
-  }
-
-  function install(session, serverOrigin) {
-    if (session.protocol.isProtocolHandled(scheme)) return;
-    session.protocol.handle(scheme, async request => {
-      const url = new URL(request.url);
-      const type = assets.get(url.pathname);
-      if (url.host !== 'chat' || !type || request.method !== 'GET') return new Response(null, { status: 404 });
-      const harness = type === 'text/html' ? url.searchParams.get('harness') : null;
-      if (type === 'text/html' && (!harness || !serverRequest(harness, serverOrigin) || harness !== new URL(harness).origin)) {
-        return new Response(null, { status: 403 });
-      }
-      const body = await fs.readFile(path.join(__dirname, url.pathname.slice(1)));
-      return new Response(body, {
-        headers: {
-          'Content-Type': type + '; charset=utf-8',
-          'Content-Security-Policy': "default-src 'none'; script-src 'self'; style-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors " +
-            (harness ? serverOrigin + ' ' + new URL(harness).origin : "'none'"),
-        },
-      });
-    });
-  }
-
-  function authorized(event) {
-    const frame = event.senderFrame;
-    const owner = account();
-    const url = frame?.url && new URL(frame.url);
-    if (!owner || !url || url.protocol !== scheme + ':' || url.host !== 'chat' || url.pathname !== '/dexter.html' ||
-        !fromInbox(event.sender, frame.parent) || url.searchParams.get('harness') !== frame.parent.origin) {
-      throw Error('Open Dexter from your inbox.');
-    }
-    if (current?.frame !== frame || current.owner !== owner) {
-      close();
-      const identity = createHash('sha256').update(String(owner)).digest('hex');
-      current = { owner, frame, file: path.join(app.getPath('userData'), 'dexter', identity + '.json') };
-    }
-    activity();
-    return current;
-  }
-
-  function begin(entry) {
-    const abort = new AbortController();
-    pending = { entry, abort };
-    // A removed frame can lose its final pagehide IPC during teardown.
-    entry.watchFrame ??= setInterval(() => {
-      if (entry.frame.isDestroyed() || entry.frame.detached || account() !== entry.owner) {
-        if (current === entry) close();
-      }
-    }, 500);
-    return abort;
-  }
-
-  function emit(entry, channel, value) {
-    if (current === entry && account() === entry.owner && !entry.frame.isDestroyed() && !entry.frame.detached) {
-      entry.frame.send(channel, value);
-    }
-  }
-
-  async function prepareEngine(signal) {
-    if (engine.endpoint()) return true;
-    const { tiers } = await engine.capabilities();
-    signal.throwIfAborted();
-    const tier = [3, 2, 1, 0].find(id => tiers.some(plan => plan.tier === id && plan.available && plan.download.state === 'ready'));
-    if (tier === undefined) return false;
-    await engine.start(tier, { signal });
-    signal.throwIfAborted();
-    return !!engine.endpoint();
-  }
-
-  ipcMain.on('dexter:detach', event => {
-    if (event.senderFrame && event.senderFrame === current?.frame) close();
-  });
-  ipcMain.on('dexter:activity', event => {
-    try { authorized(event); } catch { /* The chat has closed. */ }
-  });
-  ipcMain.handle('dexter:history', event => readHistory(authorized(event).file));
-  ipcMain.handle('dexter:setup', async event => {
-    authorized(event);
-    try {
-      return { bytes: await engine.modelDownloadBytes('q3') };
-    } catch (error) {
-      console.error('[Dexter] setup:', error.name);
-      return { error: 'Dexter could not check the local model.' };
-    }
-  });
-  ipcMain.handle('dexter:prepare', async event => {
-    const entry = authorized(event);
-    if (pending) return { error: 'Dexter is still finishing the previous request.' };
-    const abort = begin(entry);
-    const signal = AbortSignal.any([abort.signal, AbortSignal.timeout(30 * 60_000)]);
-    try {
-      if (await prepareEngine(signal)) return { ready: true };
-      return { error: 'Dexter has no available model build for this computer.' };
-    } catch (error) {
-      console.error('[Dexter] model preparation:', error.name, error.code || '');
-      return abort.signal.aborted ? { cancelled: true } : { error: 'Dexter could not prepare the local model.' };
-    } finally {
-      pending = undefined;
-    }
-  });
-  ipcMain.handle('dexter:channels', async event => {
-    authorized(event);
-    try {
-      const response = await channelRequest();
-      if (!response.ok) return { error: 'Dexter could not load channels from this e-server.' };
-      const { channels } = await response.json();
-      return { channels: channels.filter(row => typeof row.id === 'string' && typeof row.name === 'string') };
-    } catch (error) {
-      console.error('[Dexter] channel list:', error.name);
-      return { error: 'Dexter could not load channels from this e-server.' };
-    }
-  });
-  ipcMain.handle('dexter:share', async (event, data) => {
-    authorized(event);
-    const { channel, content, requestId } = data || {};
-    if (typeof channel !== 'string' || typeof content !== 'string' || typeof requestId !== 'string' ||
-        !content.trim() || content.length > maxMessage) return { error: 'Choose a channel and enter a message of up to 8,000 characters.' };
-    try {
-      const response = await channelRequest({ channel, content, request_id: requestId });
-      if (response.ok) return { shared: true };
-      if (response.status === 403) return { error: 'Your account cannot post to this channel.' };
-      console.error('[Dexter] share response:', response.status);
-    } catch (error) {
-      console.error('[Dexter] share:', error.name);
-    }
-    return { error: 'Dexter could not confirm that the message was posted.' };
-  });
-  ipcMain.handle('dexter:stop', event => {
-    if (pending?.entry === authorized(event)) pending.abort.abort();
-  });
-  ipcMain.handle('dexter:send', async (event, text) => {
-    const entry = authorized(event);
-    const content = typeof text === 'string' ? text.trim() : '';
-    if (!content || content.length > maxMessage) return { error: 'Enter a message of up to 8,000 characters.' };
-    if (pending) return { error: 'Dexter is still finishing the previous request.' };
-    const abort = begin(entry);
-    const signal = AbortSignal.any([abort.signal, AbortSignal.timeout(15 * 60_000)]);
-    let failure = 'Dexter could not prepare the local model.';
-    try {
-      const history = await readHistory(entry.file);
-      if (await engine.modelDownloadBytes('q3')) return { error: 'Download Dexter’s model before sending a message.' };
-      await prepareEngine(signal);
-      signal.throwIfAborted();
-      const endpoint = engine.endpoint();
-      if (!endpoint) return { error: failure };
-      const contextTokens = engine.status().contextTokens || 4096;
-      if (Buffer.byteLength(content) + Buffer.byteLength(system) > contextTokens - 1536) {
-        return { error: 'Shorten this message to fit Dexter’s local context.' };
-      }
-      failure = 'Dexter could not finish the reply on this device.';
-      const reply = await streamReply(endpoint, promptMessages(history, content, contextTokens), signal, chunk => {
-        if (!signal.aborted) emit(entry, 'dexter:chunk', chunk);
-      });
-      signal.throwIfAborted();
-      if (current !== entry || account() !== entry.owner) return { cancelled: true };
-      failure = 'Dexter could not save the conversation on this device.';
-      await saveHistory(entry.file, [...history, { role: 'user', content }, { role: 'assistant', content: reply }]);
-      return { reply };
-    } catch (error) {
-      if (abort.signal.aborted) return { cancelled: true };
-      console.error('[Dexter] local turn:', error.name, error.code || '');
-      return { error: failure };
-    } finally {
-      pending = undefined;
-    }
-  });
-
-  return {
-    install, close, url: origin => pageUrl + '?harness=' + encodeURIComponent(origin) + '#' + theme(),
-    progress: ({ kind, received, total }) => {
-      if (kind === 'model' && pending) emit(pending.entry, 'dexter:progress', { received, total });
-    },
-  };
-}
-
-module.exports = { createDexter, registerDexterScheme, isHarnessFrame };
+module.exports = { createDexterLink, promptMessages, isHarnessFrame };

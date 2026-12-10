@@ -16,7 +16,7 @@ const {LiveFeed}=require('./live-feed.cjs');
 const {BuildWatch}=require('./build-rev.cjs');
 const mediaPermission=require('./media-permission.cjs');
 const {MediaBridge}=require('./media-bridge.cjs');
-const {createDexter,registerDexterScheme,isHarnessFrame}=require('./dexter.cjs');
+const {createDexterLink,isHarnessFrame}=require('./dexter.cjs');
 const {hydratePicture}=require('./vendor/account-ui/profile.cjs');
 const {CompanyAccount}=require('./company.cjs'),{CompanyMicrosoft}=require('./company-microsoft.cjs');
 const {AccountTheme,resolve:resolveTheme,readCache:readThemeCache,writeCache:writeThemeCache,THEME_CACHE_FILE}=require('./theme.cjs');
@@ -36,7 +36,6 @@ const DEBUG_MODE=DEBUG.debug;
 const ENGINE_ENTRY=engineEntry({debug:DEBUG_MODE,base:__dirname});
 console.log(`[e-app] mode=${DEBUG_MODE?'debug':'production'} (${DEBUG.source}) engine=${ENGINE_ENTRY.where}`);
 const {createLocalAI,userFailure,detailFor,redact}=require(ENGINE_ENTRY.require);
-registerDexterScheme(protocol);
 // THE LOCAL MODEL ENGINE (Dexter's foundation): measured, planned and run on THIS person's computer.
 // It is created in start() because it needs `app` ready for its userData path; nothing it does is
 // visible in the window yet — the tier control is a design ticket of its own.
@@ -174,7 +173,7 @@ function showingPermission(){return showingFile(win,permissionFile);}
 // exactly what he saw. `stagedUpdate` is the same verified question the apply step asks.
 function stagedUpdate(){try{return updater.staged(UPDATES,{current:VERSION,runtime:RUNTIME})?'ready':'';}catch{return '';}}
 function publish(next){state={...state,...next,...company?.view(),version:VERSION,theme:themePreference,update:stagedUpdate(),server:company?.authorized()?config.server||'':''};if(setup&&!setup.isDestroyed())setup.webContents.send('client:state',state);if(win&&!win.isDestroyed()&&(showingPermission()||shellAttach.isShell(win.webContents.getURL(),config.server)))win.webContents.send('client:state',state);}
-function accountChanged(){if(!company?.authorized()){dexter?.close();win?.hide();publish({phase:'auth',title:'Sign in to Easter Company.',error:''});setupWindow();}else publish({});}
+function accountChanged(){if(!company?.authorized()){dexter?.stop();win?.hide();publish({phase:'auth',title:'Sign in to Easter Company.',error:''});setupWindow();}else publish({});}
 function changeServer(){if(!company?.authorized()){setupWindow();return;}void openServers();}
 // ONE SIGN-OUT, BOTH SCOPES (docs/COMPANY_LOGIN.md). The client's OWN half ends FIRST - the
 // memory token cleared, the keyring entry removed and the app back at its own sign-in screen,
@@ -186,7 +185,7 @@ function changeServer(){if(!company?.authorized()){setupWindow();return;}void op
 // bridge call adds no dialog: that question belongs to the tray, where a menu item is a
 // destructive action.
 function endCompanySession(){
- dexter?.close();
+ dexter?.stop();
  const origin=config.server,connected=activeSession;
  // THE CONNECTED WINDOW OUTLIVES A SIGN-OUT, but the shell attach does not: it is one-shot per
  // webContents so a server redirect can never reload the bar. Re-entering the same window after
@@ -479,7 +478,7 @@ async function refreshTailnet(){
  publish({});
 }
 async function openServers(){
- dexter?.close();
+ dexter?.stop();
  if(!company?.authorized()){accountChanged();return;}
  // The account's theme is read on the way in, so the list and the card are never painted in the
  // wrong palette while the person looks at them.
@@ -498,7 +497,7 @@ function startIdleLock(current,ses,origin){
  const controller=new IdleLock({
   lock:async()=>{
    if(win!==current||current.isDestroyed())return;
-   dexter?.close();
+   dexter?.stop();
    // Destroy the old document and its connections before dropping its PIN cookie.
    current.webContents.stop();
    await current.loadURL('about:blank');
@@ -514,7 +513,7 @@ function startIdleLock(current,ses,origin){
   },
   disconnect:async()=>{
    if(win!==current)return;
-   dexter?.close();
+   dexter?.stop();
    stopIdleLock();win=null;windowAccount=null;activeSession=null;
    current.destroy();
    if(company?.authorized())await openServers();
@@ -574,7 +573,7 @@ async function connectTo(value){
  // CHOOSING A SERVER IS A NEW ENTRY, NOT A WINDOW TO UNHIDE. A remembered PIN session used to
  // make this branch show the cached dashboard: measured 2026-11-12, the window had a valid
  // session and no PIN was asked. Forget it and reload through the server's gate.
- if(win&&origin===config.server){dexter?.close();closeChooser();await forgetPin();await win.loadURL(origin.replace(/\/+$/,'')+'/?entry='+Date.now());showWindow(win);return {ok:true,same:true,reentered:true};}
+ if(win&&origin===config.server){dexter?.stop();closeChooser();await forgetPin();await win.loadURL(origin.replace(/\/+$/,'')+'/?entry='+Date.now());showWindow(win);return {ok:true,same:true,reentered:true};}
  if(win){
   const choice=await dialog.showMessageBox(win,{buttons:['Cancel','Switch server'],defaultId:0,cancelId:0,message:'Switch your e-server connection?',detail:'Finish transfers and save your work first.'});
   if(choice.response!==1)return {ok:false,cancelled:true};
@@ -1068,7 +1067,6 @@ async function connect(){
  const remembered=persistent();
  const partition=(remembered?'persist:':'')+'server-'+crypto.createHash('sha256').update(config.server+'\0'+company.key()).digest('hex').slice(0,24);
  activeSession=session.fromPartition(partition);
- dexter?.install(activeSession,config.server);
  // A REMEMBERED ANSWER IS NOT A QUESTION. If this device has already answered for this instance
  // the person is never asked again; the camera simply stays as they chose. Only an instance this
  // device has no relationship with yet starts from "not asked".
@@ -1189,8 +1187,8 @@ async function connect(){
   void loadServerPage(current,config.server+'/').catch(()=>{});
  });
  current.webContents.on('did-fail-load',(_,code,message,url,mainFrame)=>{if(mainFrame&&code!==-3){publish({phase:'offline',title:'Connection unavailable',message:'Connect to your private network or VPN, then try again.',error:message});setupWindow();current.hide();}});
- current.webContents.on('render-process-gone',()=>{if(win===current)dexter?.close();stopFeed('the renderer went away');publish({phase:'offline',title:'Your e-server view stopped',message:'Reconnect to restore the server view.',error:''});setupWindow();current.hide();});
- current.once('closed',()=>{if(win===current)dexter?.close();});
+ current.webContents.on('render-process-gone',()=>{if(win===current)dexter?.stop();stopFeed('the renderer went away');publish({phase:'offline',title:'Your e-server view stopped',message:'Reconnect to restore the server view.',error:''});setupWindow();current.hide();});
+ current.once('closed',()=>{if(win===current)dexter?.stop();});
  current.once('ready-to-show',()=>{boot('ready-to-show');if(!company.authorized()){current.hide();return;}closeChooser();if(!process.argv.includes('--hidden-to-tray'))showWindow(current);});
  current.webContents.on('before-input-event',(event,input)=>{if(input.type==='keyDown'&&(input.control||input.meta)&&input.key===','){event.preventDefault();changeServer();}});
  current.on('close',event=>{if(!quitting&&tray){event.preventDefault();current.hide();}});
@@ -1242,6 +1240,9 @@ async function connect(){
   // AND THE SHELL IS THE INSTANCE: a document that is not it, with a session in hand, is the
   // server's gate having let this person through.
   await attachShell(current);
+  // Dexter's link answers his model calls for this account; it needs the server session.
+  const dexterCookie=await sessionCookie();
+  if(win===current&&dexterCookie&&company?.authorized()&&company.key()===windowAccount)dexter?.start(dexterCookie);
   await startFeed(current);
  });
  current.webContents.on('did-start-navigation',(event,navigationURL,isInPlace,isMainFrame)=>{
@@ -1371,14 +1372,19 @@ async function start(){
  // THE APP'S OWN FRAMES ASK THIS: the setup shell and the connected chrome (both file://, main
  // frame). It carries the account view and the server origin, never a token.
  ipcMain.handle('client:state',event=>{if(!localFrame(event)&&!chromeFrame(event))throw Error('This action is only available in e-server.');return state;});
- ipcMain.on('dexter:url',(event,preloadUrl)=>{
+ // DEXTER'S DOWNLOAD, asked by his locked page in the Harness frame. The frame learns only
+ // that the download exists and when it finishes; his conversation lives on the e-server.
+ const dexterFrame=(event,preloadUrl)=>{
   const frame=event.senderFrame;
-  // The isolated preload can run before Electron has committed the frame URL in main.
-  // The fallback identifies only the embedding origin. Chat IPC still checks the committed frame.
   const frameUrl=frame?.url||(typeof preloadUrl==='string'?preloadUrl:'');
-  const allowed=dexter&&company?.authorized()&&company.key()===windowAccount&&dexterInbox(event.sender,frame,frameUrl);
-  event.returnValue=allowed?dexter.url(new URL(frameUrl).origin):'';
+  return !!(dexter&&company?.authorized()&&company.key()===windowAccount&&dexterInbox(event.sender,frame,frameUrl));
+ };
+ ipcMain.on('dexter:available',(event,preloadUrl)=>{event.returnValue=dexterFrame(event,preloadUrl);});
+ ipcMain.handle('dexter:download',async event=>{
+  if(!dexterFrame(event))throw Error('Open Dexter from your inbox.');
+  try{await dexter.download();}catch(error){console.error('[Dexter] download:',error.name);throw Error('Dexter’s model could not be downloaded.');}
  });
+
  // Choosing an e-server, from the list or from anywhere else. One path, so the switch
  // confirmation, the PIN session partition and the restart-on-switch cannot drift apart.
  ipcMain.handle('client:connect',(event,value)=>{local(event);company.require();return connectTo(value);});
@@ -1389,7 +1395,7 @@ async function start(){
 // asks for the PIN again exactly as before.
 ipcMain.handle('client:back-to-servers',async event=>{
  serverFrame(event);
- dexter?.close();
+ dexter?.stop();
  const current=win;
  win=null;windowAccount=null;activeSession=null;
  if(current&&!current.isDestroyed())current.destroy();
@@ -1563,19 +1569,11 @@ ipcMain.handle('client:back-to-servers',async event=>{
    server:{parallel:1,flashAttention:'off',modelName:'dexter'},
   },
  });
- if(dexterModel) dexter=createDexter({
-  app,ipcMain,engine:localAI,fromInbox:dexterInbox,
-  account:()=>company?.authorized()&&company.key()===windowAccount?windowAccount:null,
-  theme:()=>resolveTheme(themePreference,nativeTheme.shouldUseDarkColors),
-  activity:()=>{activity=Date.now();idleLock?.activity();},
-  channelRequest: data=>{
-   if(!activeSession||!config.server)throw Error('Connect to your e-server first.');
-   return activeSession.fetch(new URL('/v1/browser/inbox/dexter/channels',config.server).href,{
-    credentials:'include',redirect:'error',signal:AbortSignal.timeout(15000),
-    ...(data?{method:'POST',headers:{'Content-Type':'application/json',Origin:config.server},body:JSON.stringify(data)}:{})
-   });
-  },
+ if(dexterModel) dexter=createDexterLink({
+  engine:localAI,server:()=>config.server,
+  socket:(url,cookie)=>feedSocket(cookie)(url),
  });
+
  // A previous run may have died holding VRAM: adopt its engine if it is still healthy, kill it if not.
  await localAI.recover().catch(()=>{});
  boot('local-ai-recovered');

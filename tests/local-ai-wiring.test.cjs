@@ -243,16 +243,14 @@ test('main.cjs creates a desktop-only engine and recovers its process at boot', 
   assert.match(main, /await localAI\.recover\(\)/, 'a crash may leave an engine holding VRAM: adopt or kill it at boot');
 });
 
-test('only the app-owned Dexter preload can access private conversation IPC', () => {
+test('the Harness frame gets only Dexter\'s download, and no conversation IPC exists', () => {
   const preload = read('desktop/preload.cjs');
-  const boundary = preload.indexOf('const chromeDocument=');
-  const dexter = preload.slice(0, boundary);
-  const remote = preload.slice(boundary);
-  assert.match(remote, /sendSync\('dexter:url',location\.origin\+location\.pathname\)/);
-  assert.doesNotMatch(remote, /localai:|dexter:(history|send|chunk|stop)/);
-  assert.match(dexter, /location\.protocol==='e-app-dexter:'/);
-  assert.match(dexter, /invoke\('dexter:history'\)/);
-  assert.match(dexter, /invoke\('dexter:send'/);
+  assert.match(preload, /sendSync\('dexter:available',location\.origin\+location\.pathname\)/);
+  assert.match(preload, /exposeInMainWorld\('eAppDexter',\{download:\(\)=>ipcRenderer\.invoke\('dexter:download'\)\}\)/);
+  assert.doesNotMatch(preload, /localai:|e-app-dexter|dexter:(history|send|chunk|stop|share|channels|url)/);
+  for (const gone of ['dexter.html', 'dexter.mjs', 'dexter.css']) {
+    assert.equal(fs.existsSync(path.join(ROOT, 'desktop', gone)), false, gone + ' is gone: his conversation lives on the e-server');
+  }
   const requires = [...preload.matchAll(/require\((['"])([^'"]+)\1\)/g)].map(match => match[2]);
   assert.deepStrictEqual([...new Set(requires)], ['electron']);
   // Both files must PARSE: a claimed gate is not a run.

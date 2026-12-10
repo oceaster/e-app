@@ -112,7 +112,7 @@ test('main.cjs wires the module that was proved, in the three places that exist'
   // the handover when the PIN cookie lands, and the did-finish-load fallback
   assert.match(source, /shellCookieListener=\(_event,cookie,_cause,removed\)=>\{[\s\S]*?cookie\.name!=='sec_session'[\s\S]*?loadServerPage\(current,shellAttach\.shellURL\(config\.server\)\)/);
   assert.match(source, /activeSession\.cookies\.on\('changed',shellCookieListener\);/);
-  assert.match(source, /await attachShell\(current\);\n  await startFeed\(current\);/, 'did-finish-load attaches before it starts the feed');
+  assert.match(source, /await attachShell\(current\);\n(?:  .*\n){0,3}  await startFeed\(current\);/, 'did-finish-load attaches before it starts the feed');
   // and the policy
   assert.match(source, /if\(shellAttach\.topLevelAllowed\(\{window:current,origin:config\.server,url\}\)\)return;/);
   assert.match(source, /current\.webContents\.on\('will-attach-webview',event=>event\.preventDefault\(\)\);/,
