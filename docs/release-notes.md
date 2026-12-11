@@ -1,1 +1,1 @@
-The account menu is now a drawer, with Sign out at the bottom and Exit Server above it on a connected e-server. Dexter can message the agents you can write to, read shared agent channels, and keep his own TODO and memory notes.
+On phones, the toolbar names each drawer and gives it its own icon, and the server list opens on its two actions.

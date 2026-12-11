@@ -172,7 +172,30 @@ function showingPermission(){return showingFile(win,permissionFile);}
 // so — a tray-resident client can therefore stay on an old build for days and look unchanged, which is
 // exactly what he saw. `stagedUpdate` is the same verified question the apply step asks.
 function stagedUpdate(){try{return updater.staged(UPDATES,{current:VERSION,runtime:RUNTIME})?'ready':'';}catch{return '';}}
-function publish(next){state={...state,...next,...company?.view(),version:VERSION,theme:themePreference,update:stagedUpdate(),server:company?.authorized()?config.server||'':''};if(setup&&!setup.isDestroyed())setup.webContents.send('client:state',state);if(win&&!win.isDestroyed()&&(showingPermission()||shellAttach.isShell(win.webContents.getURL(),config.server)))win.webContents.send('client:state',state);}
+function publish(next){state={...state,...next,...company?.view(),version:VERSION,theme:themePreference,update:stagedUpdate(),server:company?.authorized()?config.server||'':'',autoJoin:autoJoinOrigin()};if(setup&&!setup.isDestroyed())setup.webContents.send('client:state',state);if(win&&!win.isDestroyed()&&(showingPermission()||shellAttach.isShell(win.webContents.getURL(),config.server)))win.webContents.send('client:state',state);}
+// AUTO JOIN (Owen, 2026-12-11): one server per account, on this device, chosen on the list.
+function autoJoinOrigin(){return company?.authorized()?config.autoJoin?.[company.key()]||'':'';}
+async function setAutoJoin(value){
+ const origin=value?serverOrigin(value,{development}):'';
+ const chosen={...config.autoJoin};
+ if(origin)chosen[company.key()]=origin;else delete chosen[company.key()];
+ config.autoJoin=chosen;await save();publish({});
+ return {ok:true};
+}
+// The launch's one chance. The server must still be on the account's own lists; anything else
+// answers false and the person gets the list.
+async function autoJoin(){
+ const wanted=autoJoinOrigin();
+ if(!wanted)return false;
+ const account=company.key();
+ await Promise.all([refreshServers(),refreshInstances()]);
+ if(!company?.authorized()||company.key()!==account||win||setup)return false;
+ const host=origin=>{try{return new URL(origin).hostname;}catch{return '';}};
+ const row=[...state.servers.rows,...state.instances.rows].find(item=>item.origin&&host(item.origin)===host(wanted));
+ if(!row)return false;
+ void readAccountTheme({force:true});
+ try{return (await connectTo(row.origin)).ok===true;}catch(error){boot('auto-join-failed');return false;}
+}
 function accountChanged(){if(!company?.authorized()){dexter?.stop();win?.hide();publish({phase:'auth',title:'Sign in to Easter Company.',error:''});setupWindow();}else publish({});}
 function changeServer(){if(!company?.authorized()){setupWindow();return;}void openServers();}
 // ONE SIGN-OUT, BOTH SCOPES (docs/COMPANY_LOGIN.md). The client's OWN half ends FIRST - the
@@ -1275,7 +1298,8 @@ async function connect(){
   config.server=pendingServer;
   // THE RELAUNCH OPENS THE INSTANCE MENU TOO, never the server it just switched from: the menu
   // is the first screen of every signed-in boot (Owen, 2026-11-09), and the account's own list
-  // already offers the server it chose. A deep link is the one launch that connects directly.
+  // already offers the server it chose. So auto join sits this one launch out.
+  config.skipAutoJoin=true;
   }await save();restart();})().catch(error=>explain('Could not restart e-server',error));}});
  current.on('resize',()=>{if(!current.isMaximized()&&!current.isMinimized()){config.bounds=current.getBounds();void save();}});
  current.webContents.on('will-prevent-unload',async event=>{
@@ -1450,6 +1474,7 @@ ipcMain.handle('client:back-to-servers',async event=>{
  ipcMain.handle('client:servers-use',answered(async id=>{await connectionsClient().touch(String(id||'')).catch(()=>{});return {ok:true};}));
  // THE INSTANCE MENU'S OWN CALLS. Same door, same answer shape: a refusal is a sentence the view
  // prints, never an IPC rejection wrapped in Electron's plumbing.
+ ipcMain.handle('client:auto-join',answered(origin=>setAutoJoin(String(origin||''))));
  ipcMain.handle('client:instances-refresh',answered(()=>refreshInstances()));
  ipcMain.handle('client:instance-plans',answered(()=>refreshPlans()));
  ipcMain.handle('client:instance-create',answered(payload=>createInstance(payload||{})));
@@ -1605,7 +1630,13 @@ ipcMain.handle('client:back-to-servers',async event=>{
  // list offers, never a place the app opens on its own. `openOnStart` is retired here, and an
  // older settings file that still carries it is cleaned on the way in.
  if(config.openOnStart){delete config.openOnStart;await save();}
- if(company?.authorized())await afterCompany();else await connect();
+ // AUTO JOIN IS THE ONE EXCEPTION, and it is the person's own switch (Owen, 2026-12-11). Only this
+ // launch path asks: a sign-in, Exit Server and Change server all still open the list.
+ const skipAutoJoin=!!link||!!pendingLink||config.skipAutoJoin===true;
+ if(config.skipAutoJoin){delete config.skipAutoJoin;await save();}
+ if(skipAutoJoin||!await autoJoin()){
+  if(company?.authorized())await afterCompany();else await connect();
+ }
  boot('first-window-requested');
  schedule();
 }

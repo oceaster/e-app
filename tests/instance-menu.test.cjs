@@ -82,7 +82,15 @@ test('the main process registers all seven behind the setup window door', () => 
   assert.match(MAIN, /stays active until the paid period ends/, 'the delete confirmation says what actually happens');
 });
 
-test('the instance menu is the first screen of a signed-in boot, with no auto-connect path', () => {
+test('auto join is the one exception to the menu, and only the launch path can take it', () => {
+  // Owen, 2026-12-11: an instance flagged Auto Join opens by itself on a launch that signed itself in.
+  assert.equal((MAIN.match(/await autoJoin\(\)/g) || []).length, 1, 'one caller: the launch');
+  assert.match(MAIN, /if\(skipAutoJoin\|\|!await autoJoin\(\)\)\{/, 'a link or a server switch skips it, and a refusal falls back to the menu');
+  assert.match(MAIN, /config\.skipAutoJoin=true;/, 'a server switch relaunch sits it out');
+  assert.match(MAIN, /ipcMain\.handle\('client:auto-join',answered\(/, 'the switch goes through the setup window door');
+});
+
+test('without an auto join the instance menu is the first screen of a signed-in boot', () => {
   // THE RETIRED BEHAVIOUR: a stored `openOnStart` used to send the app straight to the last
   // server. Owen, 2026-11-09: the menu is always the first screen after boot or sign-in.
   assert.equal(/config\.openOnStart\s*=/.test(MAIN), false, 'nothing sets openOnStart any more');

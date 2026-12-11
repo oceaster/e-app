@@ -51,6 +51,28 @@ var inboxButton=document.getElementById("shell-open-inbox");
 var railButton=document.getElementById("shell-open-rail");
 var mobileView=null;
 
+/* Each app's two drawers, named and drawn for what they hold. Icons are 24x24 stroke paths. */
+var DRAWER_ICONS={
+ inbox:'<path d="M4 13 6.5 5h11L20 13v5a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2ZM4 13h4.5l1.5 3h4l1.5-3H20"/>',
+ swarm:'<circle cx="12" cy="5" r="2.5"/><circle cx="5" cy="18" r="2.5"/><circle cx="19" cy="18" r="2.5"/><path d="M10.8 7.2 6.3 15.8M13.2 7.2l4.5 8.6M7.5 18h9"/>',
+ processes:'<rect x="3" y="4" width="18" height="16" rx="3"/><path d="m7 9 3 3-3 3M13 15h4"/>',
+ chats:'<path d="M21 10.5a4 4 0 0 1 1 2.7v7.3l-3.5-2.3h-4M6.5 3.5h7A4.5 4.5 0 0 1 18 8v2.5a4.5 4.5 0 0 1-4.5 4.5H6l-4 2.7V8a4.5 4.5 0 0 1 4.5-4.5Z"/>',
+ tools:'<path d="M14.5 6.5a4.5 4.5 0 0 1 5.6-3.4l-2.9 2.9.8 2.2 2.2.8 2.7-2.7a4.5 4.5 0 0 1-6 5.4L8.4 20.2a2.4 2.4 0 0 1-3.4-3.4l8.5-8.5a4.5 4.5 0 0 1 1-1.8Z" transform="translate(-1 0)"/>',
+ files:'<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/>'
+};
+var DRAWERS={
+ agents:{inbox:["Inbox","inbox"],rail:["Agent tools","tools"]},
+ swarm:{inbox:["Swarm agents","swarm"],rail:["Agent tools","tools"]},
+ processes:{inbox:["Process list","processes"],rail:["Agent tools","tools"]},
+ messages:{inbox:["Conversations","chats"],rail:["Shared files","files"]}
+};
+function paintDrawerButton(button,drawer){
+ button.setAttribute("aria-label",drawer[0]);button.title=drawer[0];
+ if(button.dataset.icon===drawer[1])return;
+ button.dataset.icon=drawer[1];
+ button.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+DRAWER_ICONS[drawer[1]]+'</svg>';
+}
+
 function paintMobileView(){
  var opened=phone.matches&&mobileView!==null;
  bar.toggleAttribute("data-mobile-app",opened);
@@ -61,8 +83,10 @@ function paintMobileView(){
  toolbar.setAttribute("aria-label",mobileView.label+" toolbar");
  viewTitle.textContent=chat&&state?.title||mobileView.label;
  inboxButton.hidden=railButton.hidden=!chat;
- inboxButton.setAttribute("aria-label",mobileView.route==="messages"?"Conversations":"Inbox");
- railButton.setAttribute("aria-label",mobileView.route==="messages"?"Conversation details":"Agent tools");
+ if(chat){
+  paintDrawerButton(inboxButton,DRAWERS[mobileView.route].inbox);
+  paintDrawerButton(railButton,DRAWERS[mobileView.route].rail);
+ }
  inboxButton.disabled=!state;
  railButton.disabled=!state?.railAvailable;
  inboxButton.setAttribute("aria-expanded",String(Boolean(state?.inboxOpen)));

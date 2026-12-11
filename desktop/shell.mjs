@@ -237,6 +237,7 @@ function billingLine(inst){
  if(inst.billing?.status==='past_due')return 'Plan payment is past due';
  return inst.plan?.name?inst.plan.name:'';
 }
+function autoJoins(origin){return !!origin&&!!current.autoJoin&&hostnameOf(origin)===hostnameOf(current.autoJoin);}
 function rowNode(entry){
  const inst=entry.instance,conn=entry.connection;
  const label=inst?inst.displayName:(conn?.label||entry.label||hostOf(entry.origin));
@@ -299,6 +300,22 @@ function rowNode(entry){
   remove.onclick=()=>action(async()=>{await bridge.removeServer(conn.id,conn.label);say('Removed '+label+' from your e-servers.');});
   actions.append(remove);
  }
+ // AUTO JOIN: one server per account and device. The main process skips this list for it, once, on
+ // a launch that signed in by itself.
+ if(actions.childElementCount&&entry.origin){
+  const on=autoJoins(entry.origin);
+  const auto=document.createElement('button');auto.type='button';auto.className='server-auto-join';
+  auto.dataset.on=String(on);auto.textContent=on?'Disable':'Auto Join';
+  auto.setAttribute('aria-label',on?'Disable auto join for '+label:'Auto Join '+label);
+  if(on)auto.insertAdjacentHTML('afterbegin','<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m8 12.5 2.8 2.8L16 9.5"/></svg>');
+  auto.onclick=()=>action(async()=>{
+   const answer=await bridge.setAutoJoin(on?'':entry.origin);
+   if(answer&&answer.ok===false)throw Error(answer.error);
+   say(on?'Auto join is off.':label+' will open automatically when the app starts.');
+   [...$('server-list').children].find(row=>row.dataset.origin===entry.origin)?.querySelector('.server-auto-join')?.focus();
+  });
+  actions.append(auto);
+ }
  if(actions.childElementCount)item.append(choose,actions);else item.append(choose);
  return item;
 }
@@ -317,7 +334,7 @@ function drawServers(state,shown){
  // The rows are rebuilt only when the list they came from changed, so a keystroke in a form or a
  // publish from the updater cannot move the person's focus out of a row.
  const key=JSON.stringify(rows.map(entry=>[entry.origin,entry.instance?.id||'',entry.instance?.displayName||'',entry.discovered?entry.label||'':'',
-  entry.instance?.role||'',entry.instance?.owned||false,billingLine(entry.instance),entry.connection?.label||'']));
+  entry.instance?.role||'',entry.instance?.owned||false,billingLine(entry.instance),entry.connection?.label||'',autoJoins(entry.origin)]));
  if(key!==drawn){
   drawn=key;
   $('server-list').replaceChildren(...rows.map(rowNode));
