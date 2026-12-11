@@ -21,16 +21,7 @@
     </div>
     <nav class="sf-right" aria-label="Application views">
       <a class="sf-control" href="{{MESSAGES_URL}}" data-destination="messages" aria-label="Messages" title="Messages">{{EXISTING_MESSAGES_SVG}}</a>
-      <a class="sf-control" href="{{STORAGE_URL}}" data-destination="storage" aria-label="File Storage" title="File Storage">{{EXISTING_STORAGE_SVG}}</a>
-      <div class="sf-menu-wrap">
-        <button class="sf-control" id="shell-menu-button" type="button" aria-label="Menu" title="Menu" aria-expanded="false" aria-controls="shell-menu" data-action="toggle-menu">{{EXISTING_MENU_SVG}}</button>
-        <div class="sf-menu" id="shell-menu" hidden>
-          <a href="{{SYSTEM_URL}}" data-destination="system">System</a>
-          <a href="{{SECURITY_URL}}" data-destination="security">Security</a>
-          <a href="{{BILLING_URL}}" data-destination="billing">Billing</a>
-          <a href="{{EVENTS_URL}}" data-destination="events">Events</a>
-        </div>
-      </div>
+      <a class="sf-control" id="nav-home" href="/" aria-label="Home" title="Home"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="7" height="9" rx="1.5"/><rect x="13" y="4" width="7" height="5" rx="1.5"/><rect x="13" y="11" width="7" height="9" rx="1.5"/><rect x="4" y="15" width="7" height="5" rx="1.5"/></svg></a>
       <span class="sf-orb" role="img" aria-label="Instance status unavailable" title="Instance status unavailable" data-orb-state="quiet">{{EXISTING_ORB_OR_QUIET_OUTLINE}}</span>
     </nav>
   </header>

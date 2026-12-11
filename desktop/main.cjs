@@ -1662,7 +1662,7 @@ ipcMain.handle('client:back-to-servers',async event=>{
  // older settings file that still carries it is cleaned on the way in.
  if(config.openOnStart){delete config.openOnStart;await save();}
  // AUTO JOIN IS THE ONE EXCEPTION, and it is the person's own switch (Owen, 2026-12-11). Only this
- // launch path asks: a sign-in, Exit Server and Change server all still open the list.
+ // launch path asks: a sign-in, Server List and Change server all still open the list.
  const skipAutoJoin=!!link||!!pendingLink||config.skipAutoJoin===true;
  if(config.skipAutoJoin){delete config.skipAutoJoin;await save();}
  if(skipAutoJoin||!await autoJoin()){

@@ -139,13 +139,14 @@ const isObject = value => Boolean(value) && typeof value === 'object' && !Array.
 // The panel's own copy of a document, so a draft and the snapshot it is compared with can never be
 // the same object (the comparison is what decides whether the buttons exist).
 const clone = value => ({version: value.version, language: value.language, theme: value.theme,
+  navigationStyle: value.navigationStyle === 'list' ? 'list' : 'grid',
   chat: {enter: value.chat.enter, shiftEnter: value.chat.shiftEnter, ctrlEnter: value.chat.ctrlEnter},
   editor: {vim: value.editor.vim === true}});
 const same = (left, right) => JSON.stringify(left) === JSON.stringify(right);
 // A default document for the moments before the first answer arrives: the same defaults the
 // service writes (api/settings_document.py), so the panel never shows a shape the cloud cannot
 // produce. It is replaced by the real document the moment a read answers.
-const freshDocument = () => ({version: 1, language: 'auto', theme: 'system', chat: {enter: 'submit', shiftEnter: 'newline', ctrlEnter: 'interrupt'}, editor: {vim: false}});
+const freshDocument = () => ({version: 1, language: 'auto', theme: 'system', navigationStyle: 'grid', chat: {enter: 'submit', shiftEnter: 'newline', ctrlEnter: 'interrupt'}, editor: {vim: false}});
 
 // Search matching for the language picker: case and diacritics folded, and the hyphenated BCP-47
 // spelling of a code accepted as an alias for Minecraft's underscore form (`en-US` finds `en_us`).
@@ -298,6 +299,13 @@ function createPanel({seam, doc, win, host}) {
   themeFieldset.append(themeLegend, themeHelp, themeSegments);
   themeSection.append(themeFieldset);
 
+  const navigationSection = el('section', 'es-chat-row');
+  const navigationLabel = el('label', null, 'Preferred navigation style');
+  const navigationSelect = el('select');
+  navigationLabel.htmlFor = navigationSelect.id = 'es-navigation-style';
+  navigationSelect.append(new Option('Grid', 'grid'), new Option('List', 'list'));
+  navigationSection.append(navigationLabel, navigationSelect);
+
   // Preferred Chat Behaviour ------------------------------------------------------------------
   const chatSection = el('section');
   const chatHeading = el('h3', null, COPY.chat.heading);
@@ -347,8 +355,8 @@ function createPanel({seam, doc, win, host}) {
   // this is Diana's order exactly (Language, Theme, Chat, Editor), which the launcher's own suite
   // asserts word for word.
   body.append(...(instanceSection
-    ? [instanceSection, languageSection, chatSection, editorSection]
-    : [languageSection, themeSection, chatSection, editorSection]));
+    ? [instanceSection, languageSection, navigationSection, chatSection, editorSection]
+    : [languageSection, themeSection, navigationSection, chatSection, editorSection]));
 
   // The footer: status and the two conditional actions, pinned outside the scrolling body. -----
   foot.classList.add('es-foot');foot.hidden=false;
@@ -432,6 +440,7 @@ function createPanel({seam, doc, win, host}) {
     editorSwitch.setAttribute('aria-checked', draft.editor.vim === true ? 'true' : 'false');
   };
   const paintChat = () => {
+    navigationSelect.value = draft.navigationStyle;
     for (const [key, select] of chatSelects) select.value = draft.chat[key];
   };
   const paintTheme = () => {
@@ -565,6 +574,7 @@ function createPanel({seam, doc, win, host}) {
     draft.editor.vim = draft.editor.vim !== true;
     edited();
   };
+  navigationSelect.onchange = () => { draft.navigationStyle = navigationSelect.value; edited(); };
   for (const [key, select] of chatSelects) select.onchange = () => { draft.chat[key] = select.value; edited(); };
   try {
     win.matchMedia?.('(prefers-color-scheme: light)')?.addEventListener('change', () => { if (open && draft.theme === 'system') applyTheme('system'); });
@@ -684,7 +694,11 @@ function createPanel({seam, doc, win, host}) {
     saveButton.textContent = COPY.status.savingButton;
     body.inert = true;
     paintActions();
-    const sent = clone(draft);
+    let sent = clone(draft);
+    if (sent.navigationStyle === stored.navigationStyle) delete sent.navigationStyle;
+    else if (same({...sent, navigationStyle: stored.navigationStyle}, stored)) {
+      sent = {navigationStyle: sent.navigationStyle};
+    }
     let answer;
     try { answer = await seam.settingsSave(sent, revision); }
     catch (error) { answer = {ok: false, error: error instanceof AccountError ? error.message : 'The Easter Company account service could not be reached.'}; }
@@ -713,6 +727,10 @@ function createPanel({seam, doc, win, host}) {
     if (answer?.ok && isObject(answer.value) && answer.value.conflict) {
       stored = clone(answer.value.settings);
       revision = answer.value.revision;
+      if (Object.keys(sent).length === 1 && sent.navigationStyle) {
+        draft = {...clone(stored), navigationStyle: sent.navigationStyle};
+        render();
+      }
     }
     paintActions();
     // A stale snapshot is a different fact from a failed save - another surface moved the document

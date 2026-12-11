@@ -201,6 +201,29 @@
   background: var(--sf-accent); color: var(--ec-on-accent, var(--sf-panel));
   font-size: 13px; font-weight: 700;
 }
+#shell-account .web-account-nav { border: 0; }
+#shell-account .web-account-nav:focus-visible {
+  outline: none;
+  background: var(--ec-accent-wash);
+}
+#nav-messages { position: relative; }
+#nav-messages[data-unread-state="unread"] { color: var(--sf-accent); }
+.sf-message-badge {
+  position: absolute;
+  inset: -3px -4px auto auto;
+  display: grid;
+  place-items: center;
+  min-width: 15px;
+  height: 15px;
+  padding-inline: 3px;
+  border-radius: 999px;
+  background: var(--ec-accent-action);
+  color: var(--ec-on-accent);
+  box-shadow: 0 0 0 1px var(--sf-panel);
+  font: 700 9px/1 var(--sf-font);
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
 /* A hovered or current control is a state, not a second border. The old gold outline on every
    mouse-over read as a selection ring that would not go away. */
 .sf-bar .sf-control:hover,
@@ -418,6 +441,10 @@ html[data-easter-theme="light"] .shell-frame {
   outline: 2px solid var(--sf-accent);
   outline-offset: -2px;
 }
+
+body[data-navigation-style="list"] #shell-home-apps,
+body[data-navigation-style="list"] #nav-home [data-grid-icon],
+body:not([data-navigation-style="list"]) #nav-home [data-list-icon] { display: none; }
 
 .sf-view-toolbar { display: none; }
 

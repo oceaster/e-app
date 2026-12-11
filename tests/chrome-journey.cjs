@@ -108,7 +108,7 @@ const MEASURE = `(() => {
   const bar = document.getElementById('shell-bar');
   const frame = document.getElementById('shell-frame');
   const status = document.getElementById('shell-status');
-  const current = [...document.querySelectorAll('[aria-current="page"]')].map((node) => node.getAttribute('data-destination'));
+  const current = [...document.querySelectorAll('[aria-current="page"]')].map((node) => node.dataset.destination || node.dataset.homeDestination);
   let frameURL = null;
   try { frameURL = frame.contentWindow.location.href; } catch (error) { frameURL = 'cross-origin'; }
   return {
@@ -163,7 +163,14 @@ async function main() {
   // ── the tour: every destination, inside the one frame ─────────────────────────────────────
   for (const row of DESTINATIONS) {
     const failing = row.key === 'security' || row.key === 'events';
-    await win.webContents.executeJavaScript(`document.querySelector('[data-destination="${row.key}"]').click()`, true);
+    await win.webContents.executeJavaScript(`(() => {
+      const shortcut = document.querySelector('[data-destination="${row.key}"]');
+      if (shortcut) shortcut.click();
+      else {
+        document.getElementById('nav-home').click();
+        document.querySelector('[data-home-destination="${row.key}"]').click();
+      }
+    })()`, true);
     // THE WAIT PANE, on the one destination that is slow enough to see it: her copy, verbatim.
     if (row.key === 'storage') {
       const waiting = await waitFor(async () => {
@@ -240,7 +247,7 @@ async function main() {
   report.accountMenu = menu;
   assert.ok(menu, 'pressing the account pill opens a menu');
   assert.equal(menu.hidden, false, 'and it is open after the press');
-  assert.deepEqual(menu.rows, ['My Profile', 'Linked Accounts', 'Settings', 'Exit Server', 'Sign out'], `the rows, in Owen's order, measured ${JSON.stringify(menu.rows)}`);
+  assert.deepEqual(menu.rows, ['My Profile', 'Linked Accounts', 'Settings', 'Server List', 'Sign out'], `the rows, in Owen's order, measured ${JSON.stringify(menu.rows)}`);
   assert.match(menu.cls, /desktop-profile-menu/, 'in the site’s own menu rules');
   await win.webContents.executeJavaScript("document.querySelector('#chrome-account-menu .web-account-drawer-close').click()", true);
   const closed = await win.webContents.executeJavaScript("!document.getElementById('chrome-account-menu').open", true);

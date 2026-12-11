@@ -171,10 +171,10 @@ export async function mountAccountControl({nav, seam, auth: providedAuth = null,
   // The ways out sit at the drawer's bottom edge. Only a host that is inside a server passes
   // `exitServer`; the websites have no server to leave.
   const footer=doc.createElement('div');footer.className='web-account-drawer-footer';menu.append(footer);
-  if(exitServer)action('Exit Server',async()=>{
+  if(exitServer)action('Server List',async()=>{
    notice.hidden=true;
    try{await exitServer();}
-   catch{notice.textContent='Could not exit the server. Try again.';notice.hidden=false;openMenu();}
+   catch{notice.textContent='Could not open your server list. Try again.';notice.hidden=false;openMenu();}
   },footer);
   action('Sign out',async()=>{await webAccount.signOut();},footer);
   // The pill opens the drawer; its close button, a press on the backdrop and Escape (the dialog's

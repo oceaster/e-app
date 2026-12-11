@@ -25,7 +25,7 @@
 <script src="home.js" defer></script>
 <script src="chrome-host.js" defer></script>
 </head>
-<body class="shell-frame" data-connection="connected" data-content-state="loading">
+<body class="shell-frame" data-connection="connected" data-content-state="loading" data-instance-label="Server">
 <a class="sf-skip" href="#shell-content" data-action="focus-content">Skip to content</a>
 <header class="sf-bar" id="shell-bar" aria-label="Application">
  <div class="sf-left">
@@ -37,16 +37,18 @@
   </nav>
  </div>
  <nav class="sf-right" aria-label="Application views">
-  <a class="sf-control" id="nav-home" href="/" aria-label="Home" title="Home"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="7" height="9" rx="1.5"/><rect x="13" y="4" width="7" height="5" rx="1.5"/><rect x="13" y="11" width="7" height="9" rx="1.5"/><rect x="4" y="15" width="7" height="5" rx="1.5"/></svg></a>
-  <a class="sf-control" id="nav-messages" href="/agent/harness/people" data-destination="messages" aria-label="Messages" title="Messages">
+  <a class="sf-control" id="nav-messages" href="/agent/harness/people" data-destination="messages" data-unread-state="unknown" aria-label="Messages" title="Messages">
    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
     <path d="M21 10.5a4 4 0 0 1 1 2.7v7.3l-3.5-2.3h-4"/>
     <path d="M6.5 3.5h7A4.5 4.5 0 0 1 18 8v2.5a4.5 4.5 0 0 1-4.5 4.5H6l-4 2.7V8a4.5 4.5 0 0 1 4.5-4.5Z"/>
     <path d="M6.5 9.25h.01m3.5 0h.01m3.5 0h.01" stroke-width="2.2"/>
    </svg>
+   <span class="sf-message-badge" aria-hidden="true" hidden></span>
   </a>
-  <a class="sf-control" id="nav-storage" href="/system/file-storage" data-destination="storage" aria-label="File Storage" title="File Storage"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></a>
-  <button class="sf-control" id="shell-menu-button" type="button" aria-label="Menu" title="Menu" aria-expanded="false" aria-haspopup="dialog" aria-controls="shell-menu" data-action="toggle-menu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
+  <button type="button" class="sf-control" id="nav-home" aria-label="Home" title="Home">
+   <svg data-grid-icon viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="7" height="9" rx="1.5"/><rect x="13" y="4" width="7" height="5" rx="1.5"/><rect x="13" y="11" width="7" height="9" rx="1.5"/><rect x="4" y="15" width="7" height="5" rx="1.5"/></svg>
+   <svg data-list-icon viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/></svg>
+  </button>
  </nav>
  <div class="sf-view-toolbar" id="shell-view-toolbar" role="toolbar" aria-label="Current application" hidden>
   <button class="sf-control" id="shell-back-home" type="button" aria-label="Back to e-server home"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg></button>
@@ -71,16 +73,12 @@
 </main>
 <dialog class="sf-drawer" id="shell-menu" aria-labelledby="shell-menu-title">
  <div class="sf-drawer-heading">
-  <h2 id="shell-menu-title">Navigation</h2>
+  <h2 id="shell-menu-title">Server Menu</h2>
   <button class="sf-drawer-close" type="button" aria-label="Close navigation" autofocus>
    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
   </button>
  </div>
  <nav class="sf-drawer-links" aria-labelledby="shell-menu-title">
-  <a href="/system" data-destination="system">System</a>
-  <a href="/security/monitors" data-destination="security">Security</a>
-  <a href="/system/billing" data-destination="billing">Billing</a>
-  <a href="/system/events" data-destination="events">Events</a>
  </nav>
 </dialog>
 <p id="shell-announce" class="sf-announce" role="status" aria-live="polite" aria-atomic="true"></p>

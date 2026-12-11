@@ -92,7 +92,7 @@ test('the frozen parent contract: one hint, and the three checks before a messag
 });
 
 test('the account menu opens the owner’s rows, in the site’s own menu rules', () => {
-  for (const row of ['My Profile', 'Linked Accounts', 'Settings', 'Exit Server', 'Sign out']) {
+  for (const row of ['My Profile', 'Linked Accounts', 'Settings', 'Server List', 'Sign out']) {
     assert.ok(HOST.includes(`accountRow("${row}"`), `the menu carries ${row}`);
   }
   assert.match(HOST, /menu\.className="desktop-profile-menu"/, 'the site’s own menu class');
@@ -108,17 +108,19 @@ test('the controller is the app’s OWN — the destinations and her copy live h
   // them it died with `Cannot read properties of null`, which is a gate reading a file whose subject
   // had moved rather than a product defect. The subject is now this app, and the server is asserted
   // to have GIVEN IT UP: a reintroduction there is the second design this test exists to refuse.
-  const rows = [...HOST.matchAll(/\["([a-z-]+)", "([^"]+)", "([^"]+)"\]/g)];
-  assert.equal(rows.length, 9, `nine destinations, one per row: ${JSON.stringify(rows.map(r => r[1]))}`);
-  assert.match(HOST, /var DESTINATIONS=\[/, 'the controller declares the table itself');
-  for (const [, key, label, href] of rows) {
-    assert.ok(CHROME.includes(`data-destination="${key}"`) && CHROME.includes(`href="${href}"`),
-      `the chrome markup still carries ${key} → ${href}`);
+  const table = HOST.match(/var DESTINATIONS=(\[.+\]);/);
+  assert.ok(table, 'the controller declares the destination table');
+  const rows = JSON.parse(table[1]);
+  const home = fs.readFileSync(path.join(ROOT, 'desktop', 'home.js'), 'utf8');
+  assert.equal(rows.length, 8, `eight destinations, one per row: ${JSON.stringify(rows.map(r => r[0]))}`);
+  for (const [key, label, href] of rows) {
+    assert.ok(home.includes(`["${key}","${label}","${href}",`),
+      `Home still carries ${key} → ${href}`);
     assert.ok(label && href.startsWith('/'), `${key} carries a label and an absolute path`);
   }
   // The keys are unique and the hub is one of them: two rows naming one page is two designs again.
-  assert.equal(new Set(rows.map(([, key]) => key)).size, rows.length, 'the destination keys are unique');
-  assert.ok(rows.some(([, key, , href]) => key === 'system' && href === '/system'), 'the hub is a destination');
+  assert.equal(new Set(rows.map(([key]) => key)).size, rows.length, 'the destination keys are unique');
+  assert.ok(rows.some(([key, , href]) => key === 'system' && href === '/system'), 'the hub is a destination');
   // HER COPY, still carried verbatim (the menus and the wait panes say what she wrote).
   for (const sentence of ['Opening {destination}…', 'Waiting for the page.',
                           'Page did not open', 'Sign-in required']) {

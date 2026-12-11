@@ -11,7 +11,7 @@
 /* ── her copy, verbatim; the tests read it out of api/shell.py's COPY ───────────────────── */
 var COPY={"opening_heading": "Opening {destination}…", "opening_detail": "Waiting for the page.", "502": ["Page unavailable", "The e-server could not load this page. Try again in a moment."], "403": ["Access denied", "This account does not have permission to open this page."], "404": ["Page not found", "This page is not available at this address."], "timeout": ["Page did not open", "The page has not reported that it is ready. Try again or choose another destination."], "network": ["Page unavailable", "The page could not be loaded. Check your connection and try again."], "signin": ["Sign-in required", "Open Account to sign in again."]};
 var RETRY_LABEL="Try again",SIGNIN_LABEL="Open Account",TIMEOUT_MS=15000;
-var DESTINATIONS=[["agents", "Agents", "/agent/harness"], ["swarm", "Swarm", "/agent/harness/epsilons"], ["processes", "Processes", "/agent/harness/processes"], ["messages", "Messages", "/agent/harness/people"], ["storage", "File Storage", "/system/file-storage"], ["system", "System", "/system"], ["security", "Security", "/security/monitors"], ["billing", "Billing", "/system/billing"], ["events", "Events", "/system/events"]],MENU_KEYS=["system", "security", "billing", "events"];
+var DESTINATIONS=[["agents", "Agents", "/agent/harness"], ["swarm", "Swarm", "/agent/harness/epsilons"], ["processes", "Processes", "/agent/harness/processes"], ["messages", "Messages", "/agent/harness/people"], ["storage", "File Storage", "/system/file-storage"], ["system", "System", "/system"], ["security", "Security", "/security/monitors"], ["events", "Events", "/system/events"]];
 var ASKED=String(new URLSearchParams(location.search).get("route")||"");
 
 var bar=document.getElementById("shell-bar");
@@ -21,8 +21,6 @@ var statusHeading=document.getElementById("shell-status-heading");
 var statusDetail=document.getElementById("shell-status-detail");
 var retry=status.querySelector('[data-action="retry-content"]');
 var content=document.getElementById("shell-content");
-var menuButton=document.getElementById("shell-menu-button");
-var menu=document.getElementById("shell-menu");
 var live=document.createElement("p");
 live.className="sf-live";live.setAttribute("role","status");live.setAttribute("aria-live","polite");
 document.body.append(live);
@@ -31,7 +29,7 @@ function byKey(key){
  for(var i=0;i<DESTINATIONS.length;i++)if(DESTINATIONS[i][0]===key)return DESTINATIONS[i];
  return null;
 }
-function destinations(){return document.querySelectorAll("[data-destination]")}
+function destinations(){return document.querySelectorAll("[data-destination], [data-home-destination]")}
 
 /* Keep one Harness and one File Storage document per connected window.
    Other destinations get a fresh document, staged behind the visible one. */
@@ -43,12 +41,44 @@ var loadingIndicator=document.getElementById("shell-loading");
 var PARENT_HINT=/^[a-z][a-z0-9+.-]*:\/\/[^\/?#\s]+$/i.test(location.origin)?location.origin:"null";
 var phone=window.matchMedia("(max-width: 599px)");
 var home=document.getElementById("shell-home");
+var homeLink=document.getElementById("nav-home");
+var navigationMenu=document.getElementById("shell-menu");
+var navigationStyle="grid",navigationRead=0;
 var toolbar=document.getElementById("shell-view-toolbar");
 var backHome=document.getElementById("shell-back-home");
 var viewTitle=document.getElementById("shell-view-title");
 var inboxButton=document.getElementById("shell-open-inbox");
 var railButton=document.getElementById("shell-open-rail");
 var mobileView=null;
+var reducedMotion=window.matchMedia("(prefers-reduced-motion: reduce)");
+var surfaceAnimation=null,openingTile=null;
+
+function cancelSurfaceAnimation(){
+ surfaceAnimation?.cancel();
+ surfaceAnimation=null;
+}
+function animateSurface(node,transform,origin="center"){
+ cancelSurfaceAnimation();
+ if(reducedMotion.matches||typeof node.animate!=="function")return;
+ surfaceAnimation=node.animate([
+  {opacity:.65,transform:transform,transformOrigin:origin},
+  {opacity:1,transform:"none",transformOrigin:origin}
+ ],{duration:220,easing:"cubic-bezier(.2,.75,.25,1)"});
+}
+reducedMotion.addEventListener("change",function(){
+ if(reducedMotion.matches)cancelSurfaceAnimation();
+});
+
+function markOpeningTile(tile){
+ openingTile?.removeAttribute("data-opening");
+ openingTile=tile;
+ openingTile?.setAttribute("data-opening","");
+}
+function tileOrigin(){
+ if(!openingTile||reducedMotion.matches)return "center";
+ var tile=openingTile.getBoundingClientRect(),viewport=content.getBoundingClientRect();
+ return (tile.left-viewport.left+tile.width/2)+"px "+(tile.top-viewport.top+tile.height/2)+"px";
+}
 
 /* Each app's two drawers, named and drawn for what they hold. Icons are 24x24 stroke paths. */
 var DRAWER_ICONS={
@@ -104,7 +134,9 @@ function setMobileView(route,label){
  paintMobileView();
 }
 function showHome(){
+ var returning=home.hidden&&Boolean(active&&!active.node.hidden);
  stopPending();
+ cancelSurfaceAnimation();
  mobileCommand(active,"close");
  if(active){active.node.hidden=true;active.node.inert=true;}
  status.hidden=true;
@@ -112,26 +144,72 @@ function showHome(){
  currentMark("home");
  mobileView=null;
  home.hidden=false;
+ if(returning)animateSurface(home,"translateY(6px) scale(.99)");
  document.title="Home — e-server";
  paintMobileView();
  document.getElementById("shell-home-title").focus();
 }
-backHome.addEventListener("click",showHome);
-var homeLink=document.getElementById("nav-home");
-homeLink.addEventListener("click",function(event){
- if(event.button!==0||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;
- event.preventDefault();
- showHome();
+function openNavigation(){
+ if(navigationStyle==="list"){
+  if(!navigationMenu.open)navigationMenu.showModal();
+  homeLink.setAttribute("aria-expanded","true");
+ }else showHome();
+}
+function setNavigationStyle(value){
+ navigationStyle=value==="list"?"list":"grid";
+ var list=navigationStyle==="list";
+ document.body.dataset.navigationStyle=navigationStyle;
+ if(list){
+  homeLink.setAttribute("aria-haspopup","dialog");
+  homeLink.setAttribute("aria-controls",navigationMenu.id);
+  homeLink.setAttribute("aria-expanded",String(navigationMenu.open));
+  homeLink.removeAttribute("aria-current");
+ }else{
+  if(navigationMenu.open)navigationMenu.close();
+  ["aria-haspopup","aria-controls","aria-expanded"].forEach(function(attribute){homeLink.removeAttribute(attribute);});
+  if(!home.hidden)homeLink.setAttribute("aria-current","page");
+ }
+ paintInstanceLabels();
+}
+async function refreshNavigationStyle(){
+ var request=++navigationRead;
+ try{
+  var response=await fetch("/api/me/settings",{cache:"no-store",signal:AbortSignal.timeout(2500)});
+  if(!response.ok)return;
+  var settings=await response.json();
+  if(request===navigationRead)setNavigationStyle(settings.navigationStyle);
+ }catch(error){/* Keep the current selection until the account can be reached. */}
+}
+function navigationSaved(event){
+ var value=event.detail?.document?.navigationStyle;
+ if(value!=="grid"&&value!=="list")return;
+ navigationRead++;
+ setNavigationStyle(value);
+}
+document.addEventListener("easter:settings-saved",navigationSaved);
+window.addEventListener("focus",refreshNavigationStyle);
+backHome.addEventListener("click",openNavigation);
+homeLink.addEventListener("click",openNavigation);
+navigationMenu.querySelector("button").addEventListener("click",function(){navigationMenu.close();});
+navigationMenu.addEventListener("click",function(event){
+ if(event.target===navigationMenu&&event.clientX<navigationMenu.getBoundingClientRect().left)navigationMenu.close();
+});
+navigationMenu.addEventListener("close",function(){
+ if(navigationStyle==="list")homeLink.setAttribute("aria-expanded","false");
 });
 inboxButton.addEventListener("click",function(){mobileCommand(active,"inbox");});
 railButton.addEventListener("click",function(){mobileCommand(active,"rail");});
 toolbar.addEventListener("keydown",function(event){if(event.key==="Escape")mobileCommand(active,"close");});
 window.eServerMobileBack=function(){
  if(!phone.matches)return null;
- if(menu.open)closeMenu(true);
- else if(!home.hidden)return "chooser";
+ if(navigationMenu.open){navigationMenu.close();return "handled";}
+ if(!home.hidden&&!pending)return "chooser";
+ else if(!home.hidden)showHome();
  else if(active?.mobile?.inboxOpen||active?.mobile?.railOpen)mobileCommand(active,"close");
- else showHome();
+ else{
+  showHome();
+  if(navigationStyle==="list")openNavigation();
+ }
  return "handled";
 };
 phone.addEventListener("change",function(){
@@ -142,21 +220,51 @@ phone.addEventListener("change",function(){
 function setLoading(on){
  if(loadingIndicator)loadingIndicator.hidden=!on;
  if(on)content.setAttribute("aria-busy","true");
- else content.removeAttribute("aria-busy");
+ else{
+  content.removeAttribute("aria-busy");
+  markOpeningTile(null);
+ }
 }
 function say(text){live.textContent=text;}
 
+function paintInstanceLabels(){
+ var term=document.body.dataset.instanceLabel||"Server";
+ var menuName=term+" Menu";
+ document.getElementById("shell-menu-title").textContent=menuName;
+ var homeName=navigationStyle==="list"?menuName:"Home";
+ homeLink.setAttribute("aria-label",homeName);
+ homeLink.title=homeName;
+ backHome.setAttribute("aria-label",navigationStyle==="list"?"Open "+menuName:
+  term==="Server"?"Back to e-server home":"Back to "+term+" home");
+}
+
+var terminologyRead=0;
+async function refreshInstanceLabel(){
+ var request=++terminologyRead;
+ try{
+  var response=await fetch("/api/instance/terminology",{credentials:"same-origin",cache:"no-store"});
+  if(!response.ok)return;
+  var value=await response.json();
+  if(request!==terminologyRead||typeof value.label!=="string"||!value.label||value.label===document.body.dataset.instanceLabel)return;
+  document.body.dataset.instanceLabel=value.label;
+  paintInstanceLabels();
+ }catch(error){/* Keep the label already displayed. */}
+}
+
 function currentMark(routeKey){
- var links=destinations();
+ var links=Array.from(destinations());
+ var current=links.find(function(link){return (link.dataset.destination||link.dataset.homeDestination)===routeKey;});
  for(var i=0;i<links.length;i++){
-  if(links[i].getAttribute("data-destination")===routeKey)links[i].setAttribute("aria-current","page");
+  if(links[i]===current)links[i].setAttribute("aria-current","page");
   else links[i].removeAttribute("aria-current");
  }
- if(routeKey==="home")homeLink.setAttribute("aria-current","page");
+ navigationMenu.querySelectorAll("[data-menu-destination]").forEach(function(link){
+  if(link.dataset.menuDestination===routeKey)link.setAttribute("aria-current","page");
+  else link.removeAttribute("aria-current");
+ });
+ if(routeKey==="home"&&navigationStyle==="grid")homeLink.setAttribute("aria-current","page");
  else homeLink.removeAttribute("aria-current");
- var label=MENU_KEYS.indexOf(routeKey)!==-1?"Menu — "+byKey(routeKey)[1]:"Menu";
- menuButton.setAttribute("aria-label",label);
- menuButton.setAttribute("title",label);
+ paintInstanceLabels();
 }
 
 function cacheKey(route){
@@ -170,6 +278,8 @@ function stopPending(){
  pending=null;
 }
 function show(entry,route,source,title){
+ var fromHome=source==="home"&&!home.hidden;
+ var origin=fromHome?tileOrigin():"center";
  var previous=active;
  if(previous&&previous!==entry){
   mobileCommand(previous,"close");
@@ -195,16 +305,19 @@ function show(entry,route,source,title){
  currentMark(route);
  var label=title||(byKey(route)||[])[1]||entry.label;
  setMobileView(route,label);
+ if(fromHome)animateSurface(frame,"scale(.975)",origin);
  mobileCommand(entry,"sync");
  document.title=label.endsWith(" — e-server")?label:label+" — e-server";
  if(!entry.key&&scrollPositions.has(route)){
   try{frame.contentWindow.scrollTo(0,scrollPositions.get(route));}
   catch(error){/* The new document owns its scroll position. */}
  }
- if(source==="content"){
+ if(fromHome&&phone.matches)backHome.focus();
+ else if(source==="content"||fromHome){
+  if(fromHome)content.focus({preventScroll:true});
   try{
    var heading=frame.contentDocument.querySelector("h1");
-   if(heading){heading.setAttribute("tabindex","-1");heading.focus();}
+   if(heading){heading.setAttribute("tabindex","-1");heading.focus({preventScroll:fromHome});}
   }catch(error){/* The page may own its focus. */}
  }
  say(label+" opened.");
@@ -225,6 +338,7 @@ function fail(route,statusCode,timedOut){
  var key=timedOut?"timeout":statusCode===403?"403":statusCode===404?"404":statusCode===401?"signin":
   statusCode===502?"502":"network";
  var copy=COPY[key];
+ if(!home.hidden)setMobileView(route,byKey(route)[1]);
  statusHeading.textContent=copy[0];
  statusDetail.textContent=copy[1];
  status.hidden=false;
@@ -257,6 +371,9 @@ function frameAddress(entry,href){
 }
 function bindMobileFrameLinks(entry){
  if(entry.key==="harness"||!entry.node.contentDocument)return;
+ if(entry.route==="system")entry.node.contentDocument.addEventListener("easter:settings-saved",function(event){
+  if(entry===active)navigationSaved(event);
+ });
  entry.node.contentDocument.addEventListener("click",function(event){
   if(entry!==active||event.defaultPrevented||event.button!==0||
     event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;
@@ -264,7 +381,7 @@ function bindMobileFrameLinks(entry){
   if(!link||link.getAttribute("href").startsWith("#")||link.download||(link.target&&link.target!=="_self"))return;
   var address=new URL(link.href);
   /* Home is this document's own screen, so a page's link to it never opens in the frame. */
-  if(address.origin===SERVER_ORIGIN&&address.pathname==="/"){event.preventDefault();showHome();return;}
+  if(address.origin===SERVER_ORIGIN&&address.pathname==="/"){event.preventDefault();openNavigation();return;}
   if(!phone.matches)return;
   if(address.origin!==SERVER_ORIGIN||!/^\/(system|security|agent|account)(\/|$)/.test(address.pathname))return;
   event.preventDefault();
@@ -277,7 +394,7 @@ function bindMobileFrameLinks(entry){
  });
 }
 function loadDestination(route,label,href,source){
- setMobileView(route,label);
+ if(source!=="home")setMobileView(route,label);
  var node=document.createElement("iframe");
  node.className="sf-staging";
  node.inert=true;
@@ -297,7 +414,9 @@ function navigate(route,options){
  var destination=byKey(route);
  if(!destination)return;
  stopPending();
+ cancelSurfaceAnimation();
  var source=options.source||"chrome";
+ markOpeningTile(options.tile||null);
  var cached=resident.get(cacheKey(route));
  if(options.fresh&&cached){
   resident.delete(cached.key);
@@ -354,7 +473,8 @@ window.addEventListener("message",function(event){
  }
  if(pending&&entry===pending.entry){
   var request=pending;
-  var destination=data.routeKey===request.route||data.routeKey==="billing";
+  var billing=data.routeKey==="system"&&data.path==="/system/billing";
+  var destination=data.routeKey===request.route||billing;
   var loaded=request.kind==="load"&&data.type==="shell:ready"&&destination;
   var switched=request.kind==="switch"&&data.type==="shell:surface-ready"&&
    String(data.requestId)===String(request.id)&&data.surface===harnessRoutes[request.route];
@@ -362,7 +482,7 @@ window.addEventListener("message",function(event){
    clearTimeout(request.timer);
    pending=null;
    var route=loaded?data.routeKey:request.route;
-   if(route==="billing")entry.key=null;
+   if(billing)entry.key=null;
    if(entry.key){
     var older=resident.get(entry.key);
     if(older&&older!==active&&older!==entry)older.node.remove();
@@ -377,44 +497,22 @@ window.addEventListener("message",function(event){
   }
  }
  if(entry!==active)return;
+ if(data.type==="shell:ready"&&entry.route==="system")void refreshInstanceLabel();
  if(data.type==="shell:ready"&&phone.matches&&home.hidden&&entry.key!=="harness"&&typeof data.title==="string"){
   setMobileView(entry.route,data.title.slice(0,200)||entry.label);
  }else if(data.type==="shell:error")fail(entry.route,parseInt(data.status,10)||0,false);
  else if(data.type==="shell:navigate"&&byKey(data.destination))navigate(data.destination,{source:"content"});
- else if(data.type==="shell:open"){
-  if(data.control==="account")openAccount();
-  else if(data.control==="menu")openMenu();
- }
-});
-
-function openMenu(){
- if(menu.open)return;
- menu.showModal();
- menuButton.setAttribute("aria-expanded","true");
-}
-function closeMenu(refocus){
- menu.close();
- menuButton.setAttribute("aria-expanded","false");
- if(refocus)menuButton.focus();
-}
-menuButton.addEventListener("click",openMenu);
-menu.querySelector(".sf-drawer-close").addEventListener("click",function(){closeMenu(true);});
-menu.addEventListener("cancel",function(event){
- event.preventDefault();
- closeMenu(true);
-});
-menu.addEventListener("click",function(event){
- if(event.button===0&&event.target===menu&&event.clientX<menu.getBoundingClientRect().left)closeMenu(true);
+ else if(data.type==="shell:open"&&data.control==="account")openAccount();
 });
 
 /* ── chrome-initiated navigation ──────────────────────────────────────────────────────── */
 function linkRoute(node){
- var key=node.getAttribute("data-destination")||node.getAttribute("data-home-destination");
+ var key=node.dataset.destination||node.dataset.homeDestination||node.dataset.menuDestination;
  if(!key)return null;
  return byKey(key);
 }
 document.addEventListener("click",function(event){
- var link=event.target.closest?event.target.closest("a[data-destination], a[data-home-destination]"):null;
+ var link=event.target.closest?event.target.closest("a[data-destination], a[data-home-destination], a[data-menu-destination]"):null;
  if(!link)return;
  /* Deliberate browser behaviour is preserved: a modified click is the person's, not ours. */
  if(event.defaultPrevented||event.button!==0||event.metaKey||event.ctrlKey||event.shiftKey||
@@ -422,10 +520,11 @@ document.addEventListener("click",function(event){
  var destination=linkRoute(link);
  if(!destination)return;
  event.preventDefault();
- var insideMenu=menu.contains(link);
- var returnFocus=insideMenu?menuButton:link;
- if(insideMenu)closeMenu(false);
- navigate(destination[0],{source:"chrome",focusTarget:phone.matches?backHome:returnFocus});
+ var tile=home.contains(link);
+ var fromMenu=navigationMenu.contains(link);
+ if(fromMenu)navigationMenu.close();
+ navigate(destination[0],tile?{source:"home",tile:link}:
+  {source:"chrome",focusTarget:phone.matches?backHome:fromMenu?homeLink:link});
 });
 
 /* Skip to content moves focus to the child's heading, never to the frame element. */
@@ -504,8 +603,8 @@ function accountRow(label,action){
    var exit=null;
    if(window.eServerSetup&&typeof window.eServerSetup.backToServers==="function")exit=window.eServerSetup.backToServers;
    else if(window.eServerChrome&&typeof window.eServerChrome.servers==="function")exit=window.eServerChrome.servers;
-   if(!exit){say("Exit Server is unavailable right now.");return;}
-   Promise.resolve().then(function(){return exit();}).catch(function(){say("Could not exit the server. Try again.");});
+   if(!exit){say("Your server list is unavailable right now.");return;}
+   Promise.resolve().then(function(){return exit();}).catch(function(){say("Could not open your server list. Try again.");});
    return;
   }
   var surface=ROW_SURFACES[action];
@@ -544,7 +643,7 @@ function buildAccountMenu(){
  menu.appendChild(accountRow("Linked Accounts","accounts"));
  menu.appendChild(accountRow("Settings","settings"));
  var footer=document.createElement("div");footer.className="web-account-drawer-footer";
- footer.append(accountRow("Exit Server","exitServer"),accountRow("Sign out","signOut"));
+ footer.append(accountRow("Server List","exitServer"),accountRow("Sign out","signOut"));
  menu.appendChild(footer);
  menu.addEventListener("click",function(event){
   if(event.target===menu&&event.clientX>menu.getBoundingClientRect().right)closeAccountMenu();
@@ -724,6 +823,35 @@ function paintMarkName(node,label){
  void ask();
 })();
 
+(function watchMessages(){
+ var link=document.getElementById("nav-messages");
+ var badge=link.querySelector(".sf-message-badge");
+ var pending=false;
+ function paint(unread){
+  link.dataset.unreadState=unread===null?"unknown":unread>0?"unread":"read";
+  badge.hidden=!(unread>0);
+  badge.textContent=unread>99?"99+":String(unread??0);
+  var label=unread>0?"Messages — "+unread+(unread===1?" unread message":" unread messages"):"Messages";
+  link.setAttribute("aria-label",label);
+  link.title=label;
+ }
+ async function refresh(){
+  if(pending||document.hidden)return;
+  pending=true;
+  try{
+   var response=await fetch("/v1/browser/messages/unread",{credentials:"same-origin",
+    cache:"no-store",signal:AbortSignal.timeout(8000)});
+   var value=response.ok?await response.json():null;
+   paint(Number.isSafeInteger(value?.unread)&&value.unread>=0?value.unread:null);
+  }catch(error){paint(null);}
+  finally{pending=false;}
+ }
+ setInterval(refresh,5000);
+ document.addEventListener("visibilitychange",refresh);
+ window.addEventListener("focus",refresh);
+ void refresh();
+})();
+
 /* ── the orb: the shipped status read, painted into her quiet fallback ────────────────── */
 var orb=document.querySelector(".sf-orb");
 function paintOrb(state,text){
@@ -767,9 +895,14 @@ function openSurface(surface){
    the window's own load was tied to a media stream and automation could not resolve its
    frames. The wait pane is already in the markup; the frame is asked for a tick later, and
    from then on the page's load state is the instance page's own. */
-function firstDestination(){
+async function firstDestination(){
+ var preference=refreshNavigationStyle();
  if(byKey(ASKED))navigate(ASKED,{source:"chrome"});
- else showHome();
+ else{
+  await preference;
+  showHome();
+  if(navigationStyle==="list")openNavigation();
+ }
 }
 if(document.readyState==="complete"){setTimeout(firstDestination,0);}
 else{window.addEventListener("load",firstDestination,{once:true});}
