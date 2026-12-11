@@ -131,6 +131,8 @@ body.server-workspace > .account-main {
 }
 .client-servers .server-actions .server-auto-join { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; }
 .client-servers .server-auto-join svg { width: 16px; height: 16px; color: var(--ec-accent-action); }
+.client-servers :is(.client-actions, .server-actions) button:disabled { opacity: .5; cursor: not-allowed; }
+.client-servers .server-actions button:disabled:hover { background: transparent; }
 .client-servers .server-actions button:hover { background: var(--ec-panel-soft); color: var(--ec-ink); }
 .client-servers .server-actions :is(.server-delete,.server-remove,.server-leave):hover {
  color: var(--ec-danger);

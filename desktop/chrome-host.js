@@ -11,9 +11,8 @@
 /* ── her copy, verbatim; the tests read it out of api/shell.py's COPY ───────────────────── */
 var COPY={"opening_heading": "Opening {destination}…", "opening_detail": "Waiting for the page.", "502": ["Page unavailable", "The e-server could not load this page. Try again in a moment."], "403": ["Access denied", "This account does not have permission to open this page."], "404": ["Page not found", "This page is not available at this address."], "timeout": ["Page did not open", "The page has not reported that it is ready. Try again or choose another destination."], "network": ["Page unavailable", "The page could not be loaded. Check your connection and try again."], "signin": ["Sign-in required", "Open Account to sign in again."]};
 var RETRY_LABEL="Try again",SIGNIN_LABEL="Open Account",TIMEOUT_MS=15000;
-var DESTINATIONS=[["agents", "Agents", "/agent/harness"], ["swarm", "Swarm", "/agent/harness/epsilons"], ["processes", "Processes", "/agent/harness/processes"], ["messages", "Messages", "/agent/harness/people"], ["storage", "File Storage", "/system/file-storage"], ["system", "System", "/system"], ["security", "Security", "/security/monitors"], ["billing", "Billing", "/system/billing"], ["events", "Events", "/system/events"], ["permissions", "Permissions", "/system/permissions"]],MENU_KEYS=["system", "security", "billing", "events", "permissions"],DEFAULT_DESTINATION="system";
+var DESTINATIONS=[["agents", "Agents", "/agent/harness"], ["swarm", "Swarm", "/agent/harness/epsilons"], ["processes", "Processes", "/agent/harness/processes"], ["messages", "Messages", "/agent/harness/people"], ["storage", "File Storage", "/system/file-storage"], ["system", "System", "/system"], ["security", "Security", "/security/monitors"], ["billing", "Billing", "/system/billing"], ["events", "Events", "/system/events"], ["permissions", "Permissions", "/system/permissions"]],MENU_KEYS=["system", "security", "billing", "events", "permissions"];
 var ASKED=String(new URLSearchParams(location.search).get("route")||"");
-var FIRST_DESTINATION=byKey(ASKED)?ASKED:DEFAULT_DESTINATION;
 
 var bar=document.getElementById("shell-bar");
 var frame=document.getElementById("shell-frame");
@@ -110,22 +109,20 @@ function showHome(){
  if(active){active.node.hidden=true;active.node.inert=true;}
  status.hidden=true;
  setLoading(false);
- currentMark(null);
+ currentMark("home");
  mobileView=null;
  home.hidden=false;
- document.title="e-server";
+ document.title="Home — e-server";
  paintMobileView();
  document.getElementById("shell-home-title").focus();
 }
-var apps=document.getElementById("shell-home-apps");
-for(var destination of DESTINATIONS){
- var appLink=document.createElement("a");
- appLink.href=destination[2];
- appLink.dataset.homeDestination=destination[0];
- appLink.textContent=destination[1];
- apps.append(appLink);
-}
 backHome.addEventListener("click",showHome);
+var homeLink=document.getElementById("nav-home");
+homeLink.addEventListener("click",function(event){
+ if(event.button!==0||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;
+ event.preventDefault();
+ showHome();
+});
 inboxButton.addEventListener("click",function(){mobileCommand(active,"inbox");});
 railButton.addEventListener("click",function(){mobileCommand(active,"rail");});
 toolbar.addEventListener("keydown",function(event){if(event.key==="Escape")mobileCommand(active,"close");});
@@ -138,7 +135,6 @@ window.eServerMobileBack=function(){
  return "handled";
 };
 phone.addEventListener("change",function(){
- if(!phone.matches&&!home.hidden){navigate(DEFAULT_DESTINATION);return;}
  paintMobileView();
  mobileCommand(active,"sync");
 });
@@ -156,6 +152,8 @@ function currentMark(routeKey){
   if(links[i].getAttribute("data-destination")===routeKey)links[i].setAttribute("aria-current","page");
   else links[i].removeAttribute("aria-current");
  }
+ if(routeKey==="home")homeLink.setAttribute("aria-current","page");
+ else homeLink.removeAttribute("aria-current");
  var label=MENU_KEYS.indexOf(routeKey)!==-1?"Menu — "+byKey(routeKey)[1]:"Menu";
  menuButton.setAttribute("aria-label",label);
  menuButton.setAttribute("title",label);
@@ -260,11 +258,14 @@ function frameAddress(entry,href){
 function bindMobileFrameLinks(entry){
  if(entry.key==="harness"||!entry.node.contentDocument)return;
  entry.node.contentDocument.addEventListener("click",function(event){
-  if(!phone.matches||entry!==active||event.defaultPrevented||event.button!==0||
+  if(entry!==active||event.defaultPrevented||event.button!==0||
     event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;
   var link=event.target.closest?.("a[href]");
   if(!link||link.getAttribute("href").startsWith("#")||link.download||(link.target&&link.target!=="_self"))return;
   var address=new URL(link.href);
+  /* Home is this document's own screen, so a page's link to it never opens in the frame. */
+  if(address.origin===SERVER_ORIGIN&&address.pathname==="/"){event.preventDefault();showHome();return;}
+  if(!phone.matches)return;
   if(address.origin!==SERVER_ORIGIN||!/^\/(system|security|agent|account)(\/|$)/.test(address.pathname))return;
   event.preventDefault();
   var destination=DESTINATIONS.find(function(item){return item[2]===address.pathname;});
@@ -669,8 +670,8 @@ function openSurface(surface){
    frames. The wait pane is already in the markup; the frame is asked for a tick later, and
    from then on the page's load state is the instance page's own. */
 function firstDestination(){
- if(phone.matches&&!byKey(ASKED))showHome();
- else navigate(FIRST_DESTINATION,{source:"chrome"});
+ if(byKey(ASKED))navigate(ASKED,{source:"chrome"});
+ else showHome();
 }
 if(document.readyState==="complete"){setTimeout(firstDestination,0);}
 else{window.addEventListener("load",firstDestination,{once:true});}

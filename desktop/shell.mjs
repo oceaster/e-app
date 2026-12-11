@@ -300,6 +300,9 @@ function rowNode(entry){
   remove.onclick=()=>action(async()=>{await bridge.removeServer(conn.id,conn.label);say('Removed '+label+' from your e-servers.');});
   actions.append(remove);
  }
+ // Actions the account service must answer wait, disabled, while it cannot be reached.
+ const offline=inst?current.instances?.state==='error':current.servers?.state==='error';
+ for(const button of actions.children){button.disabled=offline;button.title=offline?'Not available until the connection to your account is back.':'';}
  // AUTO JOIN: one server per account and device. The main process skips this list for it, once, on
  // a launch that signed in by itself.
  if(actions.childElementCount&&entry.origin){
@@ -334,7 +337,7 @@ function drawServers(state,shown){
  // The rows are rebuilt only when the list they came from changed, so a keystroke in a form or a
  // publish from the updater cannot move the person's focus out of a row.
  const key=JSON.stringify(rows.map(entry=>[entry.origin,entry.instance?.id||'',entry.instance?.displayName||'',entry.discovered?entry.label||'':'',
-  entry.instance?.role||'',entry.instance?.owned||false,billingLine(entry.instance),entry.connection?.label||'',autoJoins(entry.origin)]));
+  entry.instance?.role||'',entry.instance?.owned||false,billingLine(entry.instance),entry.connection?.label||'',autoJoins(entry.origin),entry.instance?instances.state==='error':servers.state==='error']));
  if(key!==drawn){
   drawn=key;
   $('server-list').replaceChildren(...rows.map(rowNode));
@@ -361,14 +364,16 @@ function drawServers(state,shown){
  $('servers-fallback').hidden=!fallback;
  $('servers-fallback').textContent=fallback?'Connect to '+hostOf(fallback)+' instead':'';
  // THE INSTANCE PLANE'S OWN TWO ANSWERS. `available:false` is the service saying it has not
- // shipped it: a capability sentence, not an error, and the create button says why it is gone.
+ // shipped it: a capability sentence, not an error, and the create button is disabled beside it.
  const unavailable=instances.available===false;
  $('instances-unavailable').hidden=!unavailable;
  const instanceProblem=instances.state==='error';
  $('instances-error').hidden=!instanceProblem;
  $('instances-error-text').textContent=instanceProblem?(instances.error||'Your instances could not be loaded.'):'';
  // Creating and adding are independent of the saved server list.
- $('instance-create').hidden=unavailable||instanceProblem;
+ // A control that cannot act is disabled, never removed (Owen, 2026-12-11).
+ $('instance-create').disabled=unavailable||instanceProblem;
+ $('instance-create').title=unavailable||instanceProblem?'Not available until the connection to your account is back.':'';
  // A WAIT IS VISIBLE, IN DIANA'S WORDS AND HER LAYOUT. Unchanged from the connections list: the
  // wait belongs to the address read, and it ends when that read does.
  const loading=servers.state==='loading'&&!rows.length;
@@ -387,14 +392,14 @@ function drawServers(state,shown){
  if(view==='change-plan')drawPlanChange(state);
  if(parkedFocus&&!loading){
   parkedFocus=false;
-  const target=servers.state==='error'?$('servers-retry'):(rows.length?$('server-list').querySelector('.server-connect'):($('instance-create').hidden?$('server-add'):$('instance-create')));
+  const target=servers.state==='error'?$('servers-retry'):(rows.length?$('server-list').querySelector('.server-connect'):($('instance-create').disabled?$('server-add'):$('instance-create')));
   if(target&&!target.hidden)target.focus();
  }
 }
 function focusRow(origin){
  const row=origin&&[...$('server-list').children].find(item=>item.dataset.origin===origin);
  if(row)row.querySelector('.server-connect').focus();
- else if(!$('instance-create').hidden)$('instance-create').focus();
+ else if(!$('instance-create').disabled)$('instance-create').focus();
  else $('server-add').focus();
 }
 // ── the create page ──────────────────────────────────────────────────────────────────────

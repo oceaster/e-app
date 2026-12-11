@@ -1,0 +1,50 @@
+/* THE HOME SCREEN: one tile for each part of the e-server. The e-app's chrome and the server's own
+   `/` both load this file, so there is one home on every platform. A tile is a plain link; the
+   chrome takes the press itself (chrome-host.js), and a browser follows it. */
+(function(){
+"use strict";
+var nav=document.getElementById("shell-home-apps");
+if(!nav)return;
+/* Key, name, address, one line, and the tile's own drawing in a 120x120 box. `h` is the part of
+   the drawing painted in the accent. */
+var TILES=[
+ ["agents","Agents","/agent/harness","Talk to your agents",
+  '<path d="M60 8 112 104H8Z"/><path d="M60 34 90 90H30Z"/><g class="h"><path d="M60 8 112 104"/><circle cx="60" cy="72" r="9"/></g><path d="M60 8V-6M112 104l12 8M8 104l-12 8"/>'],
+ ["messages","Messages","/agent/harness/people","Chat with people here",
+  '<path d="M50 88h38l20 16V58a16 16 0 0 0-16-16h-4"/><path class="h" d="M26 14h46a16 16 0 0 1 16 16v26a16 16 0 0 1-16 16H30L10 88V30a16 16 0 0 1 16-16Z"/><path d="M30 34h38M30 50h24"/>'],
+ ["swarm","Swarm","/agent/harness/epsilons","Agents at work",
+  '<path d="M60 60 24 26M60 60l40-30M60 60 16 80M60 60l44 26M60 60v46"/><circle cx="24" cy="26" r="9"/><circle cx="100" cy="30" r="7"/><circle cx="16" cy="80" r="7"/><circle cx="104" cy="86" r="10"/><circle cx="60" cy="108" r="7"/><g class="h"><circle cx="60" cy="60" r="15"/><circle cx="60" cy="60" r="5"/></g>'],
+ ["processes","Processes","/agent/harness/processes","Background work",
+  '<rect x="8" y="16" width="104" height="88" rx="12"/><path d="M8 38h104M22 27h.1M34 27h.1M46 27h.1"/><g class="h"><path d="m26 56 14 12-14 12"/><path d="M50 82h30"/></g>'],
+ ["storage","File Storage","/system/file-storage","Your files and drives",
+  '<path d="M8 34a10 10 0 0 1 10-10h24l12 12h48a10 10 0 0 1 10 10v48a10 10 0 0 1-10 10H18A10 10 0 0 1 8 94Z"/><path d="M22 24V14h70v22"/><g class="h"><path d="M60 88V56M46 69l14-14 14 14"/></g>'],
+ ["system","System","/system","Health and hardware",
+  '<path d="M14 92a52 52 0 1 1 92 0"/><path d="M28 86a36 36 0 1 1 64 0"/><path class="h" d="M28 86a36 36 0 0 1 48-50M60 70l22-24"/><circle class="h" cx="60" cy="70" r="6"/>'],
+ ["security","Security","/security/monitors","Live cameras",
+  '<path d="M8 32V18A10 10 0 0 1 18 8h14M88 8h14a10 10 0 0 1 10 10v14M112 88v14a10 10 0 0 1-10 10H88M32 112H18a10 10 0 0 1-10-10V88"/><circle cx="60" cy="60" r="32"/><g class="h"><circle cx="60" cy="60" r="16"/><path d="M60 52a8 8 0 0 1 8 8"/></g>'],
+ ["billing","Billing","/system/billing","Plan and usage",
+  '<path d="M8 110h104"/><rect x="18" y="72" width="16" height="38" rx="4"/><rect x="44" y="54" width="16" height="56" rx="4"/><rect x="70" y="62" width="16" height="48" rx="4"/><g class="h"><rect x="96" y="32" width="16" height="78" rx="4"/><path d="m18 46 30-20 26 10 30-24"/></g>'],
+ ["events","Events","/system/events","Log, triggers and alarms",
+  '<path d="M26 8v104M50 24h58M50 62h40M50 98h50"/><circle cx="26" cy="24" r="8"/><circle cx="26" cy="98" r="8"/><g class="h"><circle cx="26" cy="62" r="11"/><path d="M50 62h40"/></g>'],
+ ["permissions","Permissions","/system/permissions","People and access",
+  '<path d="M60 8 104 24v32c0 28-18 46-44 56C34 102 16 84 16 56V24Z"/><g class="h"><circle cx="60" cy="50" r="12"/><path d="M60 62v24M60 76h10"/></g>']
+];
+TILES.forEach(function(tile){
+ var link=document.createElement("a");
+ link.className="home-tile";
+ link.href=tile[2];
+ link.dataset.homeDestination=tile[0];
+ var art=document.createElement("span");
+ art.className="home-tile-art";
+ art.setAttribute("aria-hidden","true");
+ art.innerHTML='<svg viewBox="-8 -8 136 136" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" focusable="false">'+tile[4]+'</svg>';
+ var words=document.createElement("span");
+ words.className="home-tile-words";
+ var name=document.createElement("strong");name.textContent=tile[1];
+ var line=document.createElement("span");line.textContent=tile[3];
+ words.append(name,line);
+ link.append(art,words);
+ link.setAttribute("aria-label",tile[1]);
+ nav.append(link);
+});
+})();

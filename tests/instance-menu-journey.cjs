@@ -287,12 +287,12 @@ async function main() {
   await push({ ...BASE, instances: { state: 'empty', rows: [], error: '', available: false } });
   const unavailable = await run(`(() => ({
     note: !document.getElementById('instances-unavailable').hidden,
-    create: document.getElementById('instance-create').hidden,
+    create: document.getElementById('instance-create').disabled,
     rows: document.querySelectorAll('#server-list .server-row').length,
   }))()`);
   report.unavailable = unavailable;
   assert.equal(unavailable.note, true, 'the capability sentence is shown');
-  assert.equal(unavailable.create, true, 'and the create action is withdrawn');
+  assert.equal(unavailable.create, true, 'and the create action is disabled, not removed');
   assert.equal(unavailable.rows, 1, 'the address-only row still connects');
 
   // ── the signed-out bar is glass ────────────────────────────────────────────────────────────

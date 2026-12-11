@@ -17,10 +17,12 @@
 <link rel="stylesheet" href="/profiles/assets/account-control.css" data-account-control>
 <link rel="stylesheet" href="/profiles/assets/account-host.css">
 <link rel="stylesheet" href="chrome-adapter.css">
+<link rel="stylesheet" href="home.css">
 <link rel="stylesheet" href="/dialog/assets/dialog.css">
 <link rel="stylesheet" href="/profiles/assets/profile.css">
 <script src="vendor/launcher/theme/theme-early.js"></script>
 <script src="chrome-boot.js" defer></script>
+<script src="home.js" defer></script>
 <script src="chrome-host.js" defer></script>
 </head>
 <body class="shell-frame" data-connection="connected" data-content-state="loading">
@@ -35,6 +37,7 @@
   </nav>
  </div>
  <nav class="sf-right" aria-label="Application views">
+  <a class="sf-control" id="nav-home" href="/" aria-label="Home" title="Home"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="7" height="9" rx="1.5"/><rect x="13" y="4" width="7" height="5" rx="1.5"/><rect x="13" y="11" width="7" height="9" rx="1.5"/><rect x="4" y="15" width="7" height="5" rx="1.5"/></svg></a>
   <a class="sf-control" id="nav-messages" href="/agent/harness/people" data-destination="messages" aria-label="Messages" title="Messages">
    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
     <path d="M21 10.5a4 4 0 0 1 1 2.7v7.3l-3.5-2.3h-4"/>
@@ -53,9 +56,9 @@
  </div>
 </header>
 <main class="sf-content" id="shell-content" tabindex="-1" aria-label="Page content" aria-busy="true">
- <section class="sf-home" id="shell-home" aria-labelledby="shell-home-title" hidden>
-  <h1 id="shell-home-title" tabindex="-1">e-server</h1>
-  <nav class="sf-home-apps" id="shell-home-apps" aria-label="Applications"></nav>
+ <section class="home-screen" id="shell-home" aria-labelledby="shell-home-title" hidden>
+  <h1 id="shell-home-title" tabindex="-1">Home</h1>
+  <nav class="home-tiles" id="shell-home-apps" aria-label="Applications"></nav>
  </section>
  <section class="sf-status" id="shell-status" aria-labelledby="shell-status-heading">
   <div class="sf-status-inner">

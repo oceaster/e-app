@@ -196,7 +196,10 @@ async function autoJoin(){
  void readAccountTheme({force:true});
  try{return (await connectTo(row.origin)).ok===true;}catch(error){boot('auto-join-failed');return false;}
 }
-function accountChanged(){if(!company?.authorized()){dexter?.stop();win?.hide();publish({phase:'auth',title:'Sign in to Easter Company.',error:''});setupWindow();}else publish({});}
+function accountChanged(){if(!company?.authorized()){dexter?.stop();
+ // The lists belong to the account that just left; a failed read for the next one must not show them.
+ state={...state,servers:{...state.servers,state:'idle',rows:[]},instances:{...state.instances,state:'idle',rows:[]}};
+ win?.hide();publish({phase:'auth',title:'Sign in to Easter Company.',error:''});setupWindow();}else publish({});}
 function changeServer(){if(!company?.authorized()){setupWindow();return;}void openServers();}
 // ONE SIGN-OUT, BOTH SCOPES (docs/COMPANY_LOGIN.md). The client's OWN half ends FIRST - the
 // memory token cleared, the keyring entry removed and the app back at its own sign-in screen,
@@ -325,7 +328,7 @@ async function refreshInstances(){
    serveInstances({state:'empty',rows:[],error:'',available:false});
    return {ok:false,error:error.message,available:false};
   }
-  serveInstances({state:'error',rows:[],error:error.message||'Your instances could not be loaded.',available:true});
+  serveInstances({state:'error',error:error.message||'Your instances could not be loaded.',available:true});
   return {ok:false,error:error.message||'unreachable'};
  }
 }
@@ -486,7 +489,8 @@ async function refreshServers(){
   serve({state:answer.connections.length?'ready':'empty',rows:answer.connections,limit:answer.limit||0,error:'',fallback});
   return {ok:true};
  }catch(error){
-  serve({state:'error',rows:[],error:error.message||'Your e-servers could not be loaded.',fallback});
+  // A failed read keeps the last list on screen: an unstable connection must not empty it.
+  serve({state:'error',error:error.message||'Your e-servers could not be loaded.',fallback});
   return {ok:false,error:error.message||'unreachable'};
  }
 }
@@ -506,7 +510,7 @@ async function openServers(){
  // The account's theme is read on the way in, so the list and the card are never painted in the
  // wrong palette while the person looks at them.
  void readAccountTheme();
- publish({phase:'setup',view:'servers',title:'Your e-servers.',message:'Choose an e-server to connect to. It will ask for its own PIN.',error:''});
+ publish({phase:'setup',view:'servers',title:'Your e-servers.',message:'Choose an e-server to connect to. Or create your own.',error:''});
  // THE CONNECTION STEPS ASIDE FOR THE CHOOSER (setupWindow() enforces it for every caller).
  setupWindow();await Promise.all([refreshServers(),refreshInstances(),refreshTailnet()]);
 }
@@ -1450,7 +1454,7 @@ ipcMain.handle('client:back-to-servers',async event=>{
   // Every sentence is here, so returning to the list never leaves another view's instruction
   // standing over the rows (measured: it did, in the same window).
   const copy={
-   servers:['Your e-servers.','Choose an e-server to connect to. It will ask for its own PIN.'],
+   servers:['Your e-servers.','Choose an e-server to connect to. Or create your own.'],
    add:['Add an e-server.','Type the HTTPS address of an e-server you can reach.'],
    create:['Create a new e-server.','Choose a display name, a domain and a plan. The plan is paid through Stripe.'],
    rename:['Rename your e-server.','Choose the display name other people will see.'],

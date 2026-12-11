@@ -397,7 +397,7 @@ html[data-easter-theme="light"] .shell-frame {
   outline-offset: -2px;
 }
 
-.sf-view-toolbar, .sf-home { display: none; }
+.sf-view-toolbar { display: none; }
 
 @media (max-width: 599px) {
   body.shell-frame { --sf-bar: 56px; }
@@ -411,13 +411,4 @@ html[data-easter-theme="light"] .shell-frame {
     margin: 0 8px; flex: 1; min-width: 0; overflow: hidden;
     font: 600 16px/1.4 var(--sf-font); white-space: nowrap; text-overflow: ellipsis;
   }
-  .sf-home { display: block; height: 100%; overflow: auto; overscroll-behavior: contain; padding: 24px 16px; }
-  .sf-home h1 { margin: 0 0 20px; font-size: 25px; }
-  .sf-home-apps { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-  .sf-home-apps a {
-    display: flex; align-items: center; min-height: 64px; padding: 12px;
-    border: 1px solid var(--sf-line); border-radius: 12px;
-    background: var(--sf-panel); color: var(--sf-ink); font-weight: 600; text-decoration: none;
-  }
-  .sf-home-apps a:focus-visible { outline: 2px solid var(--sf-accent); outline-offset: -2px; }
 }
