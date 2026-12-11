@@ -109,7 +109,7 @@ test('the controller is the app’s OWN — the destinations and her copy live h
   // had moved rather than a product defect. The subject is now this app, and the server is asserted
   // to have GIVEN IT UP: a reintroduction there is the second design this test exists to refuse.
   const rows = [...HOST.matchAll(/\["([a-z-]+)", "([^"]+)", "([^"]+)"\]/g)];
-  assert.equal(rows.length, 10, `ten destinations, one per row: ${JSON.stringify(rows.map(r => r[1]))}`);
+  assert.equal(rows.length, 9, `nine destinations, one per row: ${JSON.stringify(rows.map(r => r[1]))}`);
   assert.match(HOST, /var DESTINATIONS=\[/, 'the controller declares the table itself');
   for (const [, key, label, href] of rows) {
     assert.ok(CHROME.includes(`data-destination="${key}"`) && CHROME.includes(`href="${href}"`),

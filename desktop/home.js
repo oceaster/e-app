@@ -25,9 +25,7 @@ var TILES=[
  ["billing","Billing","/system/billing","Plan and usage",
   '<path d="M8 110h104"/><rect x="18" y="72" width="16" height="38" rx="4"/><rect x="44" y="54" width="16" height="56" rx="4"/><rect x="70" y="62" width="16" height="48" rx="4"/><g class="h"><rect x="96" y="32" width="16" height="78" rx="4"/><path d="m18 46 30-20 26 10 30-24"/></g>'],
  ["events","Events","/system/events","Log, triggers and alarms",
-  '<path d="M26 8v104M50 24h58M50 62h40M50 98h50"/><circle cx="26" cy="24" r="8"/><circle cx="26" cy="98" r="8"/><g class="h"><circle cx="26" cy="62" r="11"/><path d="M50 62h40"/></g>'],
- ["permissions","Permissions","/system/permissions","People and access",
-  '<path d="M60 8 104 24v32c0 28-18 46-44 56C34 102 16 84 16 56V24Z"/><g class="h"><circle cx="60" cy="50" r="12"/><path d="M60 62v24M60 76h10"/></g>']
+  '<path d="M26 8v104M50 24h58M50 62h40M50 98h50"/><circle cx="26" cy="24" r="8"/><circle cx="26" cy="98" r="8"/><g class="h"><circle cx="26" cy="62" r="11"/><path d="M50 62h40"/></g>']
 ];
 TILES.forEach(function(tile){
  var link=document.createElement("a");
