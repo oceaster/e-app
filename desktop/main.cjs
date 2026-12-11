@@ -1231,7 +1231,7 @@ async function connect(){
   shellFallbackTried.add(current);
   void loadServerPage(current,config.server+'/').catch(()=>{});
  });
- current.webContents.on('did-fail-load',(_,code,message,url,mainFrame)=>{if(mainFrame&&code!==-3){publish({phase:'offline',title:'Connection unavailable',message:'Connect to your private network or VPN, then try again.',error:message});setupWindow();current.hide();}});
+ current.webContents.on('did-fail-load',(_,code,message,url,mainFrame)=>{if(mainFrame&&code!==-3){publish({phase:'offline',...connectionFailure(code,config.server),error:message});setupWindow();current.hide();}});
  current.webContents.on('render-process-gone',()=>{if(win===current)dexter?.stop();stopFeed('the renderer went away');publish({phase:'offline',title:'Your e-server view stopped',message:'Reconnect to restore the server view.',error:''});setupWindow();current.hide();});
  current.once('closed',()=>{if(win===current)dexter?.stop();});
  current.once('ready-to-show',()=>{boot('ready-to-show');if(!company.authorized()){current.hide();return;}closeChooser();if(!process.argv.includes('--hidden-to-tray'))showWindow(current);});
@@ -1381,6 +1381,21 @@ async function checkUpdate(startup=false,manual=false){
 // machine wakes or unlocks; a staged update applies a minute after the window is minimised, hidden
 // or left. mayRestart() still refuses while the window is in use, a call or capture is live, a
 // transfer or sign-in is under way, or the page refuses to unload.
+// WHAT WENT WRONG, IN WORDS, when the e-server page cannot load. Owen, 2026-12-11: with Tailscale off,
+// a server on a tailnet showed only a generic line. The codes are Chromium's net errors; a server on
+// a tailnet (*.ts.net or 100.64.0.0/10) adds why that matters. e-app-android's ConnectionError.java
+// says the same things.
+function onTailnet(origin){try{const host=new URL(origin).hostname.toLowerCase();if(host.endsWith('.ts.net'))return true;const m=host.match(/^100\.(\d+)\.\d+\.\d+$/);return !!m&&+m[1]>=64&&+m[1]<=127;}catch{return false;}}
+function connectionFailure(code,origin){
+ const offline=code===-106;
+ let title='Can\u2019t reach your e-server',message='Your e-server could not be reached. It may be offline, or this computer can\u2019t see it right now.';
+ if(offline){title='You\u2019re offline';message='This computer isn\u2019t connected to the internet, so it can\u2019t reach your e-server.';}
+ else if(code===-105||code===-137){title='e-server not found';message='The e-server\u2019s address could not be found.';}
+ else if(code===-118||code===-7){title='e-server isn\u2019t answering';message='Your e-server didn\u2019t answer in time. It may be offline or busy.';}
+ else if(code<=-200&&code>-300){title='Secure connection failed';message='Your e-server\u2019s secure connection could not be verified.';}
+ if(!offline&&onTailnet(origin))message+=' This e-server is on a Tailscale network (tailnet). This computer can only reach it while Tailscale is on and connected to the same tailnet. Turn on Tailscale, then try again.';
+ return {title,message};
+}
 function schedule(){clearTimeout(pollTimer);pollTimer=setTimeout(async()=>{await checkUpdate();await applyStaged(false);schedule();},Math.min(30,5*2**failures)*60000+Math.random()*30000);pollTimer.unref();}
 let soonTimer=null;
 function updateSoon(delay=0){clearTimeout(soonTimer);soonTimer=setTimeout(async()=>{try{await checkUpdate();await applyStaged(false);}catch{}},delay);soonTimer.unref?.();}
