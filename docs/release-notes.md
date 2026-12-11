@@ -1,1 +1,1 @@
-One e-server can open on its own when the app starts: choose Auto Join beside it. On phones, the toolbar names each drawer, and the server list opens on its two actions.
+e-app now updates itself soon after each release: it checks every five minutes and whenever your computer wakes or unlocks, and installs a downloaded update a minute after you minimise or leave the window. It still waits while you are using it, on a call, sharing your screen, transferring files or signing in.

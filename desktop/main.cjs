@@ -1,5 +1,5 @@
 'use strict';
-const {app,BrowserWindow,Menu,Tray,ipcMain,shell,dialog,session,protocol,safeStorage,desktopCapturer,nativeTheme,nativeImage}=require('electron');
+const {app,BrowserWindow,Menu,Tray,ipcMain,shell,dialog,session,protocol,safeStorage,desktopCapturer,nativeTheme,nativeImage,powerMonitor}=require('electron');
 const fs=require('node:fs/promises'),path=require('node:path'),crypto=require('node:crypto'),https=require('node:https'),os=require('node:os');
 const {pathToFileURL}=require('node:url');
 const {HEADER,CLIENT,serverRequest,serverOrigin,externalURL,connectionLink,trusted,localFrame,voiceFrame,updateLevel,relaunchOptions}=require('./security.cjs');
@@ -1191,6 +1191,7 @@ async function connect(){
  });
  const bounds=config.bounds&&[config.bounds.width,config.bounds.height].every(n=>Number.isFinite(n)&&n>=360)?config.bounds:{width:1280,height:900};
  win=new BrowserWindow({...bounds,minWidth:360,minHeight:500,autoHideMenuBar:true,backgroundColor:ground(),icon,title:'e-app',show:false,webPreferences:preferences(activeSession)});
+ for(const left of ['minimize','hide','blur'])win.on(left,applyWhenLeft);
  boot('window-created');
  win.setMenu(null);win.setMenuBarVisibility(false);windowAccount=company.key();
  win.on('show',()=>onlyOneVisible(win));
@@ -1373,7 +1374,18 @@ async function checkUpdate(startup=false,manual=false){
  }catch(error){failures=Math.min(3,failures+1);if(startup){setupWindow();publish({phase:'update-error',title:'Update unavailable',message:'The installed client will keep working. Use the app menu to check again.',error:DEBUG_MODE?redact(detailFor(error,true)):''});}else if(manual){const choice=await dialog.showMessageBox(win||setup||undefined,{type:'warning',message:'The update could not be installed.',detail:(DEBUG_MODE?redact(detailFor(error,true)):'The update could not be installed.')+'\nYour installed client will keep working. A new desktop runtime may require the full installer.',buttons:['Download installer','Close'],defaultId:1,cancelId:1});if(choice.response===0)await shell.openExternal(installer);}}
  return false;
 }
-function schedule(){clearTimeout(pollTimer);pollTimer=setTimeout(async()=>{await checkUpdate();await applyStaged(false);schedule();},Math.min(60,15*2**failures)*60000+Math.random()*90000);pollTimer.unref();}
+// UPDATE AS SOON AS A RELEASE EXISTS. Owen, 2026-12-11: e-app is "just user sessions and a web frame
+// and some fluff ... the real session and data is on the server", so it should update "as soon as
+// possible whenever a new update is released, and quite aggressively", and most people only minimise
+// it. So it looks every five minutes (backing off to thirty on failures), and again whenever the
+// machine wakes or unlocks; a staged update applies a minute after the window is minimised, hidden
+// or left. mayRestart() still refuses while the window is in use, a call or capture is live, a
+// transfer or sign-in is under way, or the page refuses to unload.
+function schedule(){clearTimeout(pollTimer);pollTimer=setTimeout(async()=>{await checkUpdate();await applyStaged(false);schedule();},Math.min(30,5*2**failures)*60000+Math.random()*30000);pollTimer.unref();}
+let soonTimer=null;
+function updateSoon(delay=0){clearTimeout(soonTimer);soonTimer=setTimeout(async()=>{try{await checkUpdate();await applyStaged(false);}catch{}},delay);soonTimer.unref?.();}
+let leftTimer=null;
+function applyWhenLeft(){clearTimeout(leftTimer);leftTimer=setTimeout(()=>void applyStaged(false).catch(()=>{}),61000);leftTimer.unref?.();}
 async function receiveLink(value,originOnly=false){try{const origin=originOnly?serverOrigin(value,{development}):connectionLink(value);await app.whenReady();if(!company?.authorized()){pendingLink=origin;setupWindow();return;}
  // A link is a server someone chose, so it becomes a row: the account's list stays the one place
  // this app knows e-servers from, and a link-only server would otherwise be invisible in it.
@@ -1643,6 +1655,7 @@ ipcMain.handle('client:back-to-servers',async event=>{
  }
  boot('first-window-requested');
  schedule();
+ for(const wake of ['resume','unlock-screen'])powerMonitor.on(wake,()=>updateSoon(15000));
 }
 app.on('before-quit',()=>{quitting=true;clearTimeout(pollTimer);instancePoller.stop();auth?.abort();company?.cancel();
  // the camera window is `show:false` and would otherwise keep the app's window count above zero
