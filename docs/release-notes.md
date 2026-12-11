@@ -1,1 +1,1 @@
-Messenger opens PDFs, videos, audio, images and text files in the app. Select a file to view it, or download it from the viewer.
+The account menu is now a drawer, with Sign out at the bottom and Exit Server above it on a connected e-server. Dexter can message the agents you can write to, read shared agent channels, and keep his own TODO and memory notes.

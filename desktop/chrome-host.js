@@ -475,6 +475,14 @@ function accountRow(label,action){
    say("Sign out is unavailable right now.");
    return;
   }
+  if(action==="exitServer"){
+   var exit=null;
+   if(window.eServerSetup&&typeof window.eServerSetup.backToServers==="function")exit=window.eServerSetup.backToServers;
+   else if(window.eServerChrome&&typeof window.eServerChrome.servers==="function")exit=window.eServerChrome.servers;
+   if(!exit){say("Exit Server is unavailable right now.");return;}
+   Promise.resolve().then(function(){return exit();}).catch(function(){say("Could not exit the server. Try again.");});
+   return;
+  }
   var surface=ROW_SURFACES[action];
   if(surface&&typeof openSurface==="function"){openSurface(surface);return;}
   var hook=window.eServerChrome&&window.eServerChrome[action];
@@ -484,8 +492,16 @@ function accountRow(label,action){
  return row;
 }
 function buildAccountMenu(){
- var menu=document.createElement("div");
- menu.className="desktop-profile-menu";menu.id="chrome-account-menu";menu.hidden=true;
+ var menu=document.createElement("dialog");
+ menu.className="desktop-profile-menu";menu.id="chrome-account-menu";
+ menu.dataset.accountDrawer="left";
+ menu.setAttribute("aria-label","Account options");
+ var heading=document.createElement("header");heading.className="web-account-drawer-heading";
+ var title=document.createElement("h2");title.textContent="Account";
+ var dismiss=document.createElement("button");dismiss.type="button";dismiss.className="web-account-drawer-close";
+ dismiss.setAttribute("aria-label","Close account drawer");dismiss.textContent="×";
+ dismiss.onclick=function(){closeAccountMenu();accountSlot?.focus();};
+ heading.append(title,dismiss);menu.append(heading);
  var slot=document.querySelector(".sf-bar .sf-account");
  var who=slot?slot.getAttribute("data-account-name")||"":"";
  var identity=document.createElement("div");identity.className="web-account-identity";
@@ -502,11 +518,16 @@ function buildAccountMenu(){
  menu.appendChild(accountRow("My Profile","profile"));
  menu.appendChild(accountRow("Linked Accounts","accounts"));
  menu.appendChild(accountRow("Settings","settings"));
- menu.appendChild(accountRow("Sign out","signOut"));
+ var footer=document.createElement("div");footer.className="web-account-drawer-footer";
+ footer.append(accountRow("Exit Server","exitServer"),accountRow("Sign out","signOut"));
+ menu.appendChild(footer);
+ menu.addEventListener("click",function(event){
+  if(event.target===menu&&event.clientX>menu.getBoundingClientRect().right)closeAccountMenu();
+ });
  document.body.appendChild(menu);
  return menu;
 }
-function closeAccountMenu(){if(accountMenu)accountMenu.hidden=true;}
+function closeAccountMenu(){if(accountMenu?.open)accountMenu.close();}
 function openAccount(){
  var slot=document.querySelector(".sf-bar .sf-account");
  if(!slot)return;
@@ -516,24 +537,13 @@ function openAccount(){
  var real=slot.querySelector(".web-account-nav");
  if(real){real.focus();if(typeof real.click==="function")real.click();return;}
  if(!accountMenu)accountMenu=buildAccountMenu();
- if(!accountMenu.hidden){closeAccountMenu();return;}
- var box=slot.getBoundingClientRect();
- accountMenu.hidden=false;
- accountMenu.style.left=Math.round(box.left)+"px";
- accountMenu.style.top=Math.round(box.bottom+4)+"px";
+ if(accountMenu.open)return;
+ accountMenu.showModal();
+ accountMenu.querySelector(".web-account-drawer-close")?.focus();
 }
 
 var accountSlot=document.querySelector(".sf-bar .sf-account");
 if(accountSlot)accountSlot.addEventListener("click",function(event){event.preventDefault();openAccount();});
-document.addEventListener("pointerdown",function(event){
- if(!accountMenu||accountMenu.hidden)return;
- if(accountMenu.contains(event.target))return;
- if(accountSlot&&accountSlot.contains(event.target))return;
- closeAccountMenu();
-});
-document.addEventListener("keydown",function(event){
- if(event.key==="Escape"&&accountMenu&&!accountMenu.hidden){closeAccountMenu();if(accountSlot)accountSlot.focus();}
-});
 
 /* ── the pill's NAME, which the clipping above hides from the accessibility tree ───────── */
 /* Her NOTES: "Account is a 52x32px compact pill (identity/avatar only; full account name in

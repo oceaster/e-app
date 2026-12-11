@@ -16,6 +16,7 @@ for(const name of components){
 }
 copy(path.join(source,'desktop/profile.cjs'),path.join(app,'desktop/vendor/account-ui/profile.cjs'));
 for(const [from,to] of [
+ ['account-control.mjs','account-control.mjs'],
  ['account/account.css','account/account.css'],
  ['signin-options.mjs','signin-options.mjs'],
  ['account-control.css','theme/account-control.css'],

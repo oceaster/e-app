@@ -70,12 +70,13 @@ test('a device without the model reports missing; with it, it streams the engine
     link.start('cookie');
     ws.emit('open');
     await until(() => ws.sent.some(m => m.type === 'state' && m.model.state === 'ready'));
+    const tools = [{ type: 'function', function: { name: 'read_notes', parameters: { type: 'object' } } }];
     ws.emit('message', { data: JSON.stringify({ type: 'complete', id: 'r1', body: {
-      messages: [{ role: 'system', content: 'You are Dexter.' }, { role: 'user', content: 'Hello' }], tools: [{}] } }) });
+      messages: [{ role: 'system', content: 'You are Dexter.' }, { role: 'user', content: 'Hello' }], tools } }) });
     await until(() => ws.sent.some(m => m.type === 'done'));
     assert.deepStrictEqual(ws.sent.filter(m => m.id === 'r1'), [{ type: 'chunk', id: 'r1', data: delta }, { type: 'done', id: 'r1' }]);
     assert.deepStrictEqual(engine.seen[0].messages, [{ role: 'system', content: 'You are Dexter.' }, { role: 'user', content: 'Hello' }]);
-    assert.equal(engine.seen[0].tools, undefined, 'Dexter is chat only');
+    assert.deepStrictEqual(engine.seen[0].tools, tools, 'the model is offered the tools the server named');
     link.stop();
   } finally { engine.server.close(); }
 });
@@ -159,4 +160,19 @@ test('a GPU engine that cannot start is passed over and the turn still answers o
     assert.deepStrictEqual(engine.started, [3, 1], 'a failed tier is not retried every turn');
     link.stop();
   } finally { local.server.close(); }
+});
+
+test('a tool call keeps its result and its question, and a long result is shortened to fit', () => {
+  const call = { id: 'c1', type: 'function', function: { name: 'read_notes', arguments: '{"file":"TODO.md"}' } };
+  const turn = [{ role: 'user', content: 'What is on my list?' }, { role: 'assistant', content: null, tool_calls: [call] },
+    { role: 'tool', tool_call_id: 'c1', content: 'milk' }];
+  assert.deepStrictEqual(promptMessages(turn, 4096, []), [turn[0], { ...turn[1], content: '' }, turn[2]]);
+  const long = promptMessages([{ role: 'system', content: 'S' }, ...turn.slice(0, 2), { ...turn[2], content: 'é'.repeat(9000) }], 4096, []);
+  assert.deepStrictEqual(long.map(m => m.role), ['system', 'user', 'assistant', 'tool']);
+  assert.ok(Buffer.byteLength(JSON.stringify(long)) / 3 < 4096 - 1024, 'the turn fits beside a reply');
+  assert.match(long[3].content, /\[shortened\]$/);
+  const orphan = promptMessages([{ role: 'user', content: 'hi' }, turn[2]], 4096, []);
+  assert.deepStrictEqual(orphan.map(m => m.role), ['user']);
+  const dropped = promptMessages([{ ...turn[0], content: 'x'.repeat(9000) }, ...turn.slice(1), { role: 'user', content: 'next' }], 4096, []);
+  assert.deepStrictEqual(dropped, [{ role: 'user', content: 'next' }], 'a turn is dropped whole');
 });

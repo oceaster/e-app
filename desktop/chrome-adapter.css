@@ -150,12 +150,8 @@
 @keyframes zeta-queued { 0%, 100% { opacity: .4; } 50% { opacity: 1; } }
 @keyframes zeta-quiet { 0%, 100% { opacity: .2; } 50% { opacity: .35; } }
 
-/* Keep the account disclosure above the framed page. The server drawer uses the top layer. */
+/* Keep the bar above the framed page. Both drawers use the top layer. */
 .sf-bar { z-index: calc(var(--sf-layer) + 3); }
-.desktop-profile-menu {
-  position: fixed !important;
-  z-index: 2147483000 !important;
-}
 
 /* ── THE BAR'S FACE, RESTORED (2026-11-12) ────────────────────────────────────────────────
    The chrome document is not a launcher page, so it never carried the `.web-mode` class the
@@ -168,13 +164,6 @@
   --app-border: var(--sf-line);
   --app-muted: var(--sf-muted);
   --app-gold: var(--sf-accent);
-}
-.desktop-profile-menu {
-  background: var(--sf-panel);
-  color: var(--sf-ink);
-  border-color: var(--sf-line);
-  box-shadow: 0 12px 32px var(--ec-shadow-color, #0008);
-  z-index: 50;
 }
 /* The old pill was the person, not a lone initial in a box. */
 .sf-bar .sf-account {

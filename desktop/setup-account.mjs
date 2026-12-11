@@ -33,18 +33,8 @@ const seam={
 };
 const nav=document.getElementById('account-pill');
 const {account,menu}=await mountAccountControl({nav,seam});
-account.id='account-button';menu.id='account-menu';menu.setAttribute('role','menu');
-for(const row of menu.querySelectorAll('button'))row.setAttribute('role','menuitem');
-// Native popovers stay in the top layer. Re-anchor after viewport changes and bound
-// both axes, including windows narrower than the menu's preferred width.
-function position(){
- if(!menu.matches(':popover-open'))return;
- const box=account.getBoundingClientRect();
- menu.style.minWidth='0';menu.style.boxSizing='border-box';menu.style.width='min(280px, calc(100vw - 24px))';
- menu.style.left='auto';menu.style.right=Math.max(12,Math.min(innerWidth-menu.offsetWidth-12,innerWidth-box.right))+'px';
- menu.style.top=Math.max(12,Math.min(box.bottom+8,innerHeight-menu.offsetHeight-12))+'px';
-}
-menu.addEventListener('toggle',position);window.addEventListener('resize',position);document.addEventListener('scroll',position,true);
+account.id='account-button';menu.id='account-menu';
+account.setAttribute('aria-controls',menu.id);
 export function drawAccountPill(next){
  // The signed-out document already contains the sign-in form.
  nav.hidden=!next.account;

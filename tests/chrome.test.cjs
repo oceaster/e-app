@@ -91,13 +91,13 @@ test('the frozen parent contract: one hint, and the three checks before a messag
   assert.match(HOST, /TIMEOUT_MS/);
 });
 
-test('the account menu opens the owner’s four rows, in the site’s own menu rules', () => {
-  for (const row of ['My Profile', 'Linked Accounts', 'Settings', 'Sign out']) {
+test('the account menu opens the owner’s rows, in the site’s own menu rules', () => {
+  for (const row of ['My Profile', 'Linked Accounts', 'Settings', 'Exit Server', 'Sign out']) {
     assert.ok(HOST.includes(`accountRow("${row}"`), `the menu carries ${row}`);
   }
   assert.match(HOST, /menu\.className="desktop-profile-menu"/, 'the site’s own menu class');
   assert.match(CHROME, /(vendor\/launcher\/theme|\/profiles\/assets)\/account-control\.css/, 'and the site’s own sheet is linked');
-  assert.match(HOST, /document\.addEventListener\("keydown"/, 'Escape closes it');
+  assert.match(HOST, /accountMenu\.showModal\(\)/, 'in a modal drawer: Escape and an outside press close it');
 });
 
 test('the controller is the app’s OWN — the destinations and her copy live here now', () => {

@@ -235,16 +235,16 @@ async function main() {
     const pill = document.getElementById('shell-account');
     pill.click();
     const panel = document.getElementById('chrome-account-menu');
-    return panel ? { hidden: panel.hidden, rows: [...panel.querySelectorAll('[data-account-action]')].map((row) => row.textContent), cls: panel.className } : null;
+    return panel ? { hidden: !panel.open, rows: [...panel.querySelectorAll('[data-account-action]')].map((row) => row.textContent), cls: panel.className } : null;
   })()`, true);
   report.accountMenu = menu;
   assert.ok(menu, 'pressing the account pill opens a menu');
   assert.equal(menu.hidden, false, 'and it is open after the press');
-  assert.deepEqual(menu.rows, ['My Profile', 'Linked Accounts', 'Settings', 'Sign out'], `the four rows, in Owen's order, measured ${JSON.stringify(menu.rows)}`);
+  assert.deepEqual(menu.rows, ['My Profile', 'Linked Accounts', 'Settings', 'Exit Server', 'Sign out'], `the rows, in Owen's order, measured ${JSON.stringify(menu.rows)}`);
   assert.match(menu.cls, /desktop-profile-menu/, 'in the site’s own menu rules');
-  await win.webContents.executeJavaScript("document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'}))", true);
-  const closed = await win.webContents.executeJavaScript("document.getElementById('chrome-account-menu').hidden", true);
-  assert.equal(closed, true, 'Escape closes it');
+  await win.webContents.executeJavaScript("document.querySelector('#chrome-account-menu .web-account-drawer-close').click()", true);
+  const closed = await win.webContents.executeJavaScript("!document.getElementById('chrome-account-menu').open", true);
+  assert.equal(closed, true, 'its close button closes it');
 
   // ── EVERY ROW OPENS A REAL SURFACE ────────────────────────────────────────────────────────
   assert.equal(await win.webContents.executeJavaScript("typeof window.eServerChrome==='object' && typeof window.eServerChrome.profile==='function'", true), true,

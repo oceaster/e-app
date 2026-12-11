@@ -26,7 +26,7 @@ let publishTheme = null;
 const publishThemeReady = import('./theme-publish.mjs').then(module => { publishTheme = module.publishTheme; }, () => { /* theme-publish.mjs is unreachable: nothing publishes a theme */ });
 const publishThemeLater = theme => { if (publishTheme) publishTheme(theme); else void publishThemeReady.then(() => publishTheme?.(theme)); };
 
-export async function mountAccountControl({nav, seam, auth: providedAuth = null, document: doc = globalThis.document, window: win = globalThis.window} = {}){
+export async function mountAccountControl({nav, seam, auth: providedAuth = null, drawerSide = 'right', exitServer = null, document: doc = globalThis.document, window: win = globalThis.window} = {}){
  if(!nav||!seam)return null;
  const webAccount=seam;
   // ---- The account control's face ----------------------------------------------
@@ -72,15 +72,19 @@ export async function mountAccountControl({nav, seam, auth: providedAuth = null,
   // e-server because the button is on the left hand side ... on the right hand side ... should
   // be mirror [ DISPLAY_NAME PROFILE_PICTURE ]". The launcher's native window header already
   // appends name then face for the same reason (site/desktop.js:1139).
-  // MANUAL, NOT AUTO. Owen, 2026-11-01: "clicking away or on other things doesn't close it,
-  // and neither does clicking the user button again". An `auto` popover is light-dismissed by
-  // the UA on the very press meant to toggle it, so the pill's own click handler saw a closed
-  // menu and re-opened it: the menu could only be put away by an action that called
-  // hidePopover() itself. A manual popover has no light dismiss to race, so this module owns
-  // the three ways a person puts a menu away — the pill toggles, a press outside closes,
-  // Escape closes — and it closes any other open popover when it opens, which is the one
-  // behaviour auto was giving for free (Owen: "or open the menu drop down" closed it).
-  const menu=doc.createElement('div');menu.id='web-account-menu';menu.className='desktop-profile-menu';menu.setAttribute('popover','manual');menu.setAttribute('aria-label','Account options');doc.body.append(menu);
+  // A MODAL DRAWER, like e-server's Server Menu (Owen, 2026-12-10). showModal() is what makes a
+  // press anywhere outside close it: the backdrop takes the press even where the page below is an
+  // iframe, which no listener on this document could hear.
+  const menu=doc.createElement('dialog');menu.id='web-account-menu';menu.className='desktop-profile-menu';
+  menu.setAttribute('aria-label','Account options');doc.body.append(menu);
+  menu.dataset.accountDrawer=drawerSide;
+  account.setAttribute('aria-controls',menu.id);
+  const heading=doc.createElement('header');heading.className='web-account-drawer-heading';
+  const title=doc.createElement('h2');title.textContent='Account';
+  const dismiss=doc.createElement('button');dismiss.type='button';dismiss.className='web-account-drawer-close';
+  dismiss.setAttribute('aria-label','Close account drawer');dismiss.textContent='×';
+  dismiss.onclick=()=>closeMenu(true);
+  heading.append(title,dismiss);menu.append(heading);
   // THE IDENTITY PAIR LEADS THE MENU. Owen asked for the launcher's own pair - "OCEaster" over
   // "oceaster" - to reach "all other user drop downs across other platforms and interfaces"
   // (2026-10-30), and this menu is the drop down on both of the browser surfaces: the launcher's
@@ -148,7 +152,7 @@ export async function mountAccountControl({nav, seam, auth: providedAuth = null,
   // it here and both the menu's sign-in and the window's keep talking to the same dialogs. This
   // is the only seam the window needed, and it changes nothing for a caller that passes none.
   const auth=providedAuth||createCompanyAuth({desktop:webAccount,signInMicrosoft,startsOnPage:true});
-  const action=(label,fn)=>{const button=doc.createElement('button');button.type='button';button.textContent=label;button.onclick=()=>{menu.hidePopover();void fn();};menu.append(button);return button;};
+  const action=(label,fn,parent=menu)=>{const button=doc.createElement('button');button.type='button';button.textContent=label;button.onclick=()=>{closeMenu(true);void fn();};parent.append(button);return button;};
   const options={desktop:webAccount,getState:()=>current,isAccountLocked:()=>current.accountWorking===true,cancelSignIn:()=>webAccount.cancelSignIn()};
   action('My Profile',async()=>{const {openMyProfile}=await import('./company-profile.mjs');profile=await openMyProfile({...options,openEmails:()=>auth.emails()});});
   action('Linked Accounts',async()=>{const {openLinkedAccounts}=await import('./company-profile.mjs');linked=await openLinkedAccounts({...options,signInMicrosoft});});
@@ -164,57 +168,38 @@ export async function mountAccountControl({nav, seam, auth: providedAuth = null,
    // pill rather than to the top of the document.
    settings=(await openUserSettings({seam:webAccount,opener:account}))||settings;
   });
-  action('Sign out',async()=>{await webAccount.signOut();});
-  // OPENING, CLOSING AND THE THREE WAYS A PERSON EXPECTS TO PUT IT AWAY.
-  //
-  // Owen, 2026-11-01: "opening the user drop down inside e-app, clicking away or on other
-  // things doesn't close it, and neither does clicking the user button again - only way to
-  // get rid of it is to select an option". Measured against this handler: the popover is
-  // `auto`, so the browser light-dismisses it on the press that lands outside — and then
-  // this very click handler called showPopover() again in the same gesture, so pressing the
-  // pill re-opened what the browser had just closed. A press outside the popover on a page
-  // that also re-opens on other events looked the same: shut one frame, open the next.
-  //
-  // So the control now owns the decision instead of racing the platform: the pill toggles,
-  // a press anywhere outside the menu closes it, and Escape closes it and returns focus to
-  // the pill. The native light-dismiss still runs underneath; these handlers agree with it
-  // rather than fighting it, because every one of them only ever closes an open menu.
-  const isOpen=()=>menu.matches(':popover-open');
+  // The ways out sit at the drawer's bottom edge. Only a host that is inside a server passes
+  // `exitServer`; the websites have no server to leave.
+  const footer=doc.createElement('div');footer.className='web-account-drawer-footer';menu.append(footer);
+  if(exitServer)action('Exit Server',async()=>{
+   notice.hidden=true;
+   try{await exitServer();}
+   catch{notice.textContent='Could not exit the server. Try again.';notice.hidden=false;openMenu();}
+  },footer);
+  action('Sign out',async()=>{await webAccount.signOut();},footer);
+  // The pill opens the drawer; its close button, a press on the backdrop and Escape (the dialog's
+  // own) put it away, and each returns focus to the pill.
+  const isOpen=()=>menu.open;
   const closeMenu=(restoreFocus=false)=>{
    if(!isOpen())return;
-   menu.hidePopover();
+   menu.close();
    if(restoreFocus)account.focus();
   };
-  account.onclick=event=>{
+  const openMenu=()=>{
+   if(isOpen())return;
+   doc.querySelectorAll(':popover-open').forEach(other=>other.hidePopover());
+   menu.showModal();account.setAttribute('aria-expanded','true');dismiss.focus();
+  };
+  account.onclick=()=>{
    if(!current.account){auth.open();return;}
    if(current.account.passwordRequired){auth.setup();return;}
-   // THE PILL TOGGLES — FOR A REAL GESTURE. Without this the press that light-dismissed
-   // the popover also re-opened it, which is the bug Owen reported. But only a trusted
-   // click toggles: an untrusted one is a synthetic dispatch (a test, a script, a helper
-   // opening the menu for someone), and a toggle there means "open the menu" can silently
-   // close it — which is exactly how this broke the dialog-parity suite when the toggle
-   // landed (measured: passes at 719afe8bc0, fails after). A screen reader's activation is
-   // a trusted click, so assistive users keep the toggle.
-   if(isOpen() && event.isTrusted){event.preventDefault();closeMenu();return;}
-   // ONE MENU AT A TIME. With no UA light dismiss nothing closes a second popover for us, so
-   // opening this one puts every other open popover away first.
-   doc.querySelectorAll(':popover-open').forEach(other=>{if(other!==menu)other.hidePopover();});
-   menu.style.top=(account.getBoundingClientRect().bottom+8)+'px';menu.style.right=Math.max(12,win.innerWidth-account.getBoundingClientRect().right)+'px';
-   menu.showPopover();menu.querySelector('button')?.focus();
+   openMenu();
   };
-  // A press outside the menu closes it. `pointerdown` rather than `click`, so the menu is
-  // already gone by the time the press lands on whatever is underneath - the same order a
-  // native menu has, and the reason a click on another control cannot leave it hanging.
-  doc.addEventListener('pointerdown',event=>{
-   if(!isOpen())return;
-   const target=event.target;
-   if(menu.contains(target)||account.contains(target))return;
-   closeMenu();
-  },true);
-  doc.addEventListener('keydown',event=>{
-   if(event.key!=='Escape'||!isOpen())return;
-   closeMenu(true);
-  },true);
+  menu.addEventListener('click',event=>{
+   if(event.target!==menu)return;
+   const box=menu.getBoundingClientRect();
+   if(event.clientX<box.left||event.clientX>box.right)closeMenu(true);
+  });
   // The face follows the account and only the account: while a sign-in is in flight there is no
   // account to show, so the slot is hidden and the control is exactly the text it always was.
   // The one other state is a boot that cannot paint yet (site/web-account.mjs: a saved session with
@@ -341,21 +326,21 @@ export async function mountAccountControl({nav, seam, auth: providedAuth = null,
    account.setAttribute('aria-label',waiting?'Account options':next.account?.passwordRequired?'Finish account setup':next.account?'Account options':'Sign in or create an Easter Company account');
    account.setAttribute('aria-busy',String(waiting));
    // WHAT THE BUTTON OPENS DEPENDS ON WHO IS SIGNED IN, so the attribute that promises it says
-   // which: an account menu when there is an account, the sign-in chooser dialog when there is
+   // which: the account drawer when there is an account, the sign-in chooser dialog when there is
    // not, and the same dialog for an account that still has to finish setup. Left implicit, a
    // reader learns nothing about what pressing it does — and a launcher journey that had always
    // asserted `dialog` here was right while the control was wrong (2026-10-30: 1.0.53's release
    // sweep stopped on exactly that assertion).
-   account.setAttribute('aria-haspopup',next.account&&!next.account.passwordRequired?'menu':'dialog');
-   account.setAttribute('aria-expanded',String(menu.matches(':popover-open')));
+   account.setAttribute('aria-haspopup','dialog');
+   account.setAttribute('aria-expanded',String(isOpen()));
    account.disabled=next.accountWorking===true||waiting;
-   if(!next.account&&!waiting){menu.hidePopover();doc.querySelector('#company-profile')?.close();doc.querySelector('#company-linked-accounts')?.close();
+   if(!next.account&&!waiting){closeMenu();doc.querySelector('#company-profile')?.close();doc.querySelector('#company-linked-accounts')?.close();
     // A panel about an account that has just gone has nothing left to edit: a signed-out save
     // could only be refused, and the honest thing is to close it rather than leave the player
     // typing into a document the session behind it no longer reaches.
     settings?.close();}
   };
-  menu.addEventListener('toggle',()=>account.setAttribute('aria-expanded',String(menu.matches(':popover-open'))));
+  menu.addEventListener('close',()=>account.setAttribute('aria-expanded',String(isOpen())));
   webAccount.subscribe(paint);
   await webAccount.ready;paint(webAccount.getState());
   // THE PAGE'S THEME IS THE ACCOUNT'S, AND IT IS DECIDED HERE FOR EVERY HOST THAT MOUNTS THIS.
@@ -367,7 +352,7 @@ export async function mountAccountControl({nav, seam, auth: providedAuth = null,
   // Signing out puts the page back on `system`, because that is what a visitor without a
   // document is: the OS's own answer.
   const theme = publishAccountTheme({webAccount, doc, win});
- return {account, menu, paint, theme};
+ return {account, menu, openMenu, paint, theme};
 }
 
 // A HOST MOUNTS THIS AND GETS THE PAGE'S THEME WITH IT. The seam is the only source: a signed-in

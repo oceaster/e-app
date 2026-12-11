@@ -22,14 +22,17 @@ app.whenReady().then(async()=>{
  for(const width of [680,360,240]){
   win.setContentSize(width,860);await wait();
   await evaluate(`document.querySelector('#account-button').click()`);await wait();
-  const bounds=await evaluate(`(()=>{const b=document.querySelector('#account-menu').getBoundingClientRect();return {left:b.left,right:b.right,width:innerWidth,open:document.querySelector('#account-menu').matches(':popover-open')};})()`);
-  assert.ok(bounds.open&&bounds.left>=0&&bounds.right<=bounds.width,JSON.stringify(bounds));
-  await evaluate(`document.body.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true}))`);
-  assert.equal(await evaluate(`document.querySelector('#account-menu').matches(':popover-open')`),false,'outside press dismisses');
+  const bounds=await evaluate(`(async()=>{const drawer=document.querySelector('#account-menu');await Promise.all(drawer.getAnimations().map(animation=>animation.finished));const b=drawer.getBoundingClientRect();return {left:b.left,right:b.right,top:b.top,bottom:b.bottom,width:innerWidth,height:innerHeight,open:drawer.open};})()`);
+  assert.ok(bounds.open&&bounds.left>=0&&bounds.right===bounds.width&&bounds.top===0&&bounds.bottom===bounds.height,JSON.stringify(bounds));
+  await evaluate(`document.querySelector('#account-menu .web-account-drawer-close').click()`);
+  assert.equal(await evaluate(`document.activeElement.id`),'account-button','drawer close restores focus');
+  await evaluate(`document.querySelector('#account-button').click()`);
+  await evaluate(`document.querySelector('#account-menu').dispatchEvent(new MouseEvent('click',{bubbles:true,clientX:1,clientY:300}))`);
+  assert.equal(await evaluate(`document.querySelector('#account-menu').open`),false,'outside press dismisses');
  }
  win.setContentSize(680,860);
  for(const [index,id] of [[0,'company-profile'],[1,'company-linked-accounts'],[2,'user-settings']]){
-  await evaluate(`document.querySelector('#account-button').click();document.querySelectorAll('#account-menu button')[${index}].click()`);await wait();
+  await evaluate(`document.querySelector('#account-button').click();document.querySelectorAll('#account-menu > button')[${index}].click()`);await wait();
   assert.equal(await evaluate(`!!document.querySelector('dialog[open]')`),true,id+' opens');
   const visible=await evaluate(`(()=>{const d=document.querySelector('dialog[open]'),b=d.getBoundingClientRect();return {width:b.width,height:b.height,display:getComputedStyle(d).display};})()`);
   assert.ok(visible.width>0&&visible.height>0&&visible.display!=='none',id+' is visible');

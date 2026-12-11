@@ -25,38 +25,76 @@ const tokens = text => Math.ceil(Buffer.byteLength(text) / 3);
 
 /**
  * Fit the server's messages into the local context: the system message whole, then the
- * newest turns that fit. Only a system message larger than the whole budget is shortened,
- * and the latest message is always kept.
+ * newest turns that fit. A turn is a person's message and everything after it up to the next
+ * one, so a tool call is never parted from its result or from the question that led to it.
+ * The latest turn is always kept: when it alone is too long, its oldest tool results go first.
+ * Only a system message larger than the whole budget is shortened.
  */
-function promptMessages(messages, contextTokens) {
-  const list = Array.isArray(messages) ? messages.filter(m => m && typeof m.content === 'string') : [];
-  const system = list[0]?.role === 'system' ? list[0] : null;
-  const rest = system ? list.slice(1) : list;
-  let budget = Math.max(0, contextTokens - RESERVE_TOKENS);
-  const latest = rest.length ? tokens(rest[rest.length - 1].content) : 0;
+function promptMessages(messages, contextTokens, tools) {
+  const list = (Array.isArray(messages) ? messages : []).map(localMessage).filter(Boolean);
+  const system = list[0]?.role === 'system' ? list.shift() : null;
+  const turns = [];
+  for (const message of list) {
+    if (message.role === 'system') message.role = 'user';
+    if (message.role === 'user' || !turns.length) turns.push([]);
+    const turn = turns.at(-1);
+    // A result whose call is gone would break the model's chat template.
+    if (message.role === 'tool' && !turn.some(m => m.tool_calls?.some(call => call.id === message.tool_call_id))) continue;
+    turn.push(message);
+  }
+  let budget = Math.max(0, contextTokens - RESERVE_TOKENS - (tools?.length ? tokens(JSON.stringify(tools)) : 0));
+  const latest = turns.at(-1) || [];
   let head = null;
   if (system) {
-    const room = Math.max(0, budget - latest);
+    const room = Math.max(0, budget - tokens(latest[0]?.content ?? ''));
     head = { role: 'system', content: tokens(system.content) <= room ? system.content : system.content.slice(0, room * 3) };
     budget -= tokens(head.content);
   }
+  const results = latest.filter(message => message.role === 'tool');
+  for (const result of results) {
+    const over = size(latest) - budget;
+    if (over <= 0) break;
+    const left = Math.max(0, tokens(result.content) - over - CUT_TOKENS);
+    result.content = cut(result.content, left * 3) + CUT_NOTE;
+  }
   const kept = [];
-  for (let i = rest.length - 1; i >= 0; i -= 1) {
-    const message = { role: rest[i].role === 'assistant' ? 'assistant' : 'user', content: rest[i].content };
-    budget -= tokens(message.content) + 8;
+  for (const turn of turns.reverse()) {
+    budget -= size(turn);
     if (budget < 0 && kept.length) break;
-    kept.unshift(message);
+    kept.unshift(...turn);
   }
   return head ? [head, ...kept] : kept;
 }
 
+const CUT_NOTE = '\n[shortened]';
+const CUT_TOKENS = tokens(CUT_NOTE);
+
+/** The estimated tokens of some messages, their tool calls included. */
+const size = messages => messages.reduce((sum, message) => sum + 8 + tokens(message.content)
+  + (message.tool_calls ? tokens(JSON.stringify(message.tool_calls)) : 0), 0);
+
+/** The start of a text in at most this many UTF-8 bytes, never half a character. */
+const cut = (text, bytes) => Buffer.from(text).subarray(0, bytes).toString('utf8').replace(/�$/, '');
+
+/** One of the server's messages as the local engine takes it, or null for one it cannot use. */
+function localMessage(message) {
+  if (!message || typeof message !== 'object') return null;
+  const content = typeof message.content === 'string' ? message.content : null;
+  if (message.role === 'assistant' && Array.isArray(message.tool_calls) && message.tool_calls.length)
+    return { role: 'assistant', content: content ?? '', tool_calls: message.tool_calls };
+  if (content === null) return null;
+  if (message.role === 'tool') return { role: 'tool', tool_call_id: String(message.tool_call_id ?? ''), content };
+  return { role: ['assistant', 'system'].includes(message.role) ? message.role : 'user', content };
+}
+
 /** Run one completion on the local engine, passing each SSE `data:` payload to `onData`. */
-async function streamLocal(endpoint, messages, signal, onData) {
+async function streamLocal(endpoint, messages, tools, signal, onData) {
   const response = await fetch(endpoint.baseUrl + '/chat/completions', {
     method: 'POST',
     headers: { Authorization: 'Bearer ' + endpoint.apiKey, 'Content-Type': 'application/json' },
     body: JSON.stringify({
       model: 'dexter', messages, stream: true, max_tokens: MAX_REPLY_TOKENS,
+      ...(tools.length ? { tools } : {}),
       chat_template_kwargs: { enable_thinking: false },
     }),
     redirect: 'error',
@@ -189,7 +227,9 @@ function createDexterLink({ engine, server, socket, log = console }) {
       const endpoint = await prepare(signal);
       if (!endpoint) throw Error('engine did not start');
       const contextTokens = engine.status().contextTokens || 4096;
-      await streamLocal(endpoint, promptMessages(body?.messages, contextTokens), signal, data => {
+      // The server names the tools and runs them; this device only lets the model ask for one.
+      const tools = Array.isArray(body?.tools) ? body.tools : [];
+      await streamLocal(endpoint, promptMessages(body?.messages, contextTokens, tools), tools, signal, data => {
         if (!signal.aborted) send({ type: 'chunk', id, data });
       });
       send({ type: 'done', id });
