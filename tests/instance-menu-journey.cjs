@@ -134,7 +134,7 @@ async function main() {
       name: row.querySelector('.server-name')?.textContent || '',
       domain: row.querySelector('.server-origin')?.textContent || '',
       role: row.querySelector('.server-role')?.textContent || '',
-      actions: [...row.querySelectorAll('.server-actions button')].map(b => b.textContent),
+      actions: [...row.querySelectorAll('.server-actions button:not(.server-auto-join)')].map(b => b.textContent),
       connect: !!row.querySelector('.server-connect'),
     }));
     return {
