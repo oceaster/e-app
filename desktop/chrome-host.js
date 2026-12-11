@@ -246,42 +246,28 @@ window.addEventListener("message",function(event){
  else if(data.type==="shell:navigate"&&byKey(data.destination))navigate(data.destination,{source:"content"});
  else if(data.type==="shell:open"){
   if(data.control==="account")openAccount();
-  else if(data.control==="menu")openMenu(true);
+  else if(data.control==="menu")openMenu();
  }
 });
 
-/* ── the disclosure menu: her keyboard contract, and no tooltip-free guesswork ─────────── */
-function setMenu(open){
- menu.hidden=!open;
- menuButton.setAttribute("aria-expanded",open?"true":"false");
-}
-function openMenu(focusButton){
- setMenu(true);
- if(focusButton)menuButton.focus();
+function openMenu(){
+ if(menu.open)return;
+ menu.showModal();
+ menuButton.setAttribute("aria-expanded","true");
 }
 function closeMenu(refocus){
- setMenu(false);
+ menu.close();
+ menuButton.setAttribute("aria-expanded","false");
  if(refocus)menuButton.focus();
 }
-menuButton.addEventListener("click",function(){
- if(menu.hidden)openMenu(false);
- else closeMenu(false);
+menuButton.addEventListener("click",openMenu);
+menu.querySelector(".sf-drawer-close").addEventListener("click",function(){closeMenu(true);});
+menu.addEventListener("cancel",function(event){
+ event.preventDefault();
+ closeMenu(true);
 });
-menuButton.addEventListener("keydown",function(event){
- if(event.key==="Escape"&&!menu.hidden){event.preventDefault();closeMenu(true);}
-});
-menu.addEventListener("keydown",function(event){
- if(event.key==="Escape"){event.preventDefault();closeMenu(true);}
-});
-document.addEventListener("pointerdown",function(event){
- if(menu.hidden)return;
- if(menu.contains(event.target)||menuButton.contains(event.target))return;
- closeMenu(false);
-},true);
-document.addEventListener("focusin",function(event){
- if(menu.hidden)return;
- if(menu.contains(event.target)||menuButton.contains(event.target))return;
- closeMenu(false);
+menu.addEventListener("click",function(event){
+ if(event.button===0&&event.target===menu&&event.clientX<menu.getBoundingClientRect().left)closeMenu(true);
 });
 
 /* ── chrome-initiated navigation ──────────────────────────────────────────────────────── */
