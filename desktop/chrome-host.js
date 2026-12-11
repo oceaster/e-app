@@ -42,6 +42,82 @@ var scrollPositions=new Map();
 var active=null,pending=null,sequence=0,lastRoute=null;
 var loadingIndicator=document.getElementById("shell-loading");
 var PARENT_HINT=/^[a-z][a-z0-9+.-]*:\/\/[^\/?#\s]+$/i.test(location.origin)?location.origin:"null";
+var phone=window.matchMedia("(max-width: 599px)");
+var home=document.getElementById("shell-home");
+var toolbar=document.getElementById("shell-view-toolbar");
+var backHome=document.getElementById("shell-back-home");
+var viewTitle=document.getElementById("shell-view-title");
+var inboxButton=document.getElementById("shell-open-inbox");
+var railButton=document.getElementById("shell-open-rail");
+var mobileView=null;
+
+function paintMobileView(){
+ var opened=phone.matches&&mobileView!==null;
+ bar.toggleAttribute("data-mobile-app",opened);
+ toolbar.hidden=!opened;
+ if(!opened)return;
+ var chat=Object.prototype.hasOwnProperty.call(harnessRoutes,mobileView.route);
+ var state=active&&active.route===mobileView.route?active.mobile:null;
+ toolbar.setAttribute("aria-label",mobileView.label+" toolbar");
+ viewTitle.textContent=chat&&state?.title||mobileView.label;
+ inboxButton.hidden=railButton.hidden=!chat;
+ inboxButton.setAttribute("aria-label",mobileView.route==="messages"?"Conversations":"Inbox");
+ railButton.setAttribute("aria-label",mobileView.route==="messages"?"Conversation details":"Agent tools");
+ inboxButton.disabled=!state;
+ railButton.disabled=!state?.railAvailable;
+ inboxButton.setAttribute("aria-expanded",String(Boolean(state?.inboxOpen)));
+ railButton.setAttribute("aria-expanded",String(Boolean(state?.railOpen)));
+}
+function mobileCommand(entry,control){
+ if(!entry||!entry.node.contentWindow||!harnessRoutes[entry.route])return;
+ entry.node.contentWindow.postMessage({
+  type:"shell:mobile-command",navigationId:String(entry.id),token:entry.token,
+  enabled:phone.matches,control:control
+ },SERVER_ORIGIN);
+}
+function setMobileView(route,label){
+ home.hidden=true;
+ mobileView={route:route,label:label};
+ paintMobileView();
+}
+function showHome(){
+ stopPending();
+ mobileCommand(active,"close");
+ if(active){active.node.hidden=true;active.node.inert=true;}
+ status.hidden=true;
+ setLoading(false);
+ currentMark(null);
+ mobileView=null;
+ home.hidden=false;
+ document.title="e-server";
+ paintMobileView();
+ document.getElementById("shell-home-title").focus();
+}
+var apps=document.getElementById("shell-home-apps");
+for(var destination of DESTINATIONS){
+ var appLink=document.createElement("a");
+ appLink.href=destination[2];
+ appLink.dataset.destination=destination[0];
+ appLink.textContent=destination[1];
+ apps.append(appLink);
+}
+backHome.addEventListener("click",showHome);
+inboxButton.addEventListener("click",function(){mobileCommand(active,"inbox");});
+railButton.addEventListener("click",function(){mobileCommand(active,"rail");});
+toolbar.addEventListener("keydown",function(event){if(event.key==="Escape")mobileCommand(active,"close");});
+window.eServerMobileBack=function(){
+ if(!phone.matches)return null;
+ if(menu.open)closeMenu(true);
+ else if(!home.hidden)return "chooser";
+ else if(active?.mobile?.inboxOpen||active?.mobile?.railOpen)mobileCommand(active,"close");
+ else showHome();
+ return "handled";
+};
+phone.addEventListener("change",function(){
+ if(!phone.matches&&!home.hidden){navigate(DEFAULT_DESTINATION);return;}
+ paintMobileView();
+ mobileCommand(active,"sync");
+});
 
 function setLoading(on){
  if(loadingIndicator)loadingIndicator.hidden=!on;
@@ -74,6 +150,7 @@ function stopPending(){
 function show(entry,route,source,title){
  var previous=active;
  if(previous&&previous!==entry){
+  mobileCommand(previous,"close");
   if(!previous.key){
    try{scrollPositions.set(previous.route,previous.node.contentWindow.scrollY);}
    catch(error){/* A document on another origin cannot share its scroll position. */}
@@ -95,6 +172,8 @@ function show(entry,route,source,title){
  setLoading(false);
  currentMark(route);
  var label=title||(byKey(route)||[])[1]||entry.label;
+ setMobileView(route,label);
+ mobileCommand(entry,"sync");
  document.title=label.endsWith(" — e-server")?label:label+" — e-server";
  if(!entry.key&&scrollPositions.has(route)){
   try{frame.contentWindow.scrollTo(0,scrollPositions.get(route));}
@@ -145,7 +224,35 @@ function randomToken(){
  window.crypto.getRandomValues(bytes);
  return Array.from(bytes,byte=>byte.toString(36).padStart(2,"0")).join("");
 }
+function frameAddress(entry,href){
+ var address=new URL(href,SERVER_ORIGIN);
+ address.searchParams.set("shell","1");
+ address.searchParams.set("nav",String(entry.id));
+ address.searchParams.set("tok",entry.token);
+ address.searchParams.set("route",entry.route);
+ address.searchParams.set("parent",PARENT_HINT);
+ return address;
+}
+function bindMobileFrameLinks(entry){
+ if(entry.key==="harness"||!entry.node.contentDocument)return;
+ entry.node.contentDocument.addEventListener("click",function(event){
+  if(!phone.matches||entry!==active||event.defaultPrevented||event.button!==0||
+    event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;
+  var link=event.target.closest?.("a[href]");
+  if(!link||link.getAttribute("href").startsWith("#")||link.download||(link.target&&link.target!=="_self"))return;
+  var address=new URL(link.href);
+  if(address.origin!==SERVER_ORIGIN||!/^\/(system|security|agent|account)(\/|$)/.test(address.pathname))return;
+  event.preventDefault();
+  var destination=DESTINATIONS.find(function(item){return item[2]===address.pathname;});
+  if(destination&&!address.search&&!address.hash&&destination[0]!==entry.route){
+   navigate(destination[0],{source:"content"});
+  }else{
+   entry.node.src=frameAddress(entry,address.href).href;
+  }
+ });
+}
 function loadDestination(route,label,href,source){
+ setMobileView(route,label);
  var node=document.createElement("iframe");
  node.className="sf-staging";
  node.inert=true;
@@ -155,13 +262,8 @@ function loadDestination(route,label,href,source){
  var entry={node:node,id:++sequence,token:randomToken(),route:route,key:key,label:label,switchable:false};
  var request={kind:"load",entry:entry,route:route,source:source};
  pending=request;
- var address=new URL(href,SERVER_ORIGIN);
- address.searchParams.set("shell","1");
- address.searchParams.set("nav",String(entry.id));
- address.searchParams.set("tok",entry.token);
- address.searchParams.set("route",route);
- address.searchParams.set("parent",PARENT_HINT);
- node.src=address.href;
+ node.addEventListener("load",function(){bindMobileFrameLinks(entry);});
+ node.src=frameAddress(entry,href).href;
  request.timer=setTimeout(function(){if(pending===request)fail(route,0,true);},TIMEOUT_MS);
  content.append(node);
 }
@@ -177,7 +279,7 @@ function navigate(route,options){
   if(cached!==active)cached.node.remove();
   cached=null;
  }
- if(!options.fresh&&active&&active.route===route&&status.hidden){
+ if(!options.fresh&&active&&active.route===route&&status.hidden&&!active.node.hidden){
   setLoading(false);
  }else if(cached&&cached.route===route){
   show(cached,route,source);
@@ -217,6 +319,14 @@ window.addEventListener("message",function(event){
   entry.switchable=true;
   return;
  }
+ if(data.type==="shell:mobile-state"&&entry.key==="harness"){
+  entry.mobile={
+   title:typeof data.title==="string"?data.title.slice(0,200):"",
+   inboxOpen:data.inboxOpen===true,railOpen:data.railOpen===true,railAvailable:data.railAvailable===true
+  };
+  if(entry===active)paintMobileView();
+  return;
+ }
  if(pending&&entry===pending.entry){
   var request=pending;
   var destination=data.routeKey===request.route||data.routeKey==="billing";
@@ -242,7 +352,9 @@ window.addEventListener("message",function(event){
   }
  }
  if(entry!==active)return;
- if(data.type==="shell:error")fail(entry.route,parseInt(data.status,10)||0,false);
+ if(data.type==="shell:ready"&&phone.matches&&home.hidden&&entry.key!=="harness"&&typeof data.title==="string"){
+  setMobileView(entry.route,data.title.slice(0,200)||entry.label);
+ }else if(data.type==="shell:error")fail(entry.route,parseInt(data.status,10)||0,false);
  else if(data.type==="shell:navigate"&&byKey(data.destination))navigate(data.destination,{source:"content"});
  else if(data.type==="shell:open"){
   if(data.control==="account")openAccount();
@@ -288,7 +400,7 @@ document.addEventListener("click",function(event){
  var insideMenu=menu.contains(link);
  var returnFocus=insideMenu?menuButton:link;
  if(insideMenu)closeMenu(false);
- navigate(destination[0],{source:"chrome",focusTarget:returnFocus});
+ navigate(destination[0],{source:"chrome",focusTarget:phone.matches?backHome:returnFocus});
 });
 
 /* Skip to content moves focus to the child's heading, never to the frame element. */
@@ -523,7 +635,8 @@ function openSurface(surface){
    frames. The wait pane is already in the markup; the frame is asked for a tick later, and
    from then on the page's load state is the instance page's own. */
 function firstDestination(){
- navigate(FIRST_DESTINATION,{source:"chrome"});
+ if(phone.matches&&!byKey(ASKED))showHome();
+ else navigate(FIRST_DESTINATION,{source:"chrome"});
 }
 if(document.readyState==="complete"){setTimeout(firstDestination,0);}
 else{window.addEventListener("load",firstDestination,{once:true});}

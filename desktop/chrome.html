@@ -45,8 +45,18 @@
   <a class="sf-control" id="nav-storage" href="/system/file-storage" data-destination="storage" aria-label="File Storage" title="File Storage"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></a>
   <button class="sf-control" id="shell-menu-button" type="button" aria-label="Menu" title="Menu" aria-expanded="false" aria-haspopup="dialog" aria-controls="shell-menu" data-action="toggle-menu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
  </nav>
+ <div class="sf-view-toolbar" id="shell-view-toolbar" role="toolbar" aria-label="Current application" hidden>
+  <button class="sf-control" id="shell-back-home" type="button" aria-label="Back to e-server home"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg></button>
+  <button class="sf-control" id="shell-open-inbox" type="button" aria-label="Inbox" aria-expanded="false" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/></svg></button>
+  <h1 id="shell-view-title"></h1>
+  <button class="sf-control" id="shell-open-rail" type="button" aria-label="Conversation details" aria-expanded="false" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M15 4v16"/></svg></button>
+ </div>
 </header>
 <main class="sf-content" id="shell-content" tabindex="-1" aria-label="Page content" aria-busy="true">
+ <section class="sf-home" id="shell-home" aria-labelledby="shell-home-title" hidden>
+  <h1 id="shell-home-title" tabindex="-1">e-server</h1>
+  <nav class="sf-home-apps" id="shell-home-apps" aria-label="Applications"></nav>
+ </section>
  <section class="sf-status" id="shell-status" aria-labelledby="shell-status-heading">
   <div class="sf-status-inner">
    <h1 id="shell-status-heading" tabindex="-1">Opening</h1>
