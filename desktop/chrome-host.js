@@ -97,7 +97,7 @@ var apps=document.getElementById("shell-home-apps");
 for(var destination of DESTINATIONS){
  var appLink=document.createElement("a");
  appLink.href=destination[2];
- appLink.dataset.destination=destination[0];
+ appLink.dataset.homeDestination=destination[0];
  appLink.textContent=destination[1];
  apps.append(appLink);
 }
@@ -384,12 +384,12 @@ menu.addEventListener("click",function(event){
 
 /* ── chrome-initiated navigation ──────────────────────────────────────────────────────── */
 function linkRoute(node){
- var key=node.getAttribute("data-destination");
+ var key=node.getAttribute("data-destination")||node.getAttribute("data-home-destination");
  if(!key)return null;
  return byKey(key);
 }
 document.addEventListener("click",function(event){
- var link=event.target.closest?event.target.closest("a[data-destination]"):null;
+ var link=event.target.closest?event.target.closest("a[data-destination], a[data-home-destination]"):null;
  if(!link)return;
  /* Deliberate browser behaviour is preserved: a modified click is the person's, not ours. */
  if(event.defaultPrevented||event.button!==0||event.metaKey||event.ctrlKey||event.shiftKey||
