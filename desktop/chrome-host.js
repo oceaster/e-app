@@ -606,24 +606,122 @@ function nameAccountPill(){
    unavailable"), and a mark whose state IS known is named by its destination alone. Nothing is
    announced (no aria-live here): the name is read when a person reaches the control. */
 var MARKS=[["agent-pill","Agents"],["swarm-pill","Swarm"]];
+/* WHAT EACH STATE IS CALLED, read with the destination when a person reaches the control. */
+var STATE_WORDS={running:"working now",queued:"waiting to start",idle:"nothing working",closed:"nothing open"};
+var ATTENTION_WORDS={unread:"unread reply",error:"something failed"};
 function paintMarkName(node,label){
  var state=node.getAttribute("data-state")||"unknown";
- var known=state==="running"||state==="idle"||state==="queued";
- var text=known?label:label+" — status unavailable";
+ var attention=node.getAttribute("data-attention")||"";
+ var text=STATE_WORDS[state]?label+" — "+STATE_WORDS[state]:label+" — status unavailable";
+ if(ATTENTION_WORDS[attention])text+=", "+ATTENTION_WORDS[attention];
  if(node.getAttribute("aria-label")!==text){
   node.setAttribute("aria-label",text);
   node.setAttribute("title",text);
  }
 }
 (function watchMarks(){
- for(var i=0;i<MARKS.length;i++){
-  var node=document.querySelector(".sf-bar ."+MARKS[i][0]);
-  if(!node)continue;
-  paintMarkName(node,MARKS[i][1]);
-  new MutationObserver(function(){paintMarkName(node,MARKS[(function(){
-   for(var j=0;j<MARKS.length;j++)if(document.querySelector(".sf-bar ."+MARKS[j][0])===node)return j;
-   return 0;})()][1]);}).observe(node,{attributes:true,attributeFilter:["data-state"]});
+ MARKS.forEach(function(mark){
+  var node=document.querySelector(".sf-bar ."+mark[0]);
+  if(!node)return;
+  paintMarkName(node,mark[1]);
+  new MutationObserver(function(){paintMarkName(node,mark[1]);})
+   .observe(node,{attributes:true,attributeFilter:["data-state","data-attention"]});
+ });
+})();
+
+/* ── THE MARKS' STATES: one poll paints Agents, Swarm and Processes ─────────────────────
+   Owen, 2026-12-11: the Agents mark should say, while it is neither open nor hovered, that an
+   agent is working or that a reply is unread, "and so forth", and Swarm and Processes the same.
+   The bar moved here from e-server on 2026-11-09 without the poll that painted it, so until now
+   these marks showed no state at all. The rules are e-server's own:
+   - AGENTS (/v1/browser/inbox, each row's `presence`): `data-state` is running when any agent
+     is working, idle when a conversation is open, closed when none is. `data-attention` is
+     separate, because a reply can wait while another agent works: error when a turn failed,
+     else unread when a finished reply has not been opened. One row holds one presence, and a
+     working agent is not also reported unread, so that agent's dot returns when it stops.
+   - SWARM (the same answer, every row's `subagents`): running, else queued, else idle (open
+     but asleep), else closed. This is api/worker_nav.py's paintDeltaWorkers rule, summed over
+     every agent that delegates.
+   - PROCESSES (/api/processes): api/worker_nav.py PROCESS_SCRIPT's rule, running while any row
+     is running or stopping, idle otherwise, quiet when it cannot be read. The route is for
+     administrators: a 401 or 403 leaves the mark quiet and stops asking.
+   A failed or stale read is unknown (quiet), never a reassuring idle. No fetch while hidden. */
+(function paintMarks(){
+ var agents=document.querySelector(".sf-bar .agent-pill"),swarm=document.querySelector(".sf-bar .swarm-pill"),
+  zeta=document.querySelector(".sf-bar .processes-pill");
+ if(!agents&&!swarm&&!zeta)return;
+ var SLOW=20000,FAST=5000,STALE=90000,LIVE=["running","stopping"],TERMINAL=["completed","killed","failed"];
+ var ZETA_TITLES={running:"Processes — live processes",idle:"Processes — no live processes",quiet:"Processes — status unavailable"};
+ var timer=null,pending=false,lastOk=0,processesAllowed=true;
+ function set(node,name,value){if(!node)return;if(value)node.setAttribute(name,value);else node.removeAttribute(name);}
+ function paintZeta(state){
+  if(!zeta)return;
+  zeta.setAttribute("data-process-state",state);
+  zeta.setAttribute("aria-label",ZETA_TITLES[state]);zeta.setAttribute("title",ZETA_TITLES[state]);
  }
+ function unknown(){set(agents,"data-state","unknown");set(agents,"data-attention","");set(swarm,"data-state","unknown");}
+ function count(v){return Number.isInteger(v)&&v>=0?v:0;}
+ function paintInbox(data){
+  var rows=data&&Array.isArray(data.agents)?data.agents:null;
+  if(!rows)throw new Error("inbox unreadable");
+  var working=false,open=false,unread=false,failed=false,sub={running:0,queued:0,open:0};
+  rows.forEach(function(row){
+   if(!row||row.enabled!==true)return;
+   if(row.presence==="running")working=true;
+   else if(row.presence==="error")failed=true;
+   else if(row.presence==="unread")unread=true;
+   if(row.hasConversation)open=true;
+   var s=row.subagents||{};
+   sub.running+=count(s.running);sub.queued+=count(s.queued);sub.open+=count(s.open);
+  });
+  set(agents,"data-state",working?"running":open?"idle":"closed");
+  set(agents,"data-attention",failed?"error":unread?"unread":"");
+  set(swarm,"data-state",sub.running?"running":sub.queued?"queued":sub.open?"idle":"closed");
+  return working||sub.running>0||sub.queued>0;
+ }
+ function classify(rows){
+  if(!Array.isArray(rows))return null;
+  var running=false;
+  for(var i=0;i<rows.length;i++){
+   var status=rows[i]&&rows[i].status;
+   if(LIVE.indexOf(status)>=0)running=true;
+   else if(TERMINAL.indexOf(status)<0)return null;
+  }
+  return running?"running":"idle";
+ }
+ async function read(path){
+  var controller=new AbortController(),stop=setTimeout(function(){controller.abort();},8000);
+  try{return await fetch(path,{headers:{Accept:"application/json"},credentials:"same-origin",cache:"no-store",signal:controller.signal});}
+  finally{clearTimeout(stop);}
+ }
+ function schedule(delay){clearTimeout(timer);if(!document.hidden)timer=setTimeout(ask,delay);}
+ async function ask(){
+  if(pending||document.hidden)return;
+  pending=true;
+  var busy=false,inboxOk=false;
+  try{
+   if(agents||swarm){
+    try{var r=await read("/v1/browser/inbox");if(!r.ok)throw new Error("inbox "+r.status);busy=paintInbox(await r.json());inboxOk=true;}
+    catch(e){unknown();}
+   }
+   if(zeta&&processesAllowed){
+    try{
+     var p=await read("/api/processes");
+     if(p.status===401||p.status===403){processesAllowed=false;paintZeta("quiet");}
+     else{if(!p.ok)throw new Error("processes "+p.status);var d=await p.json();var state=classify(d&&d.processes);
+      if(!state)throw new Error("unrecognised process status");paintZeta(state);if(state==="running")busy=true;}
+    }catch(e){paintZeta("quiet");}
+   }
+   if(inboxOk)lastOk=Date.now();
+  }finally{pending=false;schedule(busy?FAST:SLOW);}
+ }
+ /* A claim nobody has confirmed lately is withdrawn, even if no poll has finished to notice. */
+ setInterval(function(){if(lastOk&&Date.now()-lastOk>STALE)unknown();},SLOW);
+ document.addEventListener("visibilitychange",function(){if(!document.hidden)void ask();});
+ window.addEventListener("focus",function(){void ask();});
+ /* Opening an agent's view is when a reply is read: ask again soon after, so the dot clears. */
+ document.querySelectorAll(".sf-bar a[data-destination]").forEach(function(a){a.addEventListener("click",function(){setTimeout(ask,1500);});});
+ void ask();
 })();
 
 /* ── the orb: the shipped status read, painted into her quiet fallback ────────────────── */

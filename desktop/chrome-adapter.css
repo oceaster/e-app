@@ -108,6 +108,27 @@
 .sf-bar .processes-pill[data-process-state="queued"] .zeta-core { opacity: .65; }
 .sf-bar .processes-pill[data-process-state="quiet"] .zeta-outline { opacity: .25; }
 
+/* ── WHAT NEEDS YOU: a dot on the mark's corner ─────────────────────────────────────────
+   Owen, 2026-12-11. Separate from the mark's activity, so "a reply is waiting" shows while
+   another agent works. Gold is an unread reply, red a failed turn. The dot stays on hover and
+   on the current page, and it is drawn without motion so reduced-motion users see it too. */
+.sf-bar .agent-pill { position: relative; }
+.sf-bar .agent-pill[data-attention]::after {
+  content: ""; position: absolute; top: 2px; right: 2px;
+  width: 7px; height: 7px; border-radius: 50%;
+  background: var(--sf-accent); box-shadow: 0 0 0 2px var(--sf-surface);
+  pointer-events: none;
+}
+.sf-bar .agent-pill[data-attention="error"]::after { background: #f85149; }
+/* An unread reply also lifts the mark, so the dot is not the only signal. */
+.sf-bar .agent-pill[data-attention="unread"]:not([data-state="running"]) { color: var(--sf-accent); }
+.sf-bar .agent-pill[data-attention="unread"]:not([data-state="running"]) .harness-outline { opacity: .9; }
+/* UNKNOWN: the poll could not read the instance. Dimmer than closed, and still. */
+.sf-bar .agent-pill[data-state="unknown"] .harness-outline,
+.sf-bar .swarm-pill[data-state="unknown"] .epsilon-outline { opacity: .3; }
+.sf-bar .agent-pill[data-state="unknown"] .harness-core,
+.sf-bar .swarm-pill[data-state="unknown"] .epsilon-core { opacity: .12; }
+
 /* THE MOTION IS PART OF THE MARK, not a decoration added here: the same keyframes, the same
    durations, and the same reduced-motion fence the legacy sheets used. */
 @media (prefers-reduced-motion: no-preference) {
@@ -115,6 +136,7 @@
   .sf-bar .agent-pill[data-state="running"] .harness-core { animation: delta-orbit 2.4s linear infinite; }
   .sf-bar .agent-pill[data-state="idle"] .harness-mark { animation: delta-breathe 3.6s ease-in-out infinite; }
   .sf-bar .agent-pill[data-state="closed"] .harness-outline { animation: delta-rest 8s ease-in-out infinite; }
+  .sf-bar .agent-pill[data-attention]::after { animation: attention-pulse 2.4s ease-in-out infinite; }
 
   .sf-bar .swarm-pill[data-state="running"] .epsilon-trace { animation: epsilon-trace 1.8s linear infinite; }
   .sf-bar .swarm-pill[data-state="running"] .epsilon-orbit { animation: epsilon-orbit 3.2s linear infinite; }
@@ -412,3 +434,5 @@ html[data-easter-theme="light"] .shell-frame {
     font: 600 16px/1.4 var(--sf-font); white-space: nowrap; text-overflow: ellipsis;
   }
 }
+
+@keyframes attention-pulse { 0%,100% { transform: scale(1); } 50% { transform: scale(1.25); } }
