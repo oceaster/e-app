@@ -54,7 +54,7 @@ if(process.platform==='linux')app.commandLine.appendSwitch('disable-gpu-sandbox'
 const HOME=path.join(app.getPath('appData'),'Easter Company','e-server-client'),UPDATES=path.join(HOME,'updates');
 app.setPath('userData',HOME);app.setAppUserModelId('ltd.easter.eserver');
 const development=!app.isPackaged,fixture=development?process.env.E_SERVER_CLIENT_TEST_ORIGIN:null;
-const icon=path.join(__dirname,'icon.png'),shellFile=path.join(__dirname,'shell.html'),permissionFile=path.join(__dirname,'permission','permission.html');
+const icon=path.join(__dirname,'icon.png'),trayIcon=path.join(__dirname,'tray.png'),shellFile=path.join(__dirname,'shell.html'),permissionFile=path.join(__dirname,'permission','permission.html');
 // THE GROUND THE WINDOW WEARS BEFORE THE PAGE PAINTS. It is the account page's own colour in
 // each theme - account.css's #0d2029 ground in dark, site/launcher-light.css's --bg #eef2f9 in
 // light - because the window paints for the frames before the document does. The old literal
@@ -1440,7 +1440,7 @@ async function start(){
  themePreference=readThemeCache(THEME_CACHE);
  if(app.isPackaged)app.setAsDefaultProtocolClient('e-server');
  Menu.setApplicationMenu(null);
- try{tray=new Tray(icon);tray.setToolTip('e-app');tray.setContextMenu(Menu.buildFromTemplate(trayTemplate()));tray.on('click',show);}catch{}
+ try{tray=new Tray(trayIcon);tray.setToolTip('e-app');tray.setContextMenu(Menu.buildFromTemplate(trayTemplate()));tray.on('click',show);}catch{}
  // THE APP'S OWN FRAMES ASK THIS: the setup shell and the connected chrome (both file://, main
  // frame). It carries the account view and the server origin, never a token.
  ipcMain.handle('client:state',event=>{if(!localFrame(event)&&!chromeFrame(event))throw Error('This action is only available in e-server.');return state;});
