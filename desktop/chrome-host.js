@@ -34,6 +34,7 @@ function destinations(){return document.querySelectorAll("[data-destination], [d
 /* Keep one Harness and one File Storage document per connected window.
    Other destinations get a fresh document, staged behind the visible one. */
 var harnessRoutes={agents:"inbox",swarm:"epsilons",processes:"processes",messages:"people"};
+var workspaceRoutes=new Set(["storage","system","security","events","settings"]);
 var resident=new Map();
 var scrollPositions=new Map();
 var active=null,pending=null,sequence=0,lastRoute=null;
@@ -88,13 +89,15 @@ var VIEW_ICONS={
  swarm:'<circle cx="12" cy="5" r="2.5"/><circle cx="5" cy="18" r="2.5"/><circle cx="19" cy="18" r="2.5"/><path d="M10.8 7.2 6.3 15.8M13.2 7.2l4.5 8.6M7.5 18h9"/>',
  processes:'<rect x="3" y="4" width="18" height="16" rx="3"/><path d="m7 9 3 3-3 3M13 15h4"/>',
  tools:'<path d="M14.5 6.5a4.5 4.5 0 0 1 5.6-3.4l-2.9 2.9.8 2.2 2.2.8 2.7-2.7a4.5 4.5 0 0 1-6 5.4L8.4 20.2a2.4 2.4 0 0 1-3.4-3.4l8.5-8.5a4.5 4.5 0 0 1 1-1.8Z" transform="translate(-1 0)"/>',
+ storage:'<rect x="3" y="5" width="18" height="14" rx="3"/><path d="M3 13h18M7 16h.01M11 16h.01"/>',
  files:'<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/>'
 };
 var RAILS={
  agents:["Agent tools","tools"],
  swarm:["Ticket details","files"],
  processes:["Process details","processes"],
- messages:["Shared files","files"]
+ messages:["Shared files","files"],
+ storage:["File controls","tools"]
 };
 function viewIcon(icon){
  return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+VIEW_ICONS[icon]+'</svg>';
@@ -106,15 +109,18 @@ function paintDrawerButton(button,drawer){
  button.innerHTML=viewIcon(drawer[1]);
 }
 function paintViewAvatar(route,title,avatar){
- if(route==="swarm"||route==="processes")avatarGlyph.innerHTML=viewIcon(route);
+ if(route==="swarm"||route==="processes"||route==="storage")avatarGlyph.innerHTML=viewIcon(route);
  else avatarGlyph.textContent=Array.from(title.trim())[0]?.toLocaleUpperCase()||"";
  if(avatar===(avatarImage.getAttribute("src")||""))return;
  avatarImage.hidden=true;
  if(avatar)avatarImage.src=avatar;
  else avatarImage.removeAttribute("src");
 }
-function harnessMobileView(){
- return phone.matches&&home.hidden&&mobileView&&harnessRoutes[mobileView.route];
+function usesMobileList(route){
+ return Object.prototype.hasOwnProperty.call(harnessRoutes,route)||workspaceRoutes.has(route);
+}
+function mobileListView(){
+ return phone.matches&&home.hidden&&mobileView&&usesMobileList(mobileView.route);
 }
 
 function paintMobileView(){
@@ -123,13 +129,17 @@ function paintMobileView(){
  toolbar.hidden=!opened;
  if(!opened)return;
  var state=active&&active.route===mobileView.route?active.mobile:null;
- var detail=harnessMobileView()&&state?.view==="detail";
+ var detail=mobileListView()&&state?.view==="detail";
+ var rail=detail&&RAILS[mobileView.route];
  toolbar.setAttribute("aria-label",mobileView.label+" toolbar");
  viewTitle.textContent=(detail&&state.title)||mobileView.label;
- viewAvatar.hidden=railButton.hidden=!detail;
+ viewAvatar.hidden=!detail;
+ railButton.hidden=!rail;
  if(detail){
   paintViewAvatar(mobileView.route,state.title,state.avatar);
-  paintDrawerButton(railButton,RAILS[mobileView.route]);
+ }
+ if(rail){
+  paintDrawerButton(railButton,rail);
   if(!state.railAvailable)railButton.title="Details unavailable";
  }
  railButton.disabled=!state?.railAvailable;
@@ -137,7 +147,7 @@ function paintMobileView(){
  paintInstanceLabels();
 }
 function mobileCommand(entry,control){
- if(!entry||!entry.node.contentWindow||!harnessRoutes[entry.route])return;
+ if(!entry||!entry.node.contentWindow||!usesMobileList(entry.route))return;
  entry.node.contentWindow.postMessage({
   type:"shell:mobile-command",navigationId:String(entry.id),token:entry.token,
   enabled:phone.matches,control:control
@@ -203,7 +213,7 @@ function navigationSaved(event){
 }
 document.addEventListener("easter:settings-saved",navigationSaved);
 window.addEventListener("focus",refreshNavigationStyle);
-function backFromHarness(){
+function backFromListApp(){
  if(active?.mobile?.view==="detail")mobileCommand(active,"back");
  else{
   showHome();
@@ -211,7 +221,7 @@ function backFromHarness(){
  }
 }
 backHome.addEventListener("click",function(){
- if(harnessMobileView())backFromHarness();
+ if(mobileListView())backFromListApp();
  else openNavigation();
 });
 homeLink.addEventListener("click",openNavigation);
@@ -229,7 +239,7 @@ window.eServerMobileBack=function(){
  if(navigationMenu.open){navigationMenu.close();return "handled";}
  if(!home.hidden&&!pending)return "chooser";
  else if(!home.hidden)showHome();
- else if(harnessMobileView())backFromHarness();
+ else if(mobileListView())backFromListApp();
  else{
   showHome();
   if(navigationStyle==="list")openNavigation();
@@ -258,9 +268,9 @@ function paintInstanceLabels(){
  var homeName=navigationStyle==="list"?menuName:"Home";
  homeLink.setAttribute("aria-label",homeName);
  homeLink.title=homeName;
- var harness=harnessMobileView();
- var backLabel=harness&&active?.mobile?.view==="detail"?"Back to "+mobileView.label+" list":
-  !harness&&navigationStyle==="list"?"Open "+menuName:term==="Server"?"Back to e-server home":"Back to "+term+" home";
+ var list=mobileListView();
+ var backLabel=list&&active?.mobile?.view==="detail"?"Back to "+mobileView.label+" list":
+  !list&&navigationStyle==="list"?"Open "+menuName:term==="Server"?"Back to e-server home":"Back to "+term+" home";
  backHome.setAttribute("aria-label",backLabel);
 }
 
@@ -330,7 +340,7 @@ function show(entry,route,source,title){
  status.hidden=true;
  setLoading(false);
  currentMark(route);
- var label=title||(byKey(route)||[])[1]||entry.label;
+ var label=(usesMobileList(route)?(byKey(route)||[])[1]:title)||(byKey(route)||[])[1]||entry.label;
  setMobileView(route,label);
  if(fromHome)animateSurface(frame,"scale(.975)",origin);
  mobileCommand(entry,"start");
@@ -490,7 +500,7 @@ window.addEventListener("message",function(event){
   entry.switchable=true;
   return;
  }
- if(data.type==="shell:mobile-state"&&entry.key==="harness"){
+ if(data.type==="shell:mobile-state"&&usesMobileList(entry.route)){
   entry.mobile={
    title:typeof data.title==="string"?data.title.slice(0,200):"",
    avatar:typeof data.avatar==="string"&&/^\/(?:v1\/browser\/inbox\/avatars|profiles\/avatar)\/[A-Za-z0-9_-]+$/.test(data.avatar)?data.avatar:"",
@@ -526,7 +536,9 @@ window.addEventListener("message",function(event){
  }
  if(entry!==active)return;
  if(data.type==="shell:ready"&&entry.route==="system")void refreshInstanceLabel();
- if(data.type==="shell:ready"&&phone.matches&&home.hidden&&entry.key!=="harness"&&typeof data.title==="string"){
+ if(data.type==="shell:ready"&&workspaceRoutes.has(entry.route)){
+  mobileCommand(entry,"sync");
+ }else if(data.type==="shell:ready"&&phone.matches&&home.hidden&&entry.key!=="harness"&&typeof data.title==="string"){
   setMobileView(entry.route,data.title.slice(0,200)||entry.label);
  }else if(data.type==="shell:error")fail(entry.route,parseInt(data.status,10)||0,false);
  else if(data.type==="shell:navigate"&&byKey(data.destination))navigate(data.destination,{source:"content"});
