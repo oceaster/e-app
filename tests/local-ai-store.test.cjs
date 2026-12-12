@@ -169,7 +169,7 @@ test('a split model is available only after every shard verifies', async () => {
   const second = 'fixture-00002-of-00002.gguf';
   const head = Buffer.from('first shard');
   const tail = Buffer.from('second shard');
-  const files = { [first]: head, [second]: Buffer.alloc(tail.length) };
+  const files = { [first]: head, [second]: Buffer.alloc(tail.length), [EXE]: head };
   const { srv, base, seen } = await serve(files);
   try {
     const model = { ...file(first, head, base), companions: [file(second, tail, base)] };
@@ -187,5 +187,13 @@ test('a split model is available only after every shard verifies', async () => {
     assert.strictEqual(await store.ensureModel('q2'), modelPath);
     assert.strictEqual(store.modelInstalled('q2'), true);
     assert.strictEqual(seen.length, 3, 'retry downloads only the unverified shard');
+    const models = path.dirname(modelPath);
+    fs.writeFileSync(path.join(models, 'other.bin'), 'another model');
+    fs.writeFileSync(`${modelPath}.part`, 'partial');
+    await store.ensureEngine('cuda');
+    await store.removeModel('q2');
+    assert.deepStrictEqual(fs.readdirSync(models), ['other.bin'], 'every shard, marker and partial goes; other models stay');
+    assert.strictEqual(store.engineInfo('cuda').installed, true, 'the shared engine pack stays');
+    assert.strictEqual(store.modelInstalled('q2'), false);
   } finally { srv.close(); }
 });

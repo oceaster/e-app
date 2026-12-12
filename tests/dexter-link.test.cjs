@@ -334,3 +334,45 @@ test('a tool call keeps its result and its question, and a long result is shorte
   const dropped = promptMessages([{ ...turn[0], content: 'x'.repeat(9000) }, ...turn.slice(1), { role: 'user', content: 'next' }], 4096, []);
   assert.deepStrictEqual(dropped, [{ role: 'user', content: 'next' }], 'a turn is dropped whole');
 });
+
+test('deleting a model stops a background upgrade, reports it missing, and is refused during a reply', async () => {
+  let release;
+  const hold = new Promise(resolve => { release = resolve; });
+  const local = await localEngine(['[DONE]'], hold);
+  const lite = engineWith({ installed: true, baseUrl: local.baseUrl });
+  const proState = { installed: true };
+  const pro = engineWith({ installed: true, baseUrl: local.baseUrl, tiers: [{ tier: 3, installed: false }, { tier: 1, installed: true }] });
+  const events = [];
+  pro.modelDownloadBytes = async () => proState.installed ? 0 : 1000;
+  pro.install = (tier, { signal }) => new Promise((resolve, reject) => {
+    events.push('upgrade');
+    signal.addEventListener('abort', () => { events.push('aborted'); reject(signal.reason); });
+  });
+  pro.removeModel = async quant => { events.push('removed ' + quant); proState.installed = false; };
+  lite.removeModel = async () => assert.fail('a replying model must not be deleted');
+  const ws = fakeSocket();
+  const saved = [];
+  const link = createDexterLink({ engine: lite, models: { pro }, server: () => 'https://example.test', socket: () => ws,
+    readHosting: () => ({ mode: 'on-demand', selected: ['lite', 'pro'] }), saveHosting: async value => { saved.push(value); }, log: { error() {} } });
+  try {
+    link.start('cookie');
+    ws.emit('open');
+    await until(() => events.includes('upgrade') && link.localModels().pro.state === 'ready');
+    await link.remove('pro');
+    assert.deepStrictEqual(events, ['upgrade', 'aborted', 'removed q4'], 'nothing downloads it again');
+    assert.equal(link.localModels().pro.state, 'missing');
+    assert.equal(ws.sent.filter(m => m.type === 'state').at(-1).models.pro.state, 'missing');
+    assert.deepStrictEqual(saved, [{ mode: 'on-demand', selected: ['lite'] }]);
+
+    const reply = turn(ws, 'busy');
+    await until(() => local.seen.length === 1);
+    await assert.rejects(link.remove('lite'), /in use/);
+    assert.equal(link.localModels().lite.state, 'ready');
+    release();
+    assert.equal((await reply).type, 'done');
+  } finally {
+    release();
+    await link.stop();
+    local.server.close();
+  }
+});

@@ -237,6 +237,18 @@ class Store extends EventEmitter {
     return p;
   }
 
+  /** Delete one model's files. Engine packs stay: every model shares them. */
+  async removeModel(quant) {
+    const f = this.manifest.models[this.modelKey(quant)];
+    if (!f) throw new Error('E_MODEL: this build has no model for that setting');
+    const paths = [f, ...(f.companions || [])].map(shard => path.join(this.dir, 'm', shard.name));
+    // Markers go first, so an interrupted removal reads as not installed. Windows can hold a file
+    // briefly after its engine exits; `recursive` is what makes Node honour the retries.
+    for (const suffix of ['.ok', '.part', '']) {
+      for (const p of paths) await fs.promises.rm(p + suffix, { force: true, recursive: true, maxRetries: 8, retryDelay: 100 });
+    }
+  }
+
   /** quant -> { bytes, name, installed, path }  (sizes come from the manifest even before download) */
   /**
    * quant -> { bytes, name, installed, path }. The MANIFEST is keyed by opaque ids; the planner and

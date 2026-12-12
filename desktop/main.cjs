@@ -1456,6 +1456,10 @@ async function start(){
   if(!dexterFrame(event))throw Error('Open Dexter from your inbox.');
   try{await dexter.register({required:required===true,modelId});}catch(error){console.error('[Dexter] setup:',error.name);throw Error('Dexter could not be set up on this desktop.');}
  });
+ ipcMain.handle('dexter:remove',async (event,modelId)=>{
+  if(!dexterFrame(event))throw Error('Open Dexter from your inbox.');
+  try{await dexter.remove(modelId);}catch(error){console.error('[Dexter] removal:',error.name,error.code||'');throw Error('The model could not be deleted from this desktop.');}
+ });
  ipcMain.handle('dexter:models',event=>{
   if(!dexterFrame(event))throw Error('Open Dexter from your inbox.');
   return dexter.localModels();

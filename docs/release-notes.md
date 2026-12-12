@@ -1,6 +1,7 @@
-A new look and a simpler top bar.
+Choose which Dexter models your desktop runs.
 
-- e-app's icon is now the Easter Company phoenix, and the system tray shows it as a white silhouette.
-- The top bar is simpler: Messages shows when you have unread messages, and Home sits beside it.
-- The Agents, Swarm and Processes buttons show what your agents are doing: working, waiting, or a reply waiting to be read.
-- Choose a preferred navigation style in your account settings: a grid of tiles, or a Server Menu drawer with the same destinations.
+- Download more Dexter models from Configure, then DexNet: Lite, Pro, Ultra and Ultra-Max, when your computer can run them.
+- Choose which downloaded models your desktop offers, and how it hosts them: one at a time, or several together when they fit in memory.
+- Delete a downloaded model to free its disk space.
+- Server workspaces and agent views open list-first on narrow windows.
+- Files handed over by an agent open in File Storage.

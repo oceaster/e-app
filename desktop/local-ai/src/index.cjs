@@ -375,6 +375,13 @@ function createLocalAI({ app, ipcMain, BrowserWindow, config = {}, manifest, man
       try { await storeNow.verifyEngine(plan.backend); } catch (e) { runtime.note(`engine refused: ${detailFor(e, debug)}`); throw e; }
       return { tier: plan.tier, backend: plan.backend, placement: plain(plan.placement) };
     },
+    /** Delete one model from disk, after the engine that may hold its file open has exited. */
+    removeModel(quant) {
+      return serial(async () => {
+        await api.stop();
+        await (await getStore()).removeModel(quant);
+      });
+    },
     /** One line in the engine's own log (e1/l/l): what was chosen, and why a choice was passed over. */
     note: (line) => runtime.note(String(line)),
     async stop() { clearOwner(); if (abort) abort.abort(); await runtime.stop(); },

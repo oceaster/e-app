@@ -200,6 +200,9 @@ function createDexterLink({ engine, models = {}, server, socket, deviceId, readH
   // (a CUDA engine with no usable driver, say) is passed over for the rest of this launch.
   const failed = new Set();
   const upgrading = new Map();
+  const upgradeAborts = new Map();
+  const removing = new Set();
+  const quant = modelId => modelId === 'lite' ? 'q3' : 'q4';
 
   async function tiers(modelId, hardware) {
     const { tiers: all } = await engines.get(modelId).capabilities({ hardware });
@@ -224,7 +227,7 @@ function createDexterLink({ engine, models = {}, server, socket, deviceId, readH
         try {
           const { offered, installed } = await tiers(modelId, snapshot);
           if (modelId === downloadingModel) continue;
-          const bytes = await local.modelDownloadBytes(modelId === 'lite' ? 'q3' : 'q4');
+          const bytes = await local.modelDownloadBytes(quant(modelId));
           if (modelId === downloadingModel) continue;
           states.set(modelId, {
             state: local.endpoint() || (installed.length && bytes === 0) ? 'ready'
@@ -247,21 +250,29 @@ function createDexterLink({ engine, models = {}, server, socket, deviceId, readH
 
   /** Bring the best offered tier onto disk, in the background; turns keep using what is installed. */
   function upgrade(modelId, hardware) {
-    if (upgrading.has(modelId) || closed) return;
+    if (upgrading.has(modelId) || removing.has(modelId) || closed) return;
+    const abort = new AbortController();
+    upgradeAborts.set(modelId, abort);
     const local = engines.get(modelId);
     const work = (async () => {
       const { offered, installed } = await tiers(modelId, hardware);
       for (const plan of offered) {
+        if (abort.signal.aborted) return;
         if (installed.some(row => row.tier === plan.tier)) return;   // the best reachable tier is already here
         try {
-          const done = await local.install(plan.tier, { hardware, signal: AbortSignal.timeout(2 * 60 * 60_000) });
+          const done = await local.install(plan.tier, { hardware,
+            signal: AbortSignal.any([abort.signal, AbortSignal.timeout(2 * 60 * 60_000)]) });
           local.note?.(`dexter: installed tier ${done.tier} (${done.backend}, ${done.placement}); the next turn uses it`);
           return;
         } catch (error) {
+          if (abort.signal.aborted) return;
           passOver(modelId, plan.tier, error);
         }
       }
-    })().catch(error => log.error('[Dexter] upgrade:', error.name)).finally(() => upgrading.delete(modelId));
+    })().catch(error => log.error('[Dexter] upgrade:', error.name)).finally(() => {
+      upgrading.delete(modelId);
+      upgradeAborts.delete(modelId);
+    });
     upgrading.set(modelId, work);
   }
 
@@ -549,6 +560,7 @@ function createDexterLink({ engine, models = {}, server, socket, deviceId, readH
         if (downloadingModel === modelId) return downloading;
         throw Error('Another model is downloading on this desktop');
       }
+      if (removing.has(modelId)) throw Error('This model is being deleted from this desktop');
       if (deviceId && modelState(modelId).state === 'ready') return;
       downloadingModel = modelId;
       downloading = (async () => {
@@ -572,6 +584,40 @@ function createDexterLink({ engine, models = {}, server, socket, deviceId, readH
         }
       })();
       return downloading;
+    },
+    /** Delete a downloaded model. Refused while it is answering or downloading. */
+    async remove(modelId) {
+      const local = engines.get(modelId);
+      if (!local) throw Error('This model is unavailable on this desktop');
+      if (removing.has(modelId) || downloadingModel === modelId || modelTurns.has(modelId) || savingHosting) {
+        throw Error('This model is in use on this desktop');
+      }
+      removing.add(modelId);
+      try {
+        // A background engine upgrade would download the model again after it is deleted.
+        upgradeAborts.get(modelId)?.abort();
+        if (warmingModel === modelId) warmAbort?.abort();
+        await upgrading.get(modelId);
+        await allocate(async () => {
+          // A turn can arrive while this waits for the allocator.
+          if (leases.has(modelId)) throw Error('This model is in use on this desktop');
+          states.set(modelId, { state: 'missing' });
+          report();
+          await local.removeModel(quant(modelId));
+          lastUsed.delete(modelId);
+          placements.delete(modelId);
+        });
+        if (hosting.selected?.includes(modelId)) {
+          const next = { ...hosting, selected: hosting.selected.filter(id => id !== modelId) };
+          hosting = next;
+          await saveHosting?.(next);
+        }
+      } finally {
+        // A check that began before the deletion may still hold the old answer.
+        await refreshing;
+        removing.delete(modelId);
+        await refresh();
+      }
     },
     async register({ required = true, modelId = 'lite' } = {}) {
       const originalSession = session;

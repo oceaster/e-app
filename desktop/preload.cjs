@@ -445,6 +445,7 @@ if(!process.isMainFrame&&(location.pathname==='/'||location.pathname.startsWith(
    addDesktop:()=>ipcRenderer.invoke('dexter:download',true),
    models:()=>ipcRenderer.invoke('dexter:models'),
    downloadModel:modelId=>ipcRenderer.invoke('dexter:download',true,modelId),
+   removeModel:modelId=>ipcRenderer.invoke('dexter:remove',modelId),
    hosting:()=>ipcRenderer.invoke('dexter:hosting'),
    setHosting:value=>ipcRenderer.invoke('dexter:hosting',value),
   });
