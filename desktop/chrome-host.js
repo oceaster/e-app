@@ -146,11 +146,11 @@ function paintMobileView(){
  railButton.setAttribute("aria-expanded",String(Boolean(detail&&state.railOpen)));
  paintInstanceLabels();
 }
-function mobileCommand(entry,control){
+function mobileCommand(entry,control,storageFragment){
  if(!entry||!entry.node.contentWindow||!usesMobileList(entry.route))return;
  entry.node.contentWindow.postMessage({
   type:"shell:mobile-command",navigationId:String(entry.id),token:entry.token,
-  enabled:phone.matches,control:control
+  enabled:phone.matches,control:control,storageFragment:storageFragment
  },SERVER_ORIGIN);
 }
 function setMobileView(route,label){
@@ -313,7 +313,7 @@ function stopPending(){
  if(pending.kind==="switch")pending.entry.route=null;
  pending=null;
 }
-function show(entry,route,source,title){
+function show(entry,route,source,title,storageFragment){
  var fromHome=source==="home"&&!home.hidden;
  var origin=fromHome?tileOrigin():"center";
  var previous=active;
@@ -343,7 +343,7 @@ function show(entry,route,source,title){
  var label=(usesMobileList(route)?(byKey(route)||[])[1]:title)||(byKey(route)||[])[1]||entry.label;
  setMobileView(route,label);
  if(fromHome)animateSurface(frame,"scale(.975)",origin);
- mobileCommand(entry,"start");
+ mobileCommand(entry,storageFragment?"open":"start",storageFragment);
  document.title=label.endsWith(" — e-server")?label:label+" — e-server";
  if(!entry.key&&scrollPositions.has(route)){
   try{frame.contentWindow.scrollTo(0,scrollPositions.get(route));}
@@ -361,6 +361,7 @@ function show(entry,route,source,title){
 }
 
 function fail(route,statusCode,timedOut){
+ var storageFragment=pending?.storageFragment;
  stopPending();
  setLoading(false);
  lastRoute=route;
@@ -383,7 +384,7 @@ function fail(route,statusCode,timedOut){
  retry.textContent=key==="signin"?SIGNIN_LABEL:RETRY_LABEL;
  retry.onclick=key==="signin"?openAccount:function(){
   var destination=byKey(lastRoute);
-  if(destination)navigate(lastRoute,{source:"retry",fresh:true});
+  if(destination)navigate(lastRoute,{source:"retry",fresh:true,storageFragment:storageFragment});
   else for(var surface of Object.values(ROW_SURFACES)){
    if(surface.route===lastRoute){openSurface(surface);break;}
   }
@@ -430,7 +431,7 @@ function bindMobileFrameLinks(entry){
   }
  });
 }
-function loadDestination(route,label,href,source){
+function loadDestination(route,label,href,source,storageFragment){
  if(source!=="home")setMobileView(route,label);
  var node=document.createElement("iframe");
  node.className="sf-staging";
@@ -439,7 +440,7 @@ function loadDestination(route,label,href,source){
  node.referrerPolicy="same-origin";
  var key=cacheKey(route);
  var entry={node:node,id:++sequence,token:randomToken(),route:route,key:key,label:label,switchable:false};
- var request={kind:"load",entry:entry,route:route,source:source};
+ var request={kind:"load",entry:entry,route:route,source:source,storageFragment:storageFragment};
  pending=request;
  node.addEventListener("load",function(){bindMobileFrameLinks(entry);});
  node.src=frameAddress(entry,href).href;
@@ -453,6 +454,7 @@ function navigate(route,options){
  stopPending();
  cancelSurfaceAnimation();
  var source=options.source||"chrome";
+ var storageFragment=options.storageFragment;
  markOpeningTile(options.tile||null);
  var cached=resident.get(cacheKey(route));
  if(options.fresh&&cached){
@@ -460,10 +462,10 @@ function navigate(route,options){
   if(cached!==active)cached.node.remove();
   cached=null;
  }
- if(!options.fresh&&active&&active.route===route&&status.hidden&&!active.node.hidden){
+ if(!options.fresh&&!storageFragment&&active&&active.route===route&&status.hidden&&!active.node.hidden){
   setLoading(false);
  }else if(cached&&cached.route===route){
-  show(cached,route,source);
+  show(cached,route,source,"",storageFragment);
  }else if(cached&&cached.switchable&&harnessRoutes[route]){
   var request={kind:"switch",entry:cached,route:route,source:source,id:++sequence};
   pending=request;
@@ -481,7 +483,7 @@ function navigate(route,options){
   },1200);
  }else{
   setLoading(true);
-  loadDestination(route,destination[1],destination[2],source);
+  loadDestination(route,destination[1],destination[2],source,storageFragment);
  }
  if(options.focusTarget)options.focusTarget.focus();
 }
@@ -526,7 +528,8 @@ window.addEventListener("message",function(event){
     if(older&&older!==active&&older!==entry)older.node.remove();
     resident.set(entry.key,entry);
    }
-   show(entry,route,request.source,loaded&&entry.key!=="harness"?String(data.title||""):"");
+   show(entry,route,request.source,loaded&&entry.key!=="harness"?String(data.title||""):"",
+    request.storageFragment);
    return;
   }
   if(request.kind==="load"&&data.type==="shell:error"){
@@ -541,7 +544,11 @@ window.addEventListener("message",function(event){
  }else if(data.type==="shell:ready"&&phone.matches&&home.hidden&&entry.key!=="harness"&&typeof data.title==="string"){
   setMobileView(entry.route,data.title.slice(0,200)||entry.label);
  }else if(data.type==="shell:error")fail(entry.route,parseInt(data.status,10)||0,false);
- else if(data.type==="shell:navigate"&&byKey(data.destination))navigate(data.destination,{source:"content"});
+ else if(data.type==="shell:navigate"&&byKey(data.destination)){
+  var fragment=data.destination==="storage"&&typeof data.storageFragment==="string"
+   &&data.storageFragment.startsWith("#")?data.storageFragment:undefined;
+  navigate(data.destination,{source:"content",storageFragment:fragment});
+ }
  else if(data.type==="shell:open"&&data.control==="account")openAccount();
 });
 
