@@ -60,6 +60,30 @@ function engineWith({ installed, baseUrl, tiers = [{ tier: 1, installed: true }]
 
 const until = async check => { for (let i = 0; i < 100 && !check(); i += 1) await new Promise(r => setTimeout(r, 10)); };
 
+test('setup waits for a DexNet registration acknowledgement and supports older servers', async () => {
+  const ws = fakeSocket();
+  const link = createDexterLink({ engine: engineWith({ installed: true }),
+    server: () => 'https://example.test', deviceId: 'fixture-device', socket: url => {
+      assert.equal(new URL(url).searchParams.get('device'), 'fixture-device');
+      return ws;
+    } });
+  try {
+    link.start('cookie');
+    ws.emit('open');
+    await until(() => link.state().state === 'ready');
+    await link.register({ required: false });
+    assert.ok(!ws.sent.some(message => message.type === 'register'));
+    ws.emit('message', { data: JSON.stringify({ type: 'dexnet' }) });
+    const registering = link.register();
+    await until(() => ws.sent.some(message => message.type === 'register'));
+    assert.ok(ws.sent.some(message => message.type === 'register'));
+    ws.emit('message', { data: JSON.stringify({ type: 'registered', ok: true }) });
+    await registering;
+  } finally {
+    link.stop();
+  }
+});
+
 test('a device without the model reports missing; with it, it streams the engine\'s payloads back', async () => {
   const delta = JSON.stringify({ choices: [{ delta: { content: 'Hi' } }] });
   const engine = await localEngine([delta, '[DONE]']);

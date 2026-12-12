@@ -1452,9 +1452,9 @@ async function start(){
   return !!(dexter&&company?.authorized()&&company.key()===windowAccount&&dexterInbox(event.sender,frame,frameUrl));
  };
  ipcMain.on('dexter:available',(event,preloadUrl)=>{event.returnValue=dexterFrame(event,preloadUrl);});
- ipcMain.handle('dexter:download',async event=>{
+ ipcMain.handle('dexter:download',async (event,required)=>{
   if(!dexterFrame(event))throw Error('Open Dexter from your inbox.');
-  try{await dexter.register();}catch(error){console.error('[Dexter] setup:',error.name);throw Error('This desktop could not be added to DexNet.');}
+  try{await dexter.register({required:required===true});}catch(error){console.error('[Dexter] setup:',error.name);throw Error('Dexter could not be set up on this desktop.');}
  });
 
  // Choosing an e-server, from the list or from anywhere else. One path, so the switch

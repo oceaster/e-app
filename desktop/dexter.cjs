@@ -131,6 +131,7 @@ function createDexterLink({ engine, server, socket, deviceId, log = console }) {
   let key = '';
   let registration = null;
   let session = 0;
+  let dexNet = false;
   const running = new Map();
 
   function send(value) {
@@ -249,6 +250,7 @@ function createDexterLink({ engine, server, socket, deviceId, log = console }) {
     try { message = JSON.parse(String(raw)); } catch { return; }
     if (message?.type === 'complete' && typeof message.id === 'string') void complete(message.id, message.body);
     else if (message?.type === 'cancel') running.get(String(message.id))?.abort();
+    else if (message?.type === 'dexnet') dexNet = true;
     else if (message?.type === 'registered') registration?.(message.ok === true);
   }
 
@@ -262,6 +264,7 @@ function createDexterLink({ engine, server, socket, deviceId, log = console }) {
     let opened;
     try { opened = socket(url.href, key); } catch (error) { log.error('[Dexter] link:', error.name); return schedule(); }
     ws = opened;
+    dexNet = false;
     opened.addEventListener('open', () => {
       if (ws === opened) { send({ type: 'state', model }); void refresh(); }
     });
@@ -322,11 +325,13 @@ function createDexterLink({ engine, server, socket, deviceId, log = console }) {
       })();
       return downloading;
     },
-    async register() {
+    async register({ required = true } = {}) {
       const originalSession = session;
       const origin = server();
       await this.download();
-      if (!deviceId || closed || session !== originalSession || server() !== origin ||
+      if (closed || session !== originalSession || server() !== origin) throw Error('The e-server connection changed');
+      if (!dexNet && !required) return;
+      if (!deviceId || !dexNet ||
           ws?.readyState !== 1 || registration) throw Error('DexNet is unavailable');
       await new Promise((resolve, reject) => {
         const timeout = setTimeout(() => registration?.(false), 10000);
