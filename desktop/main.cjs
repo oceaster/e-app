@@ -1452,9 +1452,13 @@ async function start(){
   return !!(dexter&&company?.authorized()&&company.key()===windowAccount&&dexterInbox(event.sender,frame,frameUrl));
  };
  ipcMain.on('dexter:available',(event,preloadUrl)=>{event.returnValue=dexterFrame(event,preloadUrl);});
- ipcMain.handle('dexter:download',async (event,required)=>{
+ ipcMain.handle('dexter:download',async (event,required,modelId)=>{
   if(!dexterFrame(event))throw Error('Open Dexter from your inbox.');
-  try{await dexter.register({required:required===true});}catch(error){console.error('[Dexter] setup:',error.name);throw Error('Dexter could not be set up on this desktop.');}
+  try{await dexter.register({required:required===true,modelId});}catch(error){console.error('[Dexter] setup:',error.name);throw Error('Dexter could not be set up on this desktop.');}
+ });
+ ipcMain.handle('dexter:models',event=>{
+  if(!dexterFrame(event))throw Error('Open Dexter from your inbox.');
+  return dexter.localModels();
  });
 
  // Choosing an e-server, from the list or from anywhere else. One path, so the switch
@@ -1633,7 +1637,7 @@ ipcMain.handle('client:back-to-servers',async event=>{
  const dexterModel=dexterPack?.models?.['m1-q3'];
  const localAI=createLocalAI({
   app,manifest:dexterModel?{engine:dexterPack.engine,models:{'m1-q3':dexterModel}}:undefined,
-  bundledRoot,wireIpc:false,debug:DEBUG_MODE,onProgress:progress=>dexter?.progress(progress),
+  bundledRoot,wireIpc:false,debug:DEBUG_MODE,onProgress:progress=>dexter?.progress(progress,'lite'),
   config:{
    quant:{cpu:['q3'],t1:['q3'],t2:['q3'],t3:['q3']},loops:{0:2,1:2},
    candidates:{default:[{cache:'per_loop',kvq:'f16'}]},
@@ -1642,14 +1646,43 @@ ipcMain.handle('client:back-to-servers',async event=>{
    server:{parallel:1,flashAttention:'off',modelName:'dexter'},
   },
  });
+ const qwenEngines={};
+ for(const [modelId,modelKey,paramsB,attentionLayers,kvHeads,ramFloor,family] of [
+  ['pro','m2',9,8,4,16,'qwen35'],['ultra','m3',27,16,4,32,'qwen35'],
+  ['ultra-max','m4',35,10,2,48,'qwen4exp'],
+ ]){
+  const quant=modelKey+'-q4';
+  const checkpoint=dexterPack?.models?.[quant];
+  if(!checkpoint)continue;
+  const context={0:8192,1:8192,2:8192,3:8192};
+  qwenEngines[modelId]=createLocalAI({
+   app,manifest:{engine:{...dexterPack.engine,family,overrides:null},models:{[quant]:checkpoint}},
+   bundledRoot,wireIpc:false,debug:DEBUG_MODE,runtimeId:modelKey,
+   onProgress:progress=>dexter?.progress(progress,modelId),
+   config:{
+    ids:{model:modelKey},model:{paramsB},
+    quant:{cpu:['q4'],t1:['q4'],t2:['q4'],t3:['q4']},
+    arch:{recurrentLayers:attentionLayers,fullEvery:1,kvHeads,headDim:256,stateBytes:256*1024**2},
+    loops:{0:1,1:1,2:1,3:1},ctx:{max:8192,min:context,target:context},
+    minimums:{cpu:{logicalCores:8,ramBytes:ramFloor*1024**3}},
+    memory:{cpuT1:{threadFraction:0.5}},
+    server:{parallel:1,minContext:8192,modelName:'dexter'},
+   },
+  });
+ }
  if(dexterModel) dexter=createDexterLink({
-  engine:localAI,server:()=>config.server,
+  engine:localAI,models:qwenEngines,server:()=>config.server,
   deviceId:(await device()).id,
   socket:(url,cookie)=>feedSocket(cookie)(url),
  });
 
  // A previous run may have died holding VRAM: adopt its engine if it is still healthy, kill it if not.
  await localAI.recover().catch(()=>{});
+ // On-demand hosting restores only the default engine after an app crash.
+ await Promise.all(Object.values(qwenEngines).map(async runtime=>{
+  await runtime.recover();
+  await runtime.stop();
+ })).catch(()=>{});
  boot('local-ai-recovered');
  ready=true;const link=process.argv.find(v=>v.startsWith('e-server:'));
  if(link){await receiveLink(link);if(!config.server)return;}

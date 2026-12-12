@@ -102,7 +102,7 @@ class Runtime extends EventEmitter {
 
     const ctxs = [plan.ctx];
     const half = Math.floor(plan.ctx / 2 / 1024) * 1024;
-    if (half >= 4096) ctxs.push(half);
+    if (half >= (launch.cfg.server.minContext || 4096)) ctxs.push(half);
     let last;
     outer: for (const ctx of ctxs) {
       const p = { ...plan, ctx };

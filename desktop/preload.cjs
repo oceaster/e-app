@@ -443,6 +443,8 @@ if(!process.isMainFrame&&(location.pathname==='/'||location.pathname.startsWith(
   contextBridge.exposeInMainWorld('eAppDexter',{
    download:()=>ipcRenderer.invoke('dexter:download',false),
    addDesktop:()=>ipcRenderer.invoke('dexter:download',true),
+   models:()=>ipcRenderer.invoke('dexter:models'),
+   downloadModel:modelId=>ipcRenderer.invoke('dexter:download',true,modelId),
   });
  }
 }

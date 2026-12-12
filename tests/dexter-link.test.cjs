@@ -19,13 +19,14 @@ function fakeSocket() {
   return ws;
 }
 
-async function localEngine(lines) {
+async function localEngine(lines, beforeReply = Promise.resolve()) {
   const seen = [];
   const server = http.createServer((req, res) => {
     let body = '';
     req.on('data', c => { body += c; });
-    req.on('end', () => {
+    req.on('end', async () => {
       seen.push(JSON.parse(body));
+      await beforeReply;
       res.writeHead(200, { 'Content-Type': 'text/event-stream' });
       res.end(lines.map(line => 'data: ' + line + '\n\n').join(''));
     });
@@ -52,7 +53,7 @@ function engineWith({ installed, baseUrl, tiers = [{ tier: 1, installed: true }]
     },
     install: async tier => { engine.installs.push(tier); tiers.find(t => t.tier === tier).installed = true; return { tier, backend: tier === 3 ? 'cuda' : 'cpu', placement: 'GPU 1' }; },
     note: line => engine.notes.push(line),
-    stop: async () => { engine.stopped = (engine.stopped || 0) + 1; },
+    stop: async () => { engine.stopped = (engine.stopped || 0) + 1; engine.running = null; },
     status: () => ({ contextTokens: 8192, tier: engine.running, placement: 'GPU 1' }),
   };
   return engine;
@@ -81,6 +82,44 @@ test('setup waits for a DexNet registration acknowledgement and supports older s
     await registering;
   } finally {
     link.stop();
+  }
+});
+
+test('a queued model switch waits until the previous model finishes streaming', async () => {
+  let release;
+  const hold = new Promise(resolve => { release = resolve; });
+  const delta = JSON.stringify({ choices: [{ delta: { content: 'Hi' } }] });
+  const liteEndpoint = await localEngine([delta, '[DONE]'], hold);
+  const proEndpoint = await localEngine([delta, '[DONE]']);
+  const lite = engineWith({ installed: true, baseUrl: liteEndpoint.baseUrl });
+  const pro = engineWith({ installed: true, baseUrl: proEndpoint.baseUrl });
+  const ws = fakeSocket();
+  const link = createDexterLink({ engine: lite, models: { pro }, server: () => 'https://example.test',
+    socket: () => ws, log: { error() {} } });
+  const request = (id, modelId) => ws.emit('message', {
+    data: JSON.stringify({ type: 'complete', id, modelId, body: { messages: [{ role: 'user', content: id }] } }),
+  });
+  try {
+    link.start('cookie');
+    ws.emit('open');
+    await until(() => link.localModels().pro?.state === 'ready');
+    request('lite prompt', 'lite');
+    await until(() => liteEndpoint.seen.length === 1);
+    request('pro prompt', 'pro');
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(lite.stopped, undefined);
+    assert.deepEqual(pro.started, []);
+    release();
+    await until(() => ws.sent.some(message => message.type === 'done' && message.id === 'pro prompt'));
+    assert.deepEqual(ws.sent.filter(message => message.type === 'done').map(message => message.id),
+      ['lite prompt', 'pro prompt']);
+    assert.equal(proEndpoint.seen[0].messages[0].content, 'pro prompt');
+    assert.equal(lite.stopped, 1);
+  } finally {
+    release();
+    link.stop();
+    liteEndpoint.server.close();
+    proEndpoint.server.close();
   }
 });
 

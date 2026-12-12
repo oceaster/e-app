@@ -124,7 +124,7 @@ async function loadManifest({ manifest, manifestUrl, cacheFile }) {
   }
 }
 
-function createLocalAI({ app, ipcMain, BrowserWindow, config = {}, manifest, manifestUrl, bundledRoot, onProgress, trustedOrigins = [], allowInsecureHttp = false, wireIpc = true, exec, probe, debug = false }) {
+function createLocalAI({ app, ipcMain, BrowserWindow, config = {}, manifest, manifestUrl, bundledRoot, onProgress, trustedOrigins = [], allowInsecureHttp = false, wireIpc = true, exec, probe, debug = false, runtimeId }) {
   // `exec` and `probe` exist for ONE reason: a test must be able to drive this whole stack (probes ->
   // planner -> tiers) against a synthetic machine, because no test in this repository may read the
   // hardware of the computer it happens to run on. `probe` carries a machine's platform/arch/os, which
@@ -136,10 +136,11 @@ function createLocalAI({ app, ipcMain, BrowserWindow, config = {}, manifest, man
   // engine, and the file names say nothing about what runs inside it. (The ticket's rule, and the
   // reason the readable sources are excluded from the packaged build.)
   const dataDir = path.join(app.getPath('userData'), 'e1');
+  const runtimeDir = runtimeId ? path.join(dataDir, runtimeId) : dataDir;
   const data = { dir: dataDir, cacheFile: path.join(dataDir, 'c'), manifest, manifestUrl };
   const runtime = new Runtime({
-    pidFile: path.join(dataDir, 'p'),
-    logFile: path.join(dataDir, 'l', 'l'),
+    pidFile: path.join(runtimeDir, 'p'),
+    logFile: path.join(runtimeDir, 'l', 'l'),
     imageNames: (cfg.engine && cfg.engine.imageNames) || ['en'],
     vram: () => probeHardware().then((hw) => hw.gpus),
   });
@@ -230,13 +231,19 @@ function createLocalAI({ app, ipcMain, BrowserWindow, config = {}, manifest, man
     }));
     return {
       ...hw,
-      gpus: hw.gpus.map((g) => (used.get(g.index)
-        ? { ...g, freeBytes: Math.min(g.totalBytes || Infinity, (g.freeBytes || 0) + used.get(g.index)), freeKnown: true }
-        : g)),
+      gpus: hw.gpus.map(gpu => {
+        const reclaimed = used.get(gpu.index);
+        if (!reclaimed) return gpu;
+        const ownHolder = runtime.pid && gpu.busy === 'compute' && !gpu.busyOwner.includes(', ')
+          && gpu.busyOwner.endsWith(` (pid ${runtime.pid})`);
+        return { ...gpu, freeBytes: Math.min(gpu.totalBytes || Infinity, (gpu.freeBytes || 0) + reclaimed),
+          freeKnown: true, ...(ownHolder ? { busy: false, busyOwner: '' } : {}) };
+      }),
     };
   }
 
   const api = {
+    planningHardware: () => probeHardware().then(withOwnVramBack),
     async modelDownloadBytes(quant) {
       const storeNow = await getStore();
       const model = storeNow.inventory()[quant];
@@ -245,9 +252,9 @@ function createLocalAI({ app, ipcMain, BrowserWindow, config = {}, manifest, man
     },
 
     /** What this machine can hold. Never throws; an unreadable manifest is a named state. */
-    async capabilities() {
+    async capabilities({ hardware } = {}) {
       const storeNow = await storeOrNull();
-      const hw = withOwnVramBack(await probeHardware());
+      const hw = hardware || await api.planningHardware();
       lastHw = hw;
       const inv = storeNow ? storeNow.inventory() : {};
       const tiers = planAll(hardwareForPacks(hw, storeNow), cfg, inv).map((plan) => {
@@ -277,7 +284,7 @@ function createLocalAI({ app, ipcMain, BrowserWindow, config = {}, manifest, man
         signal?.throwIfAborted();
         const storeNow = await getStore();
         await runtime.stop();                     // measure free VRAM WITHOUT our own engine
-        const hw = await detect({ cfg });
+        const hw = await probeHardware();
         signal?.throwIfAborted();
         lastHw = hw;
         const plan = planTier(Number(tier), hardwareForPacks(hw, storeNow), cfg, storeNow.inventory());
@@ -286,8 +293,14 @@ function createLocalAI({ app, ipcMain, BrowserWindow, config = {}, manifest, man
         const installSignal = signal ? AbortSignal.any([signal, abort.signal]) : abort.signal;
         runtime.setState('installing', { plan, error: null });
         try {
-          await storeNow.ensureEngine(plan.backend, { signal: installSignal });
-          await storeNow.ensureModel(plan.quant, { signal: installSignal });
+          if (ctxOwner?.installedOnly) {
+            if (!storeNow.inventory()[plan.quant]?.installed || !storeNow.engineInfo(plan.backend).installed) {
+              throw Error('E_MODEL: model or engine is not installed for the current hardware');
+            }
+          } else {
+            await storeNow.ensureEngine(plan.backend, { signal: installSignal });
+            await storeNow.ensureModel(plan.quant, { signal: installSignal });
+          }
         } catch (e) {
           runtime.note(`install failed: ${detailFor(e, debug)}`);
           runtime.setState('error', { error: e.message });

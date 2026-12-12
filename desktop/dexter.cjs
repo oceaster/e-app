@@ -122,12 +122,19 @@ async function streamLocal(endpoint, messages, tools, signal, onData) {
  * The link. `socket(url, cookie)` opens an authenticated WebSocket (main.cjs's feedSocket); `server()`
  * names the connected e-server or '' when there is none.
  */
-function createDexterLink({ engine, server, socket, deviceId, log = console }) {
+function createDexterLink({ engine, models = {}, server, socket, deviceId, log = console }) {
+  const engines = new Map(Object.entries({ lite: engine, ...models }));
+  const states = new Map([...engines.keys()].map(id => [id, { state: 'missing' }]));
+  const modelState = id => states.get(id) || { state: 'unsupported' };
   let ws = null;
   let retry = null;
   let closed = true;
-  let model = { state: 'missing' };
   let downloading = null;
+  let downloadingModel = null;
+  let refreshing = null;
+  let refreshTimer = null;
+  let residentModel = 'lite';
+  let serving = Promise.resolve();
   let key = '';
   let registration = null;
   let session = 0;
@@ -137,9 +144,11 @@ function createDexterLink({ engine, server, socket, deviceId, log = console }) {
   function send(value) {
     if (ws && ws.readyState === 1) ws.send(JSON.stringify(value));
   }
-  function report(next) {
-    model = next;
-    send({ type: 'state', model });
+  function report() {
+    const offered = Object.fromEntries([...states].map(([id, state]) => [
+      id, state.state === 'ready' && engines.get(id).endpoint() ? { ...state, loaded: true } : state,
+    ]));
+    send({ type: 'state', model: modelState('lite'), models: offered });
   }
 
   // TIERS, BEST FIRST. A tier the manifest can serve here is `offered`; one whose engine and model
@@ -148,107 +157,128 @@ function createDexterLink({ engine, server, socket, deviceId, log = console }) {
   // arrives in the background (upgrade) and the next turn switches to it. A tier that failed here
   // (a CUDA engine with no usable driver, say) is passed over for the rest of this launch.
   const failed = new Set();
-  let upgrading = null;
-  let preparing = Promise.resolve();
+  const upgrading = new Map();
 
-  async function tiers() {
-    const { tiers: all } = await engine.capabilities();
-    const offered = all.filter(plan => plan.available && plan.download.state === 'ready' && !failed.has(plan.tier))
+  async function tiers(modelId, hardware) {
+    const { tiers: all } = await engines.get(modelId).capabilities({ hardware });
+    const offered = all.filter(plan => plan.available && plan.download.state === 'ready' && !failed.has(modelId + ':' + plan.tier))
       .sort((a, b) => b.tier - a.tier);
     const installed = offered.filter(plan => plan.download.engineBytes === 0 && plan.download.modelBytes === 0);
     return { offered, installed };
   }
 
-  function passOver(tier, error) {
-    failed.add(tier);
-    engine.note?.(`dexter: tier ${tier} passed over for this launch: ${error.message}`);
-    log.error('[Dexter] tier', tier, 'passed over:', error.name);
+  function passOver(modelId, tier, error) {
+    failed.add(modelId + ':' + tier);
+    engines.get(modelId).note?.(`dexter: tier ${tier} passed over for this launch: ${error.message}`);
+    log.error('[Dexter] tier', modelId, tier, 'passed over:', error.name);
   }
 
-  async function refresh() {
-    if (downloading) return;
-    try {
-      const { offered } = await tiers();
-      if (!offered.length) return report({ state: 'unsupported' });
-      report({ state: (await engine.modelDownloadBytes('q3')) === 0 ? 'ready' : 'missing' });
-      if (model.state === 'ready') void upgrade();
-    } catch (error) {
-      log.error('[Dexter] model check:', error.name);
-      report({ state: 'missing' });
-    }
+  function refresh() {
+    if (refreshing) return refreshing;
+    refreshing = (async () => {
+      const hardware = await engines.get(residentModel)?.planningHardware?.();
+      for (const [modelId, local] of engines) {
+        if (modelId === downloadingModel) continue;
+        try {
+          const { offered, installed } = await tiers(modelId, hardware);
+          if (modelId === downloadingModel) continue;
+          const bytes = await local.modelDownloadBytes(modelId === 'lite' ? 'q3' : 'q4');
+          if (modelId === downloadingModel) continue;
+          states.set(modelId, {
+            state: local.endpoint() || (installed.length && bytes === 0) ? 'ready'
+              : offered.length ? 'missing' : 'unsupported',
+          });
+          if (offered.length && bytes === 0) void upgrade(modelId, hardware);
+        } catch (error) {
+          log.error('[Dexter] model check:', modelId, error.name);
+          if (modelId !== downloadingModel) states.set(modelId, { state: 'missing' });
+        }
+      }
+      report();
+    })().catch(error => log.error('[Dexter] hardware check:', error.name)).finally(() => { refreshing = null; });
+    return refreshing;
   }
 
   /** Bring the best offered tier onto disk, in the background; turns keep using what is installed. */
-  function upgrade() {
-    if (upgrading || closed) return upgrading;
-    upgrading = (async () => {
-      const { offered, installed } = await tiers();
+  function upgrade(modelId, hardware) {
+    if (upgrading.has(modelId) || closed) return;
+    const local = engines.get(modelId);
+    const work = (async () => {
+      const { offered, installed } = await tiers(modelId, hardware);
       for (const plan of offered) {
         if (installed.some(row => row.tier === plan.tier)) return;   // the best reachable tier is already here
         try {
-          const done = await engine.install(plan.tier, { signal: AbortSignal.timeout(2 * 60 * 60_000) });
-          engine.note?.(`dexter: installed tier ${done.tier} (${done.backend}, ${done.placement}); the next turn uses it`);
+          const done = await local.install(plan.tier, { signal: AbortSignal.timeout(2 * 60 * 60_000) });
+          local.note?.(`dexter: installed tier ${done.tier} (${done.backend}, ${done.placement}); the next turn uses it`);
           return;
         } catch (error) {
-          passOver(plan.tier, error);
+          passOver(modelId, plan.tier, error);
         }
       }
-    })().catch(error => log.error('[Dexter] upgrade:', error.name)).finally(() => { upgrading = null; });
-    return upgrading;
+    })().catch(error => log.error('[Dexter] upgrade:', error.name)).finally(() => upgrading.delete(modelId));
+    upgrading.set(modelId, work);
   }
 
   /** The endpoint for a turn: the best INSTALLED tier, switching up between turns, falling back on failure. */
-  function prepare(signal) {
-    const next = preparing.then(async () => {
-      const { installed } = await tiers();
-      const current = engine.endpoint() ? engine.status().tier : null;
-      if (current !== null && (!installed.length || installed[0].tier <= current)) return engine.endpoint();
-      for (const plan of installed) {
-        try {
-          await engine.start(plan.tier, { signal });
-          const status = engine.status();
-          engine.note?.(`dexter: running tier ${status.tier} on ${status.placement || 'the CPU'}, ${status.contextTokens} tokens of context`);
-          return engine.endpoint();
-        } catch (error) {
-          if (signal.aborted) throw error;
-          passOver(plan.tier, error);
-        }
+  async function prepare(modelId, signal) {
+    signal.throwIfAborted();
+    const local = engines.get(modelId);
+    if (residentModel !== modelId) {
+      await engines.get(residentModel)?.stop();
+      residentModel = modelId;
+      report();
+    }
+    const { installed } = await tiers(modelId);
+    const current = local.endpoint() ? local.status().tier : null;
+    if (current !== null && (!installed.length || installed[0].tier <= current)) return local.endpoint();
+    for (const plan of installed) {
+      try {
+        await local.start(plan.tier, { signal, installedOnly: true });
+        signal.throwIfAborted();
+        const status = local.status();
+        local.note?.(`dexter: running tier ${status.tier} on ${status.placement || 'the CPU'}, ${status.contextTokens} tokens of context`);
+        report();
+        return local.endpoint();
+      } catch (error) {
+        if (signal.aborted) throw error;
+        passOver(modelId, plan.tier, error);
       }
-      if (engine.endpoint()) return engine.endpoint();
-      throw Error('no installed tier could start');
-    });
-    preparing = next.catch(() => {});
-    return next;
+    }
+    throw Object.assign(Error('model cannot start'), { sentence: 'This desktop no longer has enough resources to run the selected Dexter model.' });
   }
 
-  async function complete(id, body) {
+  function complete(id, body, modelId = 'lite') {
+    if (running.has(id)) return;
+    const requester = ws;
+    const respond = message => { if (requester === ws) send(message); };
     const abort = new AbortController();
     running.set(id, abort);
     const signal = AbortSignal.any([abort.signal, AbortSignal.timeout(15 * 60_000)]);
-    try {
-      if (model.state !== 'ready') throw Object.assign(Error('not ready'), { sentence: 'Dexter’s model is not downloaded on this device yet.' });
-      const endpoint = await prepare(signal);
+    // Hold the model until streaming has settled. A different queued request may then swap it.
+    serving = serving.then(async () => {
+      signal.throwIfAborted();
+      if (modelState(modelId).state !== 'ready') {
+        throw Object.assign(Error('not ready'), { sentence: 'Dexter’s model is not downloaded on this device yet.' });
+      }
+      const endpoint = await prepare(modelId, signal);
       if (!endpoint) throw Error('engine did not start');
-      const contextTokens = engine.status().contextTokens || 4096;
-      // The server names the tools and runs them; this device only lets the model ask for one.
+      const contextTokens = engines.get(modelId).status().contextTokens || 4096;
       const tools = Array.isArray(body?.tools) ? body.tools : [];
       await streamLocal(endpoint, promptMessages(body?.messages, contextTokens, tools), tools, signal, data => {
-        if (!signal.aborted) send({ type: 'chunk', id, data });
+        if (!signal.aborted) respond({ type: 'chunk', id, data });
       });
-      send({ type: 'done', id });
-    } catch (error) {
+      if (!signal.aborted) respond({ type: 'done', id });
+    }).catch(error => {
       if (abort.signal.aborted) return;
       log.error('[Dexter] local turn:', error.name, error.code || '');
-      send({ type: 'error', id, message: error.sentence || 'Dexter could not finish the reply on this device.' });
-    } finally {
-      running.delete(id);
-    }
+      respond({ type: 'error', id, message: error.sentence || 'Dexter could not finish the reply on this device.' });
+    }).finally(() => running.delete(id));
   }
 
   function receive(raw) {
     let message;
     try { message = JSON.parse(String(raw)); } catch { return; }
-    if (message?.type === 'complete' && typeof message.id === 'string') void complete(message.id, message.body);
+    if (message?.type === 'complete' && typeof message.id === 'string') complete(message.id, message.body, message.modelId);
     else if (message?.type === 'cancel') running.get(String(message.id))?.abort();
     else if (message?.type === 'dexnet') dexNet = true;
     else if (message?.type === 'registered') registration?.(message.ok === true);
@@ -266,12 +296,19 @@ function createDexterLink({ engine, server, socket, deviceId, log = console }) {
     ws = opened;
     dexNet = false;
     opened.addEventListener('open', () => {
-      if (ws === opened) { send({ type: 'state', model }); void refresh(); }
+      if (ws === opened) {
+        report();
+        void refresh();
+        clearInterval(refreshTimer);
+        refreshTimer = setInterval(() => { if (!running.size) void refresh(); }, 15000);
+        refreshTimer.unref?.();
+      }
     });
     opened.addEventListener('message', event => { if (ws === opened) receive(event.data); });
     opened.addEventListener('close', () => {
       if (ws !== opened) return;
       ws = null;
+      clearInterval(refreshTimer);
       registration?.(false);
       for (const abort of running.values()) abort.abort();
       schedule();
@@ -289,7 +326,10 @@ function createDexterLink({ engine, server, socket, deviceId, log = console }) {
      */
     start(cookie) {
       if (!closed && cookie === key && ws) return;
-      if (closed || cookie !== key) session++;
+      if (closed || cookie !== key) {
+        session++;
+        for (const abort of running.values()) abort.abort();
+      }
       closed = false; key = cookie;
       const previous = ws; ws = null; previous?.close();
       connect();
@@ -300,35 +340,47 @@ function createDexterLink({ engine, server, socket, deviceId, log = console }) {
       session++;
       registration?.(false);
       clearTimeout(retry);
+      clearInterval(refreshTimer);
       for (const abort of running.values()) abort.abort();
       const current = ws; ws = null; current?.close();
-      if (!downloading) void engine.stop().catch(error => log.error('[Dexter] engine shutdown:', error.name));
+      void Promise.all([...engines.values()].map(local => local.stop()))
+        .catch(error => log.error('[Dexter] engine shutdown:', error.name));
     },
     /** Download the model (the locked page's button). Resolves when it is ready. */
-    async download() {
-      if (downloading) return downloading;
-      if (deviceId && model.state === 'ready') return;
+    async download(modelId = 'lite') {
+      const local = engines.get(modelId);
+      if (!local) throw Error('This model is unavailable on this desktop');
+      if (downloading) {
+        if (downloadingModel === modelId) return downloading;
+        throw Error('Another model is downloading on this desktop');
+      }
+      if (deviceId && modelState(modelId).state === 'ready') return;
+      downloadingModel = modelId;
       downloading = (async () => {
-        report({ state: 'downloading', progress: 0 });
+        states.set(modelId, { state: 'downloading', progress: 0 });
+        report();
         try {
-          const { offered } = await tiers();
+          const { offered } = await tiers(modelId);
           let done = null;
           for (const plan of offered) {
-            try { done = await engine.install(plan.tier, { signal: AbortSignal.timeout(2 * 60 * 60_000) }); break; } catch (error) { passOver(plan.tier, error); }
+            try { done = await local.install(plan.tier, { signal: AbortSignal.timeout(2 * 60 * 60_000) }); break; }
+            catch (error) { passOver(modelId, plan.tier, error); }
           }
           if (!done) throw Error('no tier could be installed on this computer');
-          engine.note?.(`dexter: installed tier ${done.tier} (${done.backend}, ${done.placement})`);
+          local.note?.(`dexter: installed tier ${done.tier} (${done.backend}, ${done.placement})`);
         } finally {
+          await refreshing;
           downloading = null;
+          downloadingModel = null;
           await refresh();
         }
       })();
       return downloading;
     },
-    async register({ required = true } = {}) {
+    async register({ required = true, modelId = 'lite' } = {}) {
       const originalSession = session;
       const origin = server();
-      await this.download();
+      await this.download(modelId);
       if (closed || session !== originalSession || server() !== origin) throw Error('The e-server connection changed');
       if (!dexNet && !required) return;
       if (!deviceId || !dexNet ||
@@ -345,12 +397,16 @@ function createDexterLink({ engine, server, socket, deviceId, log = console }) {
       });
     },
     /** The engine's install progress. */
-    progress({ kind, received, total }) {
+    progress({ kind, received, total }, modelId = 'lite') {
       // The model's progress is the download a person waits for; an engine pack arriving in the
       // background behind a ready model is not, so it never turns a ready Dexter into a progress bar.
-      if (kind === 'model' && downloading && total > 0) report({ state: 'downloading', progress: Math.min(1, received / total) });
+      if (kind === 'model' && downloadingModel === modelId && total > 0) {
+        states.set(modelId, { state: 'downloading', progress: Math.min(1, received / total) });
+        report();
+      }
     },
-    state: () => model,
+    state: () => modelState('lite'),
+    localModels: () => Object.fromEntries(states),
   };
 }
 

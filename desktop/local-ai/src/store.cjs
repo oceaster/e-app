@@ -45,16 +45,25 @@ function validateManifest(m, { allowInsecure = false, bundledRoot } = {}) {
   //   engine.overrides.cache      — the metadata key for its per-loop KV layout
   if (!SAFE_TOKEN.test(e.family || '')) bad('engine.family');
   const overrides = e.overrides || {};
-  for (const field of ['loops', 'cache']) {
-    if (!SAFE_TOKEN.test(overrides[field] || '')) bad(`engine.overrides.${field}`);
-    if (overrides[field].slice(0, e.family.length + 1) !== `${e.family}.`) bad(`engine.overrides.${field} must belong to engine.family`);
+  if (!['qwen35', 'qwen4exp'].includes(e.family) || e.overrides !== null) {
+    for (const field of ['loops', 'cache']) {
+      if (!SAFE_TOKEN.test(overrides[field] || '')) bad(`engine.overrides.${field}`);
+      if (overrides[field].slice(0, e.family.length + 1) !== `${e.family}.`) bad(`engine.overrides.${field} must belong to engine.family`);
+    }
   }
   for (const [k, pack] of Object.entries(e.platforms || {})) {
     if (!SAFE_NAME.test(k)) bad('unsafe platform key');
     if (!Array.isArray(pack.files) || !pack.files.some((f) => f.name === EXE)) bad(`platform ${k}: no engine binary`);
     pack.files.forEach((f) => file(f, `platform ${k}`, true));
   }
-  for (const [q, f] of Object.entries(m.models || {})) file(f, `model ${q}`);
+  for (const [q, f] of Object.entries(m.models || {})) {
+    file(f, `model ${q}`);
+    if (f.companions !== undefined && !Array.isArray(f.companions)) bad(`model ${q}: companions`);
+    for (const companion of f.companions || []) file(companion, `model ${q} companion`);
+    if (new Set([f, ...(f.companions || [])].map(shard => shard.name)).size !== 1 + (f.companions || []).length) {
+      bad(`model ${q}: repeated shard`);
+    }
+  }
   return m;
 }
 
@@ -172,7 +181,7 @@ class Store extends EventEmitter {
    */
   launchData() {
     const engine = this.manifest.engine;
-    return { family: engine.family, overrides: { loops: engine.overrides.loops, cache: engine.overrides.cache } };
+    return { family: engine.family, overrides: engine.overrides };
   }
 
   modelPath(quant) {
@@ -183,12 +192,16 @@ class Store extends EventEmitter {
 
   modelInstalled(quant) {
     const f = this.manifest.models[this.modelKey(quant)];
-    if (!f) return false;
-    const p = this.modelPath(quant);
+    return Boolean(f && [f, ...(f.companions || [])].every(shard => this.modelShardInstalled(shard)));
+  }
+
+  modelShardInstalled(shard) {
+    const p = path.join(this.dir, 'm', shard.name);
     try {
       const st = fs.statSync(p);
       const mark = JSON.parse(fs.readFileSync(`${p}.ok`, 'utf8'));
-      return st.size === f.size && mark.size === f.size && mark.mtimeMs === st.mtimeMs && mark.sha256 === f.sha256.toLowerCase();
+      return st.size === shard.size && mark.size === shard.size
+        && mark.mtimeMs === st.mtimeMs && mark.sha256 === shard.sha256.toLowerCase();
     } catch { return false; }
   }
 
@@ -197,16 +210,30 @@ class Store extends EventEmitter {
     if (!f) throw new Error('E_MODEL: this build has no model for that setting');
     const p = this.modelPath(quant);
     if (this.modelInstalled(quant)) return p;
-    await downloadVerified({ url: f.url, dest: p, sha256: f.sha256, size: f.size, allowInsecure: this.allowInsecure, signal,
-      onProgress: (x) => this.emit('progress', { kind: 'model', name: f.name, received: x.received, total: x.total }) });
     if (this.bundledRoot) {
       const notices = path.join(this.bundledRoot, 'notices');
-      for (const name of ['NOTICE-MODEL.md', 'NOTICE-LICENSE.txt']) {
+      const files = this.manifest.engine.family === 'qwen4exp'
+        ? ['NOTICE-QWEN-LICENSE.txt', 'NOTICE-ULTRA-MAX.txt']
+        : this.manifest.engine.family === 'qwen35' ? ['NOTICE-QWEN-LICENSE.txt'] : ['NOTICE-MODEL.md', 'NOTICE-LICENSE.txt'];
+      await fs.promises.mkdir(path.dirname(p), { recursive: true });
+      for (const name of files) {
         await fs.promises.writeFile(path.join(path.dirname(p), name), await fs.promises.readFile(path.join(notices, name)));
       }
     }
-    const st = fs.statSync(p);
-    fs.writeFileSync(`${p}.ok`, JSON.stringify({ size: st.size, mtimeMs: st.mtimeMs, sha256: f.sha256.toLowerCase() }));
+    const shards = [f, ...(f.companions || [])];
+    const total = shards.reduce((n, shard) => n + shard.size, 0);
+    let received = 0;
+    for (const shard of shards) {
+      if (!this.modelShardInstalled(shard)) {
+        const dest = path.join(this.dir, 'm', shard.name);
+        await downloadVerified({ url: shard.url, dest, sha256: shard.sha256, size: shard.size,
+          allowInsecure: this.allowInsecure, signal,
+          onProgress: (x) => this.emit('progress', { kind: 'model', name: f.name, received: received + x.received, total }) });
+        const st = fs.statSync(dest);
+        fs.writeFileSync(`${dest}.ok`, JSON.stringify({ size: st.size, mtimeMs: st.mtimeMs, sha256: shard.sha256.toLowerCase() }));
+      }
+      received += shard.size;
+    }
     return p;
   }
 
@@ -220,7 +247,8 @@ class Store extends EventEmitter {
     for (const [key, f] of Object.entries(this.manifest.models || {})) {
       // `m1-q2` -> the build id `q2`; anything that is not ours is left alone.
       const quant = key.startsWith(`${this.ids.model}-`) ? key.slice(this.ids.model.length + 1) : key;
-      inv[quant] = { bytes: f.size, name: f.name, installed: this.modelInstalled(quant), path: path.join(this.dir, 'm', f.name) };
+      const bytes = (f.companions || []).reduce((n, shard) => n + shard.size, f.size);
+      inv[quant] = { bytes, name: f.name, installed: this.modelInstalled(quant), path: path.join(this.dir, 'm', f.name) };
     }
     return inv;
   }

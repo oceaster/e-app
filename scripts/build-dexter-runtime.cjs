@@ -17,6 +17,33 @@ const ENGINE_PACKS = {
 };
 const modelRevision = 'df53755cb8741843af8e019e088819fbef17e29b';
 const modelSource = 'https://huggingface.co/nvidia/NVIDIA-Nemotron-Labs-Dory1.0-4B-GGUF/resolve/' + modelRevision + '/';
+const ultraMaxSource = 'https://huggingface.co/OS-Software/Qwen4-35B-A3B-Uncensored-Heretic-v3-GGUF/resolve/a31d2884817f3a887bf3df014d9ac4106a287b18/';
+const qwenModels = {
+  'm2-q4': {
+    name: 'm2-q4.bin',
+    url: 'https://huggingface.co/bartowski/Qwen_Qwen3.5-9B-GGUF/resolve/182be2fd6c7bc44887d88a91cb03ff009cc9f549/Qwen_Qwen3.5-9B-Q4_K_M.gguf',
+    sha256: 'd784ce9eda1a5a7b51e8f705a9e6310844bf4f173654d115823c775fdea56d43',
+    size: 6169341984,
+  },
+  'm3-q4': {
+    name: 'm3-q4.bin',
+    url: 'https://huggingface.co/bartowski/Qwen_Qwen3.5-27B-GGUF/resolve/d7b113c40283f4d99f4eb0ec20d126ad653cc736/Qwen_Qwen3.5-27B-Q4_K_M.gguf',
+    sha256: '81657841d62f1821c748d0fea6c260b7d3508844fe4e9250253ef81c4e4d9edf',
+    size: 17984872928,
+  },
+  'm4-q4': {
+    name: 'm4-q4-00001-of-00002.gguf',
+    url: ultraMaxSource + 'Qwen4-35B-A3B-Uncensored-Heretic-v3-UD-Q4_K_XL-00001-of-00002.gguf',
+    sha256: '527d0266c8b935641a1b0980345493968fd27f6e965b02260b4616108912f702',
+    size: 24719106144,
+    companions: [{
+      name: 'm4-q4-00002-of-00002.gguf',
+      url: ultraMaxSource + 'Qwen4-35B-A3B-Uncensored-Heretic-v3-UD-Q4_K_XL-00002-of-00002.gguf',
+      sha256: '419b93856e79a6f2338160d98d3b6b75042c57786af92c3010405b7b808dc4b4',
+      size: 11520258240,
+    }],
+  },
+};
 const output = path.join(__dirname, '..', 'desktop', 'local-ai', 'dist', 'runtime');
 const prefix = process.platform + '-' + process.arch + '-';
 const sha256 = data => createHash('sha256').update(data).digest('hex');
@@ -56,6 +83,8 @@ async function main() {
   await Promise.all([
     fetchFile(modelSource + 'README.md', path.join(notices, 'NOTICE-MODEL.md')),
     fetchFile('https://raw.githubusercontent.com/OpenMDW/OpenMDW/refs/heads/main/1.1/LICENSE.OpenMDW-1.1', path.join(notices, 'NOTICE-LICENSE.txt')),
+    fetchFile('https://www.apache.org/licenses/LICENSE-2.0.txt', path.join(notices, 'NOTICE-QWEN-LICENSE.txt')),
+    fetchFile(ultraMaxSource + 'NOTICE.txt', path.join(notices, 'NOTICE-ULTRA-MAX.txt')),
   ]);
   const manifest = {
     engine: {
@@ -64,6 +93,7 @@ async function main() {
       platforms,
     },
     models: {
+      ...qwenModels,
       'm1-q3': {
         name: 'm1-q3.bin',
         url: modelSource + 'NVIDIA-Nemotron-Labs-Dory1.0-4B-Q5_K_M.gguf?download=true',

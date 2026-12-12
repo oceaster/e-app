@@ -43,7 +43,8 @@ function kvBytes(cfg, { ctx, loops, cache, kvq }) {
   const sliding = a.recurrentLayers - full;
   const cells = ctx * np;
   const swaCells = cfg.server.swaFull ? cells : Math.min(cells, np * (a.slidingWindow + a.swaPadTokens));
-  return (cache === 'per_loop' ? loops : 1) * perLayerTok * (full * cells + sliding * swaCells);
+  return (a.stateBytes || 0) * np
+    + (cache === 'per_loop' ? loops : 1) * perLayerTok * (full * cells + sliding * swaCells);
 }
 
 /** Largest ctx (multiple of 1024, <= cap) whose KV fits in `room` bytes. */
@@ -434,7 +435,7 @@ const planAll = (hw, cfg, inv) => [0, 1, 2, 3].map((t) => planTier(t, hw, cfg, i
  */
 function buildServerArgs(plan, { port, apiKey, cfg, overrides } = {}) {
   const keys = overrides || {};
-  if (!keys.loops || !keys.cache) throw new Error('E_MANIFEST: the engine override keys were not supplied to the launch');
+  if (overrides !== null && (!keys.loops || !keys.cache)) throw new Error('E_MANIFEST: the engine override keys were not supplied to the launch');
   const np = cfg.server.parallel;
   const args = [
     '--host', '127.0.0.1', '--port', String(port), '--api-key', apiKey,
@@ -442,7 +443,7 @@ function buildServerArgs(plan, { port, apiKey, cfg, overrides } = {}) {
     '-ngl', plan.backend === 'cpu' ? '0' : '999', // virtual layers (192 at 4 loops): a small -ngl silently offloads part of the model
     '-t', String(plan.threads), '--threads-batch', String(plan.threads),
     '-fa', cfg.server.flashAttention, '-ctk', plan.kvq, '-ctv', plan.kvq, '--no-context-shift',
-    '--override-kv', `${keys.loops}=int:${plan.loops},${keys.cache}=str:${plan.cache}`,
+    ...(overrides === null ? [] : ['--override-kv', `${keys.loops}=int:${plan.loops},${keys.cache}=str:${plan.cache}`]),
     ...cfg.server.baseArgs,
   ];
   if (cfg.server.swaFull) args.push('--swa-full');

@@ -163,3 +163,29 @@ test('a model install writes its marker; inventory maps opaque manifest ids back
     assert.ok(fs.existsSync(`${installed}.ok`), 'the marker is what makes an install trusted');
   } finally { srv.close(); }
 });
+
+test('a split model is available only after every shard verifies', async () => {
+  const first = 'fixture-00001-of-00002.gguf';
+  const second = 'fixture-00002-of-00002.gguf';
+  const head = Buffer.from('first shard');
+  const tail = Buffer.from('second shard');
+  const files = { [first]: head, [second]: Buffer.alloc(tail.length) };
+  const { srv, base, seen } = await serve(files);
+  try {
+    const model = { ...file(first, head, base), companions: [file(second, tail, base)] };
+    const store = new Store({
+      dir: tmp(),
+      manifest: manifestFor([file(EXE, head, base)], { models: { [modelKey('q2')]: model } }),
+      allowInsecureHttp: true,
+    });
+    const modelPath = store.modelPath('q2');
+    assert.strictEqual(store.inventory().q2.bytes, head.length + tail.length);
+    await assert.rejects(store.ensureModel('q2'), /E_VERIFY/);
+    assert.ok(fs.existsSync(`${modelPath}.ok`));
+    assert.strictEqual(store.modelInstalled('q2'), false);
+    files[second] = tail;
+    assert.strictEqual(await store.ensureModel('q2'), modelPath);
+    assert.strictEqual(store.modelInstalled('q2'), true);
+    assert.strictEqual(seen.length, 3, 'retry downloads only the unverified shard');
+  } finally { srv.close(); }
+});
