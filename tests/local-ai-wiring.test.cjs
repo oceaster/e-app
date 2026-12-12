@@ -243,10 +243,17 @@ test('main.cjs creates a desktop-only engine and recovers its process at boot', 
   assert.match(main, /await localAI\.recover\(\)/, 'a crash may leave an engine holding VRAM: adopt or kill it at boot');
 });
 
-test('the Harness frame gets only Dexter\'s download, and no conversation IPC exists', () => {
+test('the Harness frame gets Dexter model management, and no conversation IPC exists', () => {
   const preload = read('desktop/preload.cjs');
   assert.match(preload, /sendSync\('dexter:available',location\.origin\+location\.pathname\)/);
-  assert.match(preload, /exposeInMainWorld\('eAppDexter',\{\s*download:\(\)=>ipcRenderer\.invoke\('dexter:download',false\),\s*addDesktop:\(\)=>ipcRenderer\.invoke\('dexter:download',true\),\s*models:\(\)=>ipcRenderer\.invoke\('dexter:models'\),\s*downloadModel:modelId=>ipcRenderer\.invoke\('dexter:download',true,modelId\),\s*\}\)/);
+  const bridge = preload.match(/exposeInMainWorld\('eAppDexter',\{([\s\S]*?)\}\)/)?.[1] ?? '';
+  assert.deepStrictEqual([...bridge.matchAll(/^\s*(\w+):[^\n]*\.invoke\('([^']+)'/gm)]
+    .map(([, method, channel]) => [method, channel]), [
+    ['download', 'dexter:download'], ['addDesktop', 'dexter:download'],
+    ['models', 'dexter:models'], ['downloadModel', 'dexter:download'],
+    ['hosting', 'dexter:hosting'], ['setHosting', 'dexter:hosting'],
+  ]);
+  assert.match(read('desktop/main.cjs'), /handle\('dexter:hosting',async \(event,value\)=>\{\s*if\(!dexterFrame\(event\)\)throw/);
   assert.doesNotMatch(preload, /localai:|e-app-dexter|dexter:(history|send|chunk|stop|share|channels|url)/);
   for (const gone of ['dexter.html', 'dexter.mjs', 'dexter.css']) {
     assert.equal(fs.existsSync(path.join(ROOT, 'desktop', gone)), false, gone + ' is gone: his conversation lives on the e-server');

@@ -96,6 +96,17 @@ class Runtime extends EventEmitter {
   async start(plan, launch) {
     if (this.state === 'starting') throw new Error('E_BUSY: the local engine is already starting');
     await this.stop();
+    launch.signal?.throwIfAborted();
+    const cancel = () => { this._cancelled = true; };
+    launch.signal?.addEventListener('abort', cancel, { once: true });
+    try {
+      return await this._start(plan, launch);
+    } finally {
+      launch.signal?.removeEventListener('abort', cancel);
+    }
+  }
+
+  async _start(plan, launch) {
     this._cancelled = false;
     this.setState('starting', { plan, error: null });
     this.diag = { vramBefore: await this._vram(), attempts: [] };

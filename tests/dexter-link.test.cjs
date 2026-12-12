@@ -123,6 +123,101 @@ test('a queued model switch waits until the previous model finishes streaming', 
   }
 });
 
+function addHostingBudget(engines, sizes, budget) {
+  for (const [id, engine] of Object.entries(engines)) {
+    const cost = { ram: sizes[id], devices: [] };
+    const plan = { tier: 1, backend: 'cpu', gpus: [] };
+    engine.probeHostingHardware = async () => ({ ramTotal: budget, gpus: [],
+      ramFree: budget - Object.entries(engines).reduce((used, [key, local]) => used + (local.endpoint() ? sizes[key] : 0), 0) });
+    engine.reserveHosting = (hw, cost) => hw.ramFree < cost.ram ? null : { ...hw, ramFree: hw.ramFree - cost.ram };
+    engine.hostingPlans = async hw => engine.reserveHosting(hw, cost) ? [{ plan, cost }] : [];
+    engine.hostingAllocation = async () => engine.endpoint() ? cost : null;
+  }
+}
+
+test('parallel hosting warms the selected models and streams from both at once', async () => {
+  let release;
+  const hold = new Promise(resolve => { release = resolve; });
+  const first = await localEngine(['[DONE]'], hold);
+  const second = await localEngine(['[DONE]']);
+  const lite = engineWith({ installed: true, baseUrl: first.baseUrl });
+  const pro = engineWith({ installed: true, baseUrl: second.baseUrl });
+  addHostingBudget({ lite, pro }, { lite: 4, pro: 6 }, 10);
+  const ws = fakeSocket();
+  const saved = [];
+  const link = createDexterLink({ engine: lite, models: { pro }, server: () => 'https://example.test',
+    socket: () => ws, saveHosting: async value => { saved.push(value); }, log: { error() {} } });
+  try {
+    link.start('cookie');
+    ws.emit('open');
+    await until(() => link.hostingStatus().available === 'parallel');
+    await assert.rejects(link.setHosting({ mode: 'dynamic', selected: null }), /does not fit/);
+    await link.setHosting({ mode: 'parallel', selected: null });
+    await until(() => lite.endpoint() && pro.endpoint());
+    assert.ok(lite.endpoint() && pro.endpoint(), 'both models warmed before a prompt');
+    assert.deepStrictEqual(saved, [{ mode: 'parallel', selected: null }]);
+
+    const ongoing = turn(ws, 'lite-active');
+    await until(() => first.seen.length === 1);
+    assert.deepStrictEqual(await turn(ws, 'pro-active', 'pro'), { type: 'done', id: 'pro-active' });
+    assert.equal(ws.sent.some(m => m.type === 'done' && m.id === 'lite-active'), false);
+
+    await link.setHosting({ mode: 'parallel', selected: ['pro'] });
+    assert.equal(link.hostingStatus().effective, 'on-demand');
+    assert.equal(ws.sent.filter(m => m.type === 'state').at(-1).models.lite.state, 'missing');
+    assert.ok(lite.endpoint(), 'deselecting a model leaves its active stream intact');
+    release();
+    assert.deepStrictEqual(await ongoing, { type: 'done', id: 'lite-active' });
+    await until(() => !lite.endpoint());
+    assert.equal(lite.endpoint(), null);
+  } finally {
+    release();
+    await link.stop();
+    first.server.close();
+    second.server.close();
+  }
+});
+
+test('dynamic hosting retains a fitting pair and evicts only idle models', async () => {
+  let release;
+  const hold = new Promise(resolve => { release = resolve; });
+  const small = await localEngine(['[DONE]']);
+  const medium = await localEngine(['[DONE]'], hold);
+  const large = await localEngine(['[DONE]']);
+  const lite = engineWith({ installed: true, baseUrl: small.baseUrl });
+  const pro = engineWith({ installed: true, baseUrl: medium.baseUrl });
+  const ultra = engineWith({ installed: true, baseUrl: large.baseUrl });
+  addHostingBudget({ lite, pro, ultra }, { lite: 4, pro: 5, ultra: 6 }, 10);
+  const ws = fakeSocket();
+  const link = createDexterLink({ engine: lite, models: { pro, ultra }, server: () => 'https://example.test',
+    socket: () => ws, readHosting: () => ({ mode: 'dynamic', selected: null }), log: { error() {} } });
+  try {
+    link.start('cookie');
+    ws.emit('open');
+    await until(() => link.hostingStatus().effective === 'dynamic');
+    assert.equal(link.hostingStatus().effective, 'dynamic');
+    await assert.rejects(link.setHosting({ mode: 'parallel', selected: null }), /does not fit/);
+    assert.deepStrictEqual(await turn(ws, 'keep-lite'), { type: 'done', id: 'keep-lite' });
+    const ongoing = turn(ws, 'keep-pro', 'pro');
+    await until(() => medium.seen.length === 1);
+    assert.ok(lite.endpoint() && pro.endpoint(), 'both models fit in memory');
+    const queued = turn(ws, 'queue-ultra', 'ultra');
+    await until(() => !lite.endpoint());
+    assert.equal(lite.endpoint(), null);
+    assert.ok(pro.endpoint(), 'Pro stays loaded while streaming');
+    assert.equal(ultra.endpoint(), null, 'Ultra still cannot fit alongside Pro');
+    release();
+    assert.deepStrictEqual(await ongoing, { type: 'done', id: 'keep-pro' });
+    assert.deepStrictEqual(await queued, { type: 'done', id: 'queue-ultra' });
+    assert.equal(pro.endpoint(), null);
+    assert.ok(ultra.endpoint());
+  } finally {
+    release();
+    await link.stop();
+    for (const endpoint of [small, medium, large]) endpoint.server.close();
+  }
+});
+
 test('a device without the model reports missing; with it, it streams the engine\'s payloads back', async () => {
   const delta = JSON.stringify({ choices: [{ delta: { content: 'Hi' } }] });
   const engine = await localEngine([delta, '[DONE]']);
@@ -155,7 +250,7 @@ test('a request before the model is downloaded answers a plain error, never a re
   ws.emit('message', { data: JSON.stringify({ type: 'complete', id: 'r2', body: { messages: [] } }) });
   await until(() => ws.sent.some(m => m.type === 'error'));
   assert.match(ws.sent.find(m => m.type === 'error').message, /not downloaded/);
-  link.stop();
+  await link.stop();
   assert.equal(engine.stopped, 1, 'closing the link releases the engine');
 });
 
@@ -174,8 +269,8 @@ test('the prompt keeps the system message and the newest turns that fit the loca
   assert.ok(fitted.length < messages.length, 'an old turn was dropped to fit');
 });
 
-async function turn(ws, id) {
-  ws.emit('message', { data: JSON.stringify({ type: 'complete', id, body: { messages: [{ role: 'user', content: 'hi' }] } }) });
+async function turn(ws, id, modelId = 'lite') {
+  ws.emit('message', { data: JSON.stringify({ type: 'complete', id, modelId, body: { messages: [{ role: 'user', content: 'hi' }] } }) });
   await until(() => ws.sent.some(m => m.id === id && (m.type === 'done' || m.type === 'error')));
   return ws.sent.find(m => m.id === id && (m.type === 'done' || m.type === 'error'));
 }

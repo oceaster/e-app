@@ -23,7 +23,7 @@ const fs = require('fs');
 const path = require('path');
 const defaults = require('./config.cjs');
 const { detect } = require('./hardware.cjs');
-const { planTier, planAll } = require('./planner.cjs');
+const { planTier, planAll, hostingCost, reserveHosting } = require('./planner.cjs');
 const { Store } = require('./store.cjs');
 const { Runtime } = require('./runtime.cjs');
 const { runSelfTest } = require('./selftest.cjs');
@@ -244,6 +244,39 @@ function createLocalAI({ app, ipcMain, BrowserWindow, config = {}, manifest, man
 
   const api = {
     planningHardware: () => probeHardware().then(withOwnVramBack),
+    probeHostingHardware: probeHardware,
+    hostingPid: () => runtime.pid,
+    async hostingAllocation() {
+      if (!api.endpoint() || !runtime.plan) return null;
+      return hostingCost(runtime.plan, cfg, (await getStore()).inventory());
+    },
+    async hostingPlans(hardware) {
+      const storeNow = await storeOrNull();
+      if (!storeNow) return [];
+      const inv = storeNow.inventory();
+      const installed = Object.fromEntries(Object.entries(inv).filter(([, row]) => row.installed));
+      if (!Object.keys(installed).length) return [];
+      const compact = { ...cfg, ctx: { ...cfg.ctx, target: cfg.ctx.min } };
+      const hw = hardwareForPacks(hardware, storeNow);
+      const placements = [hw.gpus, ...hw.gpus.map(gpu => [gpu]), []];
+      const seen = new Set();
+      const candidates = [];
+      for (const gpus of placements) {
+        for (const plan of planAll({ ...hw, gpus }, compact, inv).reverse()) {
+          if (!plan.ok || !installed[plan.quant]) continue;
+          try { if (!storeNow.engineInfo(plan.backend).installed) continue; } catch { continue; }
+          const key = [plan.tier, plan.backend, plan.gpus.join(','), plan.quant, plan.nkvo].join(':');
+          if (seen.has(key)) continue;
+          seen.add(key);
+          const sharedMemory = gpus.some(gpu => gpu.unified && gpu.backend === plan.backend && plan.gpus.includes(gpu.index));
+          const launch = { ...plan, sharedMemory };
+          const cost = hostingCost(launch, compact, inv);
+          if (reserveHosting(hw, cost, compact)) candidates.push({ plan: launch, cost });
+        }
+      }
+      return candidates;
+    },
+    reserveHosting: (hardware, cost) => reserveHosting(hardware, cost, cfg),
     async modelDownloadBytes(quant) {
       const storeNow = await getStore();
       const model = storeNow.inventory()[quant];
@@ -284,11 +317,15 @@ function createLocalAI({ app, ipcMain, BrowserWindow, config = {}, manifest, man
         signal?.throwIfAborted();
         const storeNow = await getStore();
         await runtime.stop();                     // measure free VRAM WITHOUT our own engine
-        const hw = await probeHardware();
+        const hw = ctxOwner?.hostingPlan ? await ctxOwner.hostingHardware() : await probeHardware();
         signal?.throwIfAborted();
         lastHw = hw;
-        const plan = planTier(Number(tier), hardwareForPacks(hw, storeNow), cfg, storeNow.inventory());
+        const plan = ctxOwner?.hostingPlan?.plan
+          ?? planTier(Number(tier), hardwareForPacks(hw, storeNow), cfg, storeNow.inventory());
         if (!plan.ok) throw new Error(`Tier ${tier} is not available on this computer: ${plan.reason}`);
+        if (ctxOwner?.hostingPlan && !reserveHosting(hw, ctxOwner.hostingPlan.cost, cfg)) {
+          throw Error('The desktop no longer has enough free memory for this hosting plan');
+        }
         abort = new AbortController();
         const installSignal = signal ? AbortSignal.any([signal, abort.signal]) : abort.signal;
         runtime.setState('installing', { plan, error: null });
@@ -316,7 +353,7 @@ function createLocalAI({ app, ipcMain, BrowserWindow, config = {}, manifest, man
         // back to a hard-coded family or an empty --override-kv.
         const meta = storeNow.launchData();
         // The model is ALWAYS a local path: `-m <file>` and never `-hf`, because a launch is not a download.
-        return runtime.start(plan, { binaryPath: engine.exe, modelArgs: ['-m', storeNow.modelPath(plan.quant)], cfg, overrides: meta.overrides, family: meta.family });
+        return runtime.start(plan, { binaryPath: engine.exe, modelArgs: ['-m', storeNow.modelPath(plan.quant)], cfg, overrides: meta.overrides, family: meta.family, signal: installSignal });
       });
     },
 
@@ -327,9 +364,9 @@ function createLocalAI({ app, ipcMain, BrowserWindow, config = {}, manifest, man
      * turn. The store installs into a temporary folder and renames, so it cannot tear a running pack.
      * Resolves with the tier's plan summary; rejects when the tier cannot run here.
      */
-    async install(tier, { signal } = {}) {
+    async install(tier, { signal, hardware } = {}) {
       const storeNow = await getStore();
-      const hw = withOwnVramBack(await probeHardware());
+      const hw = hardware ?? withOwnVramBack(await probeHardware());
       lastHw = hw;
       const plan = planTier(Number(tier), hardwareForPacks(hw, storeNow), cfg, storeNow.inventory());
       if (!plan.ok) throw new Error(`Tier ${tier} is not available on this computer: ${plan.reason}`);

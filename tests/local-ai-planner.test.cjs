@@ -8,7 +8,7 @@ const test = require('node:test');
 const assert = require('node:assert');
 
 const cfg = require('../desktop/local-ai/src/config.cjs');
-const { planTier, planAll, buildServerArgs, buildEnv, kvBytes, chooseQuant } = require('../desktop/local-ai/src/planner.cjs');
+const { planTier, planAll, buildServerArgs, buildEnv, kvBytes, chooseQuant, hostingCost, reserveHosting } = require('../desktop/local-ai/src/planner.cjs');
 const { detect } = require('../desktop/local-ai/src/hardware.cjs');
 const fixtures = require('../desktop/local-ai/dev/fixtures.cjs');
 
@@ -22,6 +22,28 @@ const planOn = async (id, tier, override) => {
   return planTier(tier, hw, cfg, inv);
 };
 const hwOn = (id, override) => detect(fixtures.optionsFor(override ? { ...fixtures.byId(id), ...override } : fixtures.byId(id), cfg));
+
+test('cohost reservations share unified memory and preserve independent device budgets', () => {
+  const model = { backend: 'metal', gpus: [0], quant: 'q2', ctx: 8192, loops: 1, cache: 'last_loop', kvq: 'f16',
+    sharedMemory: true };
+  const catalog = { q2: { bytes: 4 * GiB } };
+  const cost = hostingCost(model, cfg, catalog);
+  const gpu = { index: 0, backend: 'metal', totalBytes: 12 * GiB, freeBytes: 12 * GiB, freeKnown: true, unified: true };
+  const colocated = { gpus: [gpu], ramTotal: 16 * GiB, ramFree: 12 * GiB, unifiedMemory: true };
+  const remaining = reserveHosting(colocated, cost, cfg);
+  assert.ok(remaining, 'one unified engine fits without adding the two pools together');
+  assert.equal(remaining.ramFree, colocated.ramFree - cost.ram);
+  const cpu = hostingCost({ ...model, backend: 'cpu', gpus: [] }, cfg, catalog);
+  assert.equal(reserveHosting(remaining, cpu, cfg), null, 'CPU cannot reuse RAM already reserved by Metal');
+
+  const dedicated = { ...colocated, unifiedMemory: false, gpus: [
+    { ...gpu, backend: 'cuda', unified: false }, { ...gpu, backend: 'rocm', unified: false },
+  ] };
+  const cuda = hostingCost({ ...model, backend: 'cuda', sharedMemory: false }, cfg, catalog);
+  const afterCuda = reserveHosting(dedicated, cuda, cfg);
+  assert.equal(afterCuda.gpus[1].freeBytes, gpu.freeBytes, 'different backends can both have an index zero');
+  assert.ok(reserveHosting(afterCuda, cpu, cfg), 'dedicated VRAM leaves enough system RAM for the CPU');
+});
 
 test('KV math is sliding-window aware: ~20 KiB/token/loop of growth, not 144', () => {
   const single = { ...cfg, server: { ...cfg.server, parallel: 1 } };

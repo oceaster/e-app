@@ -1460,6 +1460,11 @@ async function start(){
   if(!dexterFrame(event))throw Error('Open Dexter from your inbox.');
   return dexter.localModels();
  });
+ ipcMain.handle('dexter:hosting',async (event,value)=>{
+  if(!dexterFrame(event))throw Error('Open Dexter from your inbox.');
+  if(value!==undefined)await dexter.setHosting(value);
+  return dexter.hostingStatus();
+ });
 
  // Choosing an e-server, from the list or from anywhere else. One path, so the switch
  // confirmation, the PIN session partition and the restart-on-switch cannot drift apart.
@@ -1674,11 +1679,19 @@ ipcMain.handle('client:back-to-servers',async event=>{
   engine:localAI,models:qwenEngines,server:()=>config.server,
   deviceId:(await device()).id,
   socket:(url,cookie)=>feedSocket(cookie)(url),
+  readHosting:()=>config.dexterHosting?.[windowAccount],
+  saveHosting:async value=>{
+   const previous=config.dexterHosting;
+   const updated={...previous,[windowAccount]:value};
+   config.dexterHosting=updated;
+   try{await save();}
+   catch(error){if(config.dexterHosting===updated)config.dexterHosting=previous;throw error;}
+  },
  });
 
  // A previous run may have died holding VRAM: adopt its engine if it is still healthy, kill it if not.
  await localAI.recover().catch(()=>{});
- // On-demand hosting restores only the default engine after an app crash.
+ // Release alternative engines after a crash. The signed-in account's mode decides what to warm.
  await Promise.all(Object.values(qwenEngines).map(async runtime=>{
   await runtime.recover();
   await runtime.stop();

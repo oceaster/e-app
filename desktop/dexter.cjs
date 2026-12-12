@@ -12,6 +12,7 @@
 //                     | {type:'done', id} | {type:'error', id, message}
 //   server -> device  {type:'complete', id, body} | {type:'cancel', id}
 const { serverRequest } = require('./security.cjs');
+const { ON_DEMAND, settings, assess, measurements } = require('./dexter-hosting.cjs');
 
 const RESERVE_TOKENS = 1536;
 const MAX_REPLY_TOKENS = 1024;
@@ -122,7 +123,7 @@ async function streamLocal(endpoint, messages, tools, signal, onData) {
  * The link. `socket(url, cookie)` opens an authenticated WebSocket (main.cjs's feedSocket); `server()`
  * names the connected e-server or '' when there is none.
  */
-function createDexterLink({ engine, models = {}, server, socket, deviceId, log = console }) {
+function createDexterLink({ engine, models = {}, server, socket, deviceId, readHosting, saveHosting, log = console }) {
   const engines = new Map(Object.entries({ lite: engine, ...models }));
   const states = new Map([...engines.keys()].map(id => [id, { state: 'missing' }]));
   const modelState = id => states.get(id) || { state: 'unsupported' };
@@ -133,22 +134,63 @@ function createDexterLink({ engine, models = {}, server, socket, deviceId, log =
   let downloadingModel = null;
   let refreshing = null;
   let refreshTimer = null;
-  let residentModel = 'lite';
-  let serving = Promise.resolve();
+  let hosting = settings(null, engines);
+  let capability = { mode: ON_DEMAND, cohort: null };
+  let lifecycle = new AbortController();
+  let placement = Promise.resolve();
+  let warming = null;
+  let reconcilePending = false;
+  let warmAbort = null;
+  let warmingModel = null;
+  let hostingBudget = null;
+  let savingHosting = false;
   let key = '';
   let registration = null;
   let session = 0;
   let dexNet = false;
   const running = new Map();
+  const modelTurns = new Map();
+  const leases = new Set();
+  const lastUsed = new Map();
+  const placements = new Map();
+  const waiters = new Set();
+  const mode = () => hosting.mode === capability.mode ? hosting.mode : ON_DEMAND;
+  const enabled = id => hosting.selected === null || hosting.selected.includes(id);
+  const readyModels = () => [...engines.keys()].filter(id => modelState(id).state === 'ready');
+  const hardware = reclaim => measurements(engines, engine.probeHostingHardware, { reclaim });
+
+  function allocate(work) {
+    const result = placement.then(work);
+    placement = result.catch(() => {});
+    return result;
+  }
+
+  function wake() {
+    for (const resolve of waiters) resolve();
+  }
+
+  function waitForRelease(signal) {
+    signal.throwIfAborted();
+    return new Promise(resolve => {
+      const finish = () => {
+        waiters.delete(finish);
+        signal.removeEventListener('abort', finish);
+        resolve();
+      };
+      waiters.add(finish);
+      signal.addEventListener('abort', finish, { once: true });
+    });
+  }
 
   function send(value) {
     if (ws && ws.readyState === 1) ws.send(JSON.stringify(value));
   }
   function report() {
     const offered = Object.fromEntries([...states].map(([id, state]) => [
-      id, state.state === 'ready' && engines.get(id).endpoint() ? { ...state, loaded: true } : state,
+      id, !enabled(id) ? { state: 'missing' } :
+        state.state === 'ready' && engines.get(id).endpoint() ? { ...state, loaded: true } : state,
     ]));
-    send({ type: 'state', model: modelState('lite'), models: offered });
+    send({ type: 'state', model: offered.lite, models: offered });
   }
 
   // TIERS, BEST FIRST. A tier the manifest can serve here is `offered`; one whose engine and model
@@ -176,11 +218,11 @@ function createDexterLink({ engine, models = {}, server, socket, deviceId, log =
   function refresh() {
     if (refreshing) return refreshing;
     refreshing = (async () => {
-      const hardware = await engines.get(residentModel)?.planningHardware?.();
+      const snapshot = await hardware(true) ?? await engine.planningHardware?.();
       for (const [modelId, local] of engines) {
         if (modelId === downloadingModel) continue;
         try {
-          const { offered, installed } = await tiers(modelId, hardware);
+          const { offered, installed } = await tiers(modelId, snapshot);
           if (modelId === downloadingModel) continue;
           const bytes = await local.modelDownloadBytes(modelId === 'lite' ? 'q3' : 'q4');
           if (modelId === downloadingModel) continue;
@@ -188,13 +230,17 @@ function createDexterLink({ engine, models = {}, server, socket, deviceId, log =
             state: local.endpoint() || (installed.length && bytes === 0) ? 'ready'
               : offered.length ? 'missing' : 'unsupported',
           });
-          if (offered.length && bytes === 0) void upgrade(modelId, hardware);
+          if (offered.length && bytes === 0) void upgrade(modelId, snapshot);
         } catch (error) {
           log.error('[Dexter] model check:', modelId, error.name);
           if (modelId !== downloadingModel) states.set(modelId, { state: 'missing' });
         }
       }
+      const current = hosting;
+      const result = await assess(engines, current.selected ?? readyModels(), snapshot && engine.probeHostingHardware ? snapshot : null);
+      if (hosting === current) capability = result;
       report();
+      reconcileIdleModels();
     })().catch(error => log.error('[Dexter] hardware check:', error.name)).finally(() => { refreshing = null; });
     return refreshing;
   }
@@ -208,7 +254,7 @@ function createDexterLink({ engine, models = {}, server, socket, deviceId, log =
       for (const plan of offered) {
         if (installed.some(row => row.tier === plan.tier)) return;   // the best reachable tier is already here
         try {
-          const done = await local.install(plan.tier, { signal: AbortSignal.timeout(2 * 60 * 60_000) });
+          const done = await local.install(plan.tier, { hardware, signal: AbortSignal.timeout(2 * 60 * 60_000) });
           local.note?.(`dexter: installed tier ${done.tier} (${done.backend}, ${done.placement}); the next turn uses it`);
           return;
         } catch (error) {
@@ -223,11 +269,6 @@ function createDexterLink({ engine, models = {}, server, socket, deviceId, log =
   async function prepare(modelId, signal) {
     signal.throwIfAborted();
     const local = engines.get(modelId);
-    if (residentModel !== modelId) {
-      await engines.get(residentModel)?.stop();
-      residentModel = modelId;
-      report();
-    }
     const { installed } = await tiers(modelId);
     const current = local.endpoint() ? local.status().tier : null;
     if (current !== null && (!installed.length || installed[0].tier <= current)) return local.endpoint();
@@ -247,21 +288,155 @@ function createDexterLink({ engine, models = {}, server, socket, deviceId, log =
     throw Object.assign(Error('model cannot start'), { sentence: 'This desktop no longer has enough resources to run the selected Dexter model.' });
   }
 
+  async function stopIdle(id) {
+    await engines.get(id).stop();
+    lastUsed.delete(id);
+    placements.delete(id);
+    report();
+  }
+
+  function idleModels(except) {
+    return [...engines].filter(([id, local]) => id !== except && !leases.has(id) && local.endpoint())
+      .map(([id]) => id).sort((a, b) => (lastUsed.get(a) || 0) - (lastUsed.get(b) || 0));
+  }
+
+  async function cohost(id, signal) {
+    const local = engines.get(id);
+    if (local.endpoint()) return local.endpoint();
+    const active = [...engines.values()].filter(engine => engine.endpoint());
+    const measured = await hardware(false);
+    if (!active.length) hostingBudget = measured;
+    else if (!hostingBudget) hostingBudget = await hardware(true);
+    let budget = hostingBudget;
+    for (const peer of active) {
+      const cost = await peer.hostingAllocation();
+      if (!cost || !budget) break;
+      budget = peer.reserveHosting(budget, cost);
+    }
+    if (!budget) return null;
+    const snapshot = budget ? {
+      ...measured,
+      ramFree: Math.min(measured.ramFree, budget.ramFree),
+      gpus: measured.gpus.map(gpu => {
+        const free = budget.gpus.find(row => row.index === gpu.index && row.backend === gpu.backend);
+        return free?.freeKnown ? { ...gpu, freeKnown: true,
+          freeBytes: Math.min(gpu.freeKnown ? gpu.freeBytes : Infinity, free.freeBytes) } : gpu;
+      }),
+    } : measured;
+    const planned = capability.cohort?.get(id);
+    const choices = planned ? [planned] : await local.hostingPlans(snapshot);
+    for (const hostingPlan of choices) {
+      signal.throwIfAborted();
+      if (!local.reserveHosting(snapshot, hostingPlan.cost)) continue;
+      try {
+        await local.start(hostingPlan.plan.tier, { signal, installedOnly: true, hostingPlan, hostingHardware: () => hardware(false) });
+        signal.throwIfAborted();
+        if (local.endpoint()) {
+          placements.set(id, hostingPlan);
+          report();
+          return local.endpoint();
+        }
+      } catch (error) {
+        if (signal.aborted) throw error;
+        log.error('[Dexter] cohosting:', id, error.name);
+      }
+    }
+    return null;
+  }
+
+  // The allocator owns starts, stops and lease creation. Streaming runs outside it, so a second
+  // model can answer concurrently. Only an idle engine may be evicted to make room.
+  async function acquire(id, signal) {
+    for (;;) {
+      const result = await allocate(async () => {
+        signal.throwIfAborted();
+        if (!enabled(id)) {
+          throw Object.assign(Error('not ready'), { sentence: 'This desktop is not offering the selected Dexter model.' });
+        }
+        if (modelState(id).state !== 'ready') {
+          throw Object.assign(Error('not ready'), { sentence: 'Dexter’s model is not downloaded on this device yet.' });
+        }
+        const idle = idleModels(id);
+        let endpoint;
+        if (mode() === ON_DEMAND) {
+          if (leases.size) return { waiting: waitForRelease(signal) };
+          for (const other of idle) await stopIdle(other);
+          endpoint = await prepare(id, signal);
+        } else {
+          endpoint = await cohost(id, signal);
+          for (const other of idle) {
+            if (endpoint) break;
+            await stopIdle(other);
+            endpoint = await cohost(id, signal);
+          }
+          if (!endpoint && leases.size) return { waiting: waitForRelease(signal) };
+          // A large tier can still run by itself if its on-demand placement differs.
+          if (!endpoint) endpoint = await prepare(id, signal);
+        }
+        if (!endpoint) throw Error('engine did not start');
+        leases.add(id);
+        lastUsed.set(id, Date.now());
+        return { endpoint };
+      });
+      if (result.endpoint) return result.endpoint;
+      await result.waiting;
+    }
+  }
+
+  function reconcileIdleModels() {
+    if (warming || closed || ws?.readyState !== 1) return;
+    const signal = lifecycle.signal;
+    warming = allocate(async () => {
+      if (signal.aborted) return;
+      for (const id of idleModels()) {
+        if (!enabled(id)) await stopIdle(id);
+      }
+      if (running.size) return;
+      if (mode() === ON_DEMAND) {
+        for (const id of idleModels().slice(0, -1)) await stopIdle(id);
+        return;
+      }
+      if (mode() !== 'parallel') return;
+      const cohort = capability.cohort;
+      for (const id of idleModels()) {
+        const current = placements.get(id)?.plan;
+        const planned = cohort.get(id)?.plan;
+        if (!current || !planned || current.tier !== planned.tier
+            || current.backend !== planned.backend || current.gpus.join() !== planned.gpus.join()) await stopIdle(id);
+      }
+      for (const id of cohort.keys()) {
+        if (signal.aborted || running.size || mode() !== 'parallel') return;
+        warmAbort = new AbortController();
+        warmingModel = id;
+        try { await cohost(id, AbortSignal.any([signal, warmAbort.signal])); }
+        catch (error) { if (!warmAbort.signal.aborted) throw error; }
+        finally { warmingModel = null; warmAbort = null; }
+      }
+    }).catch(error => {
+      if (!signal.aborted) log.error('[Dexter] warmup:', error.name);
+    }).finally(() => {
+      warming = null;
+      if (reconcilePending) {
+        reconcilePending = false;
+        reconcileIdleModels();
+      }
+    });
+  }
+
   function complete(id, body, modelId = 'lite') {
     if (running.has(id)) return;
+    if (warmingModel !== modelId) warmAbort?.abort();
     const requester = ws;
     const respond = message => { if (requester === ws) send(message); };
     const abort = new AbortController();
     running.set(id, abort);
     const signal = AbortSignal.any([abort.signal, AbortSignal.timeout(15 * 60_000)]);
-    // Hold the model until streaming has settled. A different queued request may then swap it.
-    serving = serving.then(async () => {
+    // Each engine has one slot. Different engines can run independent turns.
+    let leased = false;
+    const turn = (modelTurns.get(modelId) || Promise.resolve()).then(async () => {
       signal.throwIfAborted();
-      if (modelState(modelId).state !== 'ready') {
-        throw Object.assign(Error('not ready'), { sentence: 'Dexter’s model is not downloaded on this device yet.' });
-      }
-      const endpoint = await prepare(modelId, signal);
-      if (!endpoint) throw Error('engine did not start');
+      const endpoint = await acquire(modelId, signal);
+      leased = true;
       const contextTokens = engines.get(modelId).status().contextTokens || 4096;
       const tools = Array.isArray(body?.tools) ? body.tools : [];
       await streamLocal(endpoint, promptMessages(body?.messages, contextTokens, tools), tools, signal, data => {
@@ -272,7 +447,14 @@ function createDexterLink({ engine, models = {}, server, socket, deviceId, log =
       if (abort.signal.aborted) return;
       log.error('[Dexter] local turn:', error.name, error.code || '');
       respond({ type: 'error', id, message: error.sentence || 'Dexter could not finish the reply on this device.' });
-    }).finally(() => running.delete(id));
+    }).finally(() => {
+      if (leased) leases.delete(modelId);
+      if (modelTurns.get(modelId) === turn) modelTurns.delete(modelId);
+      running.delete(id);
+      wake();
+      if (!running.size) reconcileIdleModels();
+    });
+    modelTurns.set(modelId, turn);
   }
 
   function receive(raw) {
@@ -297,6 +479,7 @@ function createDexterLink({ engine, models = {}, server, socket, deviceId, log =
     dexNet = false;
     opened.addEventListener('open', () => {
       if (ws === opened) {
+        if (lifecycle.signal.aborted) lifecycle = new AbortController();
         report();
         void refresh();
         clearInterval(refreshTimer);
@@ -308,6 +491,7 @@ function createDexterLink({ engine, models = {}, server, socket, deviceId, log =
     opened.addEventListener('close', () => {
       if (ws !== opened) return;
       ws = null;
+      lifecycle.abort();
       clearInterval(refreshTimer);
       registration?.(false);
       for (const abort of running.values()) abort.abort();
@@ -327,8 +511,18 @@ function createDexterLink({ engine, models = {}, server, socket, deviceId, log =
     start(cookie) {
       if (!closed && cookie === key && ws) return;
       if (closed || cookie !== key) {
+        const changedAccount = key && cookie !== key;
         session++;
+        lifecycle.abort();
+        lifecycle = new AbortController();
+        hosting = settings(readHosting?.(), engines);
+        capability = { mode: ON_DEMAND, cohort: null };
         for (const abort of running.values()) abort.abort();
+        if (changedAccount) void allocate(async () => {
+          for (const [id, local] of engines) {
+            if (local.endpoint()) await stopIdle(id);
+          }
+        }).catch(error => log.error('[Dexter] engine shutdown:', error.name));
       }
       closed = false; key = cookie;
       const previous = ws; ws = null; previous?.close();
@@ -337,13 +531,14 @@ function createDexterLink({ engine, models = {}, server, socket, deviceId, log =
     /** Close the link, stop any running turn, and release the engine (and its VRAM). */
     stop() {
       closed = true;
+      lifecycle.abort();
       session++;
       registration?.(false);
       clearTimeout(retry);
       clearInterval(refreshTimer);
       for (const abort of running.values()) abort.abort();
       const current = ws; ws = null; current?.close();
-      void Promise.all([...engines.values()].map(local => local.stop()))
+      return allocate(() => Promise.all([...engines.values()].map(local => local.stop())))
         .catch(error => log.error('[Dexter] engine shutdown:', error.name));
     },
     /** Download the model (the locked page's button). Resolves when it is ready. */
@@ -360,10 +555,11 @@ function createDexterLink({ engine, models = {}, server, socket, deviceId, log =
         states.set(modelId, { state: 'downloading', progress: 0 });
         report();
         try {
-          const { offered } = await tiers(modelId);
+          const snapshot = await hardware(true) ?? undefined;
+          const { offered } = await tiers(modelId, snapshot);
           let done = null;
           for (const plan of offered) {
-            try { done = await local.install(plan.tier, { signal: AbortSignal.timeout(2 * 60 * 60_000) }); break; }
+            try { done = await local.install(plan.tier, { hardware: snapshot, signal: AbortSignal.timeout(2 * 60 * 60_000) }); break; }
             catch (error) { passOver(modelId, plan.tier, error); }
           }
           if (!done) throw Error('no tier could be installed on this computer');
@@ -407,6 +603,37 @@ function createDexterLink({ engine, models = {}, server, socket, deviceId, log =
     },
     state: () => modelState('lite'),
     localModels: () => Object.fromEntries(states),
+    hostingStatus: () => ({ ...hosting, available: capability.mode, effective: mode() }),
+    async setHosting(value) {
+      if (closed || ws?.readyState !== 1) throw Error('Connect to your e-server first');
+      if (savingHosting) throw Error('Hosting settings are already being saved on this desktop');
+      if (!value || ![ON_DEMAND, 'dynamic', 'parallel'].includes(value.mode)
+          || (value.selected !== null && (!Array.isArray(value.selected)
+            || value.selected.length > engines.size || value.selected.some(id => !engines.has(id))))) {
+        throw Error('Invalid DexNet hosting settings');
+      }
+      savingHosting = true;
+      try {
+        const next = settings(value, engines);
+        const expectedSession = session;
+        const nextCapability = await assess(engines, next.selected ?? readyModels(), await hardware(true));
+        if (session !== expectedSession) throw Error('The e-server connection changed');
+        if (next.mode !== hosting.mode && next.mode !== ON_DEMAND && next.mode !== nextCapability.mode) {
+          throw Error('This mode does not fit the selected models');
+        }
+        await saveHosting?.(next);
+        if (session !== expectedSession) throw Error('The e-server connection changed');
+        hosting = next;
+        capability = nextCapability;
+        if (warming) reconcilePending = true;
+        warmAbort?.abort();
+        report();
+        wake();
+        reconcileIdleModels();
+      } finally {
+        savingHosting = false;
+      }
+    },
   };
 }
 

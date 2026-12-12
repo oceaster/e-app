@@ -87,6 +87,21 @@ test('hang: times out, kills the process, does not burn a second timeout', async
   assert.ok(!fs.existsSync(f.pidFile));
 });
 
+test('cancelling a background warmup releases the process and its pidfile', async () => {
+  const f = fixture(); const rt = mkRt(f);
+  const abort = new AbortController();
+  try {
+    const starting = rt.start(mkPlan(), { ...launch(f, { FAKE_HANG: '1' }), signal: abort.signal });
+    for (let i = 0; i < 50 && !rt.pid; i++) await proc.sleep(10);
+    const pid = rt.pid;
+    assert.ok(pid, 'the warmup spawned an engine');
+    abort.abort();
+    assert.equal((await starting).state, 'stopped');
+    assert.equal(proc.isAlive(pid), false);
+    assert.ok(!fs.existsSync(f.pidFile));
+  } finally { await rt.stop(); }
+});
+
 test('slow start still succeeds within the timeout', async () => {
   const f = fixture(); const rt = mkRt(f);
   try { assert.strictEqual((await rt.start(mkPlan(), launch(f, { FAKE_DELAY_MS: '600' }))).state, 'ready'); } finally { await rt.stop(); }

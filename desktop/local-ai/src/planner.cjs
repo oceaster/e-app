@@ -420,6 +420,39 @@ function planTier(tier, hw, cfg, inv = {}) {
 
 const planAll = (hw, cfg, inv) => [0, 1, 2, 3].map((t) => planTier(t, hw, cfg, inv));
 
+// Cohosting uses the minimum context of each rung. Keep process buffers and the operating
+// system outside the weights and KV budget. Unified memory is charged once to the shared pool.
+function hostingCost(plan, cfg, inv) {
+  const weights = weightsBytes(cfg, inv, plan.quant);
+  const kv = kvBytes(cfg, plan);
+  const cpu = plan.backend === 'cpu';
+  const ram = GiB + (cpu || (plan.sharedMemory ?? plan.unified) ? weights + kv : plan.nkvo ? kv : 0);
+  const deviceBytes = weights + (plan.nkvo ? 0 : kv) + cfg.gpu.overheadBytes;
+  const split = plan.tensorSplit || [1];
+  const total = split.reduce((sum, share) => sum + share, 0);
+  const devices = plan.gpus.map((index, i) => ({
+    index, backend: plan.backend, bytes: Math.ceil(deviceBytes * split[i] / total),
+  }));
+  return { ram, devices };
+}
+
+function reserveHosting(hw, cost, cfg) {
+  if (cost.ram > ramRoom(cfg, hw)) return null;
+  for (const { index, backend, bytes } of cost.devices) {
+    const gpu = hw.gpus.find(row => row.index === index && row.backend === backend);
+    if (!gpu || gpu.busy || bytes > gpuRoom(cfg, gpu) + cfg.gpu.overheadBytes) return null;
+  }
+  const ramFree = hw.ramFree - cost.ram;
+  const gpus = hw.gpus.map(gpu => {
+    const bytes = cost.devices.find(row => row.index === gpu.index && row.backend === gpu.backend)?.bytes || 0;
+    if (!bytes && !gpu.unified) return gpu;
+    const free = gpu.freeKnown ? gpu.freeBytes : Math.round(gpu.totalBytes * cfg.gpu.unknownFreeFraction);
+    return { ...gpu, freeKnown: true, freeBytes: Math.max(0,
+      gpu.unified ? Math.min(free - Math.max(bytes, cost.ram), ramFree) : free - bytes) };
+  });
+  return { ...hw, ramFree, gpus };
+}
+
 /* ---------------------------------- Launch arguments --------------------------------------- */
 
 /**
@@ -467,7 +500,7 @@ function buildEnv(plan) {
 }
 
 module.exports = {
-  planTier, planAll, buildServerArgs, buildEnv,
+  planTier, planAll, buildServerArgs, buildEnv, hostingCost, reserveHosting,
   kvBytes, maxCtx, weightsBytes, chooseQuant, gpuRoom, ramRoom, usableGpus, fitKv,
   RUNGS, GiB, MiB,
 };
