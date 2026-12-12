@@ -1454,7 +1454,7 @@ async function start(){
  ipcMain.on('dexter:available',(event,preloadUrl)=>{event.returnValue=dexterFrame(event,preloadUrl);});
  ipcMain.handle('dexter:download',async event=>{
   if(!dexterFrame(event))throw Error('Open Dexter from your inbox.');
-  try{await dexter.download();}catch(error){console.error('[Dexter] download:',error.name);throw Error('Dexter’s model could not be downloaded.');}
+  try{await dexter.register();}catch(error){console.error('[Dexter] setup:',error.name);throw Error('This desktop could not be added to DexNet.');}
  });
 
  // Choosing an e-server, from the list or from anywhere else. One path, so the switch
@@ -1644,6 +1644,7 @@ ipcMain.handle('client:back-to-servers',async event=>{
  });
  if(dexterModel) dexter=createDexterLink({
   engine:localAI,server:()=>config.server,
+  deviceId:(await device()).id,
   socket:(url,cookie)=>feedSocket(cookie)(url),
  });
 

@@ -122,13 +122,15 @@ async function streamLocal(endpoint, messages, tools, signal, onData) {
  * The link. `socket(url, cookie)` opens an authenticated WebSocket (main.cjs's feedSocket); `server()`
  * names the connected e-server or '' when there is none.
  */
-function createDexterLink({ engine, server, socket, log = console }) {
+function createDexterLink({ engine, server, socket, deviceId, log = console }) {
   let ws = null;
   let retry = null;
   let closed = true;
   let model = { state: 'missing' };
   let downloading = null;
   let key = '';
+  let registration = null;
+  let session = 0;
   const running = new Map();
 
   function send(value) {
@@ -247,6 +249,7 @@ function createDexterLink({ engine, server, socket, log = console }) {
     try { message = JSON.parse(String(raw)); } catch { return; }
     if (message?.type === 'complete' && typeof message.id === 'string') void complete(message.id, message.body);
     else if (message?.type === 'cancel') running.get(String(message.id))?.abort();
+    else if (message?.type === 'registered') registration?.(message.ok === true);
   }
 
   function connect() {
@@ -254,15 +257,19 @@ function createDexterLink({ engine, server, socket, log = console }) {
     const origin = server();
     if (closed || !origin || !serverRequest(origin, origin)) return;
     const url = new URL('/api/dexter/device', origin);
+    if (deviceId) url.searchParams.set('device', deviceId);
     url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
     let opened;
     try { opened = socket(url.href, key); } catch (error) { log.error('[Dexter] link:', error.name); return schedule(); }
     ws = opened;
-    opened.addEventListener('open', () => { send({ type: 'state', model }); void refresh(); });
-    opened.addEventListener('message', event => receive(event.data));
+    opened.addEventListener('open', () => {
+      if (ws === opened) { send({ type: 'state', model }); void refresh(); }
+    });
+    opened.addEventListener('message', event => { if (ws === opened) receive(event.data); });
     opened.addEventListener('close', () => {
       if (ws !== opened) return;
       ws = null;
+      registration?.(false);
       for (const abort of running.values()) abort.abort();
       schedule();
     });
@@ -279,6 +286,7 @@ function createDexterLink({ engine, server, socket, log = console }) {
      */
     start(cookie) {
       if (!closed && cookie === key && ws) return;
+      if (closed || cookie !== key) session++;
       closed = false; key = cookie;
       const previous = ws; ws = null; previous?.close();
       connect();
@@ -286,6 +294,8 @@ function createDexterLink({ engine, server, socket, log = console }) {
     /** Close the link, stop any running turn, and release the engine (and its VRAM). */
     stop() {
       closed = true;
+      session++;
+      registration?.(false);
       clearTimeout(retry);
       for (const abort of running.values()) abort.abort();
       const current = ws; ws = null; current?.close();
@@ -294,6 +304,7 @@ function createDexterLink({ engine, server, socket, log = console }) {
     /** Download the model (the locked page's button). Resolves when it is ready. */
     async download() {
       if (downloading) return downloading;
+      if (deviceId && model.state === 'ready') return;
       downloading = (async () => {
         report({ state: 'downloading', progress: 0 });
         try {
@@ -310,6 +321,23 @@ function createDexterLink({ engine, server, socket, log = console }) {
         }
       })();
       return downloading;
+    },
+    async register() {
+      const originalSession = session;
+      const origin = server();
+      await this.download();
+      if (!deviceId || closed || session !== originalSession || server() !== origin ||
+          ws?.readyState !== 1 || registration) throw Error('DexNet is unavailable');
+      await new Promise((resolve, reject) => {
+        const timeout = setTimeout(() => registration?.(false), 10000);
+        registration = ok => {
+          clearTimeout(timeout);
+          registration = null;
+          if (ok) resolve();
+          else reject(Error('DexNet registration failed'));
+        };
+        send({ type: 'register' });
+      });
     },
     /** The engine's install progress. */
     progress({ kind, received, total }) {

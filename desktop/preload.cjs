@@ -440,7 +440,8 @@ button:focus-visible { outline: 2px solid var(--build-ink); outline-offset: 1px;
 // learns nothing else. His conversation lives on the e-server.
 if(!process.isMainFrame&&(location.pathname==='/'||location.pathname.startsWith('/_agent-harness/'))){
  if(ipcRenderer.sendSync('dexter:available',location.origin+location.pathname)){
-  contextBridge.exposeInMainWorld('eAppDexter',{download:()=>ipcRenderer.invoke('dexter:download')});
+  const addDesktop=()=>ipcRenderer.invoke('dexter:download');
+  contextBridge.exposeInMainWorld('eAppDexter',{download:addDesktop,addDesktop});
  }
 }
 

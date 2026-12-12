@@ -597,8 +597,9 @@ class AccountClient{
   return settingsProjection(await this.attempt('/v2/accounts/settings',{token,signal,timeout:Math.min(this.timeout,15000)}));
  }
  async saveSettings(token,document,revision,signal,onWait){
-  const navigationOnly=Object.keys(document).length===1&&['grid','list'].includes(document.navigationStyle);
-  const settings=navigationOnly?document:sanitizeSettings(document);
+  const keys=Object.keys(document);
+  const preferencePatch=keys.length>0&&keys.every(key=>key==='navigationStyle'||key==='sharedAiCompute');
+  const settings=preferencePatch?document:sanitizeSettings(document);
   // `null` and `0` both mean "only if this account has no document yet", which is what makes the
   // very first save from a fresh account work without inventing a revision (this module never
   // does: the number comes from the read it was given).
@@ -660,6 +661,7 @@ function sanitizeSettings(value){
  const editor=value.editor&&typeof value.editor==='object'&&!Array.isArray(value.editor)?value.editor:{};
  const document={version:SETTINGS_VERSION,language,theme,chat:{},editor:{vim:editor.vim===true}};
  if(value.navigationStyle==='grid'||value.navigationStyle==='list')document.navigationStyle=value.navigationStyle;
+ if(typeof value.sharedAiCompute==='boolean')document.sharedAiCompute=value.sharedAiCompute;
  for(const [key,fallback] of SETTINGS_CHAT_DEFAULTS)document.chat[key]=SETTINGS_CHAT_ACTIONS.includes(chat[key])?chat[key]:fallback;
  return document;
 }

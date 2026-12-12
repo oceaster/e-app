@@ -162,12 +162,15 @@ export async function mountAccountControl({nav, seam, auth: providedAuth = null,
   // surfaces: this import resolves against THIS module's url, so the corporate site loads it from
   // launcher.easter.company exactly as it loads the control itself.
   let settings=null;
-  action('Settings',async()=>{
+  const openSettings=async(section)=>{
    const {openUserSettings}=await import('./user-settings.mjs');
    // The control the player pressed is the panel's opener, so closing it returns focus to the
    // pill rather than to the top of the document.
    settings=(await openUserSettings({seam:webAccount,opener:account}))||settings;
-  });
+   if(section)doc.getElementById(section)?.scrollIntoView({block:'nearest'});
+  };
+  action('Settings',()=>openSettings());
+  let openCompute=new URLSearchParams(win.location.search).get('account-settings')==='shared-ai-compute';
   // The ways out sit at the drawer's bottom edge. Only a host that is inside a server passes
   // `exitServer`; the websites have no server to leave.
   const footer=doc.createElement('div');footer.className='web-account-drawer-footer';menu.append(footer);
@@ -314,6 +317,10 @@ export async function mountAccountControl({nav, seam, auth: providedAuth = null,
    // called, then the bare username they sign in with. A setup in progress is not an account yet,
    // so it gets no identity block - the dialog that is up asks for the username instead.
    const named=next.account&&!next.account.passwordRequired?next.account:null;
+   if(named&&openCompute){
+    openCompute=false;
+    void openSettings('shared-ai-compute');
+   }
    identity.hidden=!named;
    identityRule.hidden=!named;
    if(named){

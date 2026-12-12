@@ -140,13 +140,14 @@ const isObject = value => Boolean(value) && typeof value === 'object' && !Array.
 // the same object (the comparison is what decides whether the buttons exist).
 const clone = value => ({version: value.version, language: value.language, theme: value.theme,
   navigationStyle: value.navigationStyle === 'list' ? 'list' : 'grid',
+  sharedAiCompute: value.sharedAiCompute !== false,
   chat: {enter: value.chat.enter, shiftEnter: value.chat.shiftEnter, ctrlEnter: value.chat.ctrlEnter},
   editor: {vim: value.editor.vim === true}});
 const same = (left, right) => JSON.stringify(left) === JSON.stringify(right);
 // A default document for the moments before the first answer arrives: the same defaults the
 // service writes (api/settings_document.py), so the panel never shows a shape the cloud cannot
 // produce. It is replaced by the real document the moment a read answers.
-const freshDocument = () => ({version: 1, language: 'auto', theme: 'system', navigationStyle: 'grid', chat: {enter: 'submit', shiftEnter: 'newline', ctrlEnter: 'interrupt'}, editor: {vim: false}});
+const freshDocument = () => ({version: 1, language: 'auto', theme: 'system', navigationStyle: 'grid', sharedAiCompute: true, chat: {enter: 'submit', shiftEnter: 'newline', ctrlEnter: 'interrupt'}, editor: {vim: false}});
 
 // Search matching for the language picker: case and diacritics folded, and the hyphenated BCP-47
 // spelling of a code accepted as an alias for Minecraft's underscore form (`en-US` finds `en_us`).
@@ -351,12 +352,27 @@ function createPanel({seam, doc, win, host}) {
   editorRow.append(editorText, editorSwitch);
   editorSection.append(editorRow);
 
+  const computeSection = el('section');
+  computeSection.id = 'shared-ai-compute';
+  const computeRow = el('div', 'es-editor');
+  const computeText = el('div');
+  const computeLabel = 'Share AI compute with people on my e-server instances';
+  const computeHelp = el('p', 'es-help', 'Your requests may run on other members’ computers, and theirs may run on yours. The computer running a request processes its content.');
+  computeHelp.id = 'es-compute-help';
+  computeText.append(el('h3', null, 'Shared AI compute'), el('p', 'es-help', computeLabel), computeHelp);
+  const computeSwitch = button('es-switch');
+  computeSwitch.setAttribute('role', 'switch');
+  computeSwitch.setAttribute('aria-label', computeLabel);
+  computeSwitch.setAttribute('aria-describedby', computeHelp.id);
+  computeRow.append(computeText, computeSwitch);
+  computeSection.append(computeRow);
+
   // THE INSTANCE ROW TAKES THE THEME ROW'S PLACE, and nothing else moves: with no instance group
   // this is Diana's order exactly (Language, Theme, Chat, Editor), which the launcher's own suite
   // asserts word for word.
   body.append(...(instanceSection
-    ? [instanceSection, languageSection, navigationSection, chatSection, editorSection]
-    : [languageSection, themeSection, navigationSection, chatSection, editorSection]));
+    ? [instanceSection, languageSection, navigationSection, chatSection, editorSection, computeSection]
+    : [languageSection, themeSection, navigationSection, chatSection, editorSection, computeSection]));
 
   // The footer: status and the two conditional actions, pinned outside the scrolling body. -----
   foot.classList.add('es-foot');foot.hidden=false;
@@ -438,6 +454,7 @@ function createPanel({seam, doc, win, host}) {
   };
   const paintEditor = () => {
     editorSwitch.setAttribute('aria-checked', draft.editor.vim === true ? 'true' : 'false');
+    computeSwitch.setAttribute('aria-checked', String(draft.sharedAiCompute));
   };
   const paintChat = () => {
     navigationSelect.value = draft.navigationStyle;
@@ -575,6 +592,7 @@ function createPanel({seam, doc, win, host}) {
     edited();
   };
   navigationSelect.onchange = () => { draft.navigationStyle = navigationSelect.value; edited(); };
+  computeSwitch.onclick = () => { draft.sharedAiCompute = !draft.sharedAiCompute; edited(); };
   for (const [key, select] of chatSelects) select.onchange = () => { draft.chat[key] = select.value; edited(); };
   try {
     win.matchMedia?.('(prefers-color-scheme: light)')?.addEventListener('change', () => { if (open && draft.theme === 'system') applyTheme('system'); });
@@ -695,10 +713,10 @@ function createPanel({seam, doc, win, host}) {
     body.inert = true;
     paintActions();
     let sent = clone(draft);
-    if (sent.navigationStyle === stored.navigationStyle) delete sent.navigationStyle;
-    else if (same({...sent, navigationStyle: stored.navigationStyle}, stored)) {
-      sent = {navigationStyle: sent.navigationStyle};
-    }
+    const preferences = ['navigationStyle', 'sharedAiCompute'];
+    const patch = Object.fromEntries(preferences.filter(key => draft[key] !== stored[key]).map(key => [key, draft[key]]));
+    if (same({...draft, navigationStyle: stored.navigationStyle, sharedAiCompute: stored.sharedAiCompute}, stored)) sent = patch;
+    else for (const key of preferences) if (!(key in patch)) delete sent[key];
     let answer;
     try { answer = await seam.settingsSave(sent, revision); }
     catch (error) { answer = {ok: false, error: error instanceof AccountError ? error.message : 'The Easter Company account service could not be reached.'}; }
@@ -727,8 +745,8 @@ function createPanel({seam, doc, win, host}) {
     if (answer?.ok && isObject(answer.value) && answer.value.conflict) {
       stored = clone(answer.value.settings);
       revision = answer.value.revision;
-      if (Object.keys(sent).length === 1 && sent.navigationStyle) {
-        draft = {...clone(stored), navigationStyle: sent.navigationStyle};
+      if (sent.version === undefined) {
+        draft = {...clone(stored), ...sent};
         render();
       }
     }
