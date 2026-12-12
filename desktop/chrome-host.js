@@ -47,7 +47,11 @@ var navigationStyle="grid",navigationRead=0;
 var toolbar=document.getElementById("shell-view-toolbar");
 var backHome=document.getElementById("shell-back-home");
 var viewTitle=document.getElementById("shell-view-title");
-var inboxButton=document.getElementById("shell-open-inbox");
+var viewAvatar=document.getElementById("shell-view-avatar");
+var avatarGlyph=viewAvatar.querySelector("span");
+var avatarImage=viewAvatar.querySelector("img");
+avatarImage.addEventListener("load",function(){avatarImage.hidden=false;});
+avatarImage.addEventListener("error",function(){avatarImage.hidden=true;});
 var railButton=document.getElementById("shell-open-rail");
 var mobileView=null;
 var reducedMotion=window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -80,26 +84,37 @@ function tileOrigin(){
  return (tile.left-viewport.left+tile.width/2)+"px "+(tile.top-viewport.top+tile.height/2)+"px";
 }
 
-/* Each app's two drawers, named and drawn for what they hold. Icons are 24x24 stroke paths. */
-var DRAWER_ICONS={
- inbox:'<path d="M4 13 6.5 5h11L20 13v5a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2ZM4 13h4.5l1.5 3h4l1.5-3H20"/>',
+var VIEW_ICONS={
  swarm:'<circle cx="12" cy="5" r="2.5"/><circle cx="5" cy="18" r="2.5"/><circle cx="19" cy="18" r="2.5"/><path d="M10.8 7.2 6.3 15.8M13.2 7.2l4.5 8.6M7.5 18h9"/>',
  processes:'<rect x="3" y="4" width="18" height="16" rx="3"/><path d="m7 9 3 3-3 3M13 15h4"/>',
- chats:'<path d="M21 10.5a4 4 0 0 1 1 2.7v7.3l-3.5-2.3h-4M6.5 3.5h7A4.5 4.5 0 0 1 18 8v2.5a4.5 4.5 0 0 1-4.5 4.5H6l-4 2.7V8a4.5 4.5 0 0 1 4.5-4.5Z"/>',
  tools:'<path d="M14.5 6.5a4.5 4.5 0 0 1 5.6-3.4l-2.9 2.9.8 2.2 2.2.8 2.7-2.7a4.5 4.5 0 0 1-6 5.4L8.4 20.2a2.4 2.4 0 0 1-3.4-3.4l8.5-8.5a4.5 4.5 0 0 1 1-1.8Z" transform="translate(-1 0)"/>',
  files:'<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/>'
 };
-var DRAWERS={
- agents:{inbox:["Inbox","inbox"],rail:["Agent tools","tools"]},
- swarm:{inbox:["Swarm agents","swarm"],rail:["Agent tools","tools"]},
- processes:{inbox:["Process list","processes"],rail:["Agent tools","tools"]},
- messages:{inbox:["Conversations","chats"],rail:["Shared files","files"]}
+var RAILS={
+ agents:["Agent tools","tools"],
+ swarm:["Ticket details","files"],
+ processes:["Process details","processes"],
+ messages:["Shared files","files"]
 };
+function viewIcon(icon){
+ return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+VIEW_ICONS[icon]+'</svg>';
+}
 function paintDrawerButton(button,drawer){
  button.setAttribute("aria-label",drawer[0]);button.title=drawer[0];
  if(button.dataset.icon===drawer[1])return;
  button.dataset.icon=drawer[1];
- button.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+DRAWER_ICONS[drawer[1]]+'</svg>';
+ button.innerHTML=viewIcon(drawer[1]);
+}
+function paintViewAvatar(route,title,avatar){
+ if(route==="swarm"||route==="processes")avatarGlyph.innerHTML=viewIcon(route);
+ else avatarGlyph.textContent=Array.from(title.trim())[0]?.toLocaleUpperCase()||"";
+ if(avatar===(avatarImage.getAttribute("src")||""))return;
+ avatarImage.hidden=true;
+ if(avatar)avatarImage.src=avatar;
+ else avatarImage.removeAttribute("src");
+}
+function harnessMobileView(){
+ return phone.matches&&home.hidden&&mobileView&&harnessRoutes[mobileView.route];
 }
 
 function paintMobileView(){
@@ -107,19 +122,19 @@ function paintMobileView(){
  bar.toggleAttribute("data-mobile-app",opened);
  toolbar.hidden=!opened;
  if(!opened)return;
- var chat=Object.prototype.hasOwnProperty.call(harnessRoutes,mobileView.route);
  var state=active&&active.route===mobileView.route?active.mobile:null;
+ var detail=harnessMobileView()&&state?.view==="detail";
  toolbar.setAttribute("aria-label",mobileView.label+" toolbar");
- viewTitle.textContent=chat&&state?.title||mobileView.label;
- inboxButton.hidden=railButton.hidden=!chat;
- if(chat){
-  paintDrawerButton(inboxButton,DRAWERS[mobileView.route].inbox);
-  paintDrawerButton(railButton,DRAWERS[mobileView.route].rail);
+ viewTitle.textContent=(detail&&state.title)||mobileView.label;
+ viewAvatar.hidden=railButton.hidden=!detail;
+ if(detail){
+  paintViewAvatar(mobileView.route,state.title,state.avatar);
+  paintDrawerButton(railButton,RAILS[mobileView.route]);
+  if(!state.railAvailable)railButton.title="Details unavailable";
  }
- inboxButton.disabled=!state;
  railButton.disabled=!state?.railAvailable;
- inboxButton.setAttribute("aria-expanded",String(Boolean(state?.inboxOpen)));
- railButton.setAttribute("aria-expanded",String(Boolean(state?.railOpen)));
+ railButton.setAttribute("aria-expanded",String(Boolean(detail&&state.railOpen)));
+ paintInstanceLabels();
 }
 function mobileCommand(entry,control){
  if(!entry||!entry.node.contentWindow||!harnessRoutes[entry.route])return;
@@ -188,7 +203,17 @@ function navigationSaved(event){
 }
 document.addEventListener("easter:settings-saved",navigationSaved);
 window.addEventListener("focus",refreshNavigationStyle);
-backHome.addEventListener("click",openNavigation);
+function backFromHarness(){
+ if(active?.mobile?.view==="detail")mobileCommand(active,"back");
+ else{
+  showHome();
+  if(navigationStyle==="list")openNavigation();
+ }
+}
+backHome.addEventListener("click",function(){
+ if(harnessMobileView())backFromHarness();
+ else openNavigation();
+});
 homeLink.addEventListener("click",openNavigation);
 navigationMenu.querySelector("button").addEventListener("click",function(){navigationMenu.close();});
 navigationMenu.addEventListener("click",function(event){
@@ -197,7 +222,6 @@ navigationMenu.addEventListener("click",function(event){
 navigationMenu.addEventListener("close",function(){
  if(navigationStyle==="list")homeLink.setAttribute("aria-expanded","false");
 });
-inboxButton.addEventListener("click",function(){mobileCommand(active,"inbox");});
 railButton.addEventListener("click",function(){mobileCommand(active,"rail");});
 toolbar.addEventListener("keydown",function(event){if(event.key==="Escape")mobileCommand(active,"close");});
 window.eServerMobileBack=function(){
@@ -205,7 +229,7 @@ window.eServerMobileBack=function(){
  if(navigationMenu.open){navigationMenu.close();return "handled";}
  if(!home.hidden&&!pending)return "chooser";
  else if(!home.hidden)showHome();
- else if(active?.mobile?.inboxOpen||active?.mobile?.railOpen)mobileCommand(active,"close");
+ else if(harnessMobileView())backFromHarness();
  else{
   showHome();
   if(navigationStyle==="list")openNavigation();
@@ -234,8 +258,10 @@ function paintInstanceLabels(){
  var homeName=navigationStyle==="list"?menuName:"Home";
  homeLink.setAttribute("aria-label",homeName);
  homeLink.title=homeName;
- backHome.setAttribute("aria-label",navigationStyle==="list"?"Open "+menuName:
-  term==="Server"?"Back to e-server home":"Back to "+term+" home");
+ var harness=harnessMobileView();
+ var backLabel=harness&&active?.mobile?.view==="detail"?"Back to "+mobileView.label+" list":
+  !harness&&navigationStyle==="list"?"Open "+menuName:term==="Server"?"Back to e-server home":"Back to "+term+" home";
+ backHome.setAttribute("aria-label",backLabel);
 }
 
 var terminologyRead=0;
@@ -296,6 +322,7 @@ function show(entry,route,source,title){
  active=entry;
  frame=entry.node;
  entry.route=route;
+ entry.mobile=null;
  frame.id="shell-frame";
  frame.classList.remove("sf-staging");
  frame.hidden=false;
@@ -306,7 +333,7 @@ function show(entry,route,source,title){
  var label=title||(byKey(route)||[])[1]||entry.label;
  setMobileView(route,label);
  if(fromHome)animateSurface(frame,"scale(.975)",origin);
- mobileCommand(entry,"sync");
+ mobileCommand(entry,"start");
  document.title=label.endsWith(" — e-server")?label:label+" — e-server";
  if(!entry.key&&scrollPositions.has(route)){
   try{frame.contentWindow.scrollTo(0,scrollPositions.get(route));}
@@ -466,7 +493,8 @@ window.addEventListener("message",function(event){
  if(data.type==="shell:mobile-state"&&entry.key==="harness"){
   entry.mobile={
    title:typeof data.title==="string"?data.title.slice(0,200):"",
-   inboxOpen:data.inboxOpen===true,railOpen:data.railOpen===true,railAvailable:data.railAvailable===true
+   avatar:typeof data.avatar==="string"&&/^\/(?:v1\/browser\/inbox\/avatars|profiles\/avatar)\/[A-Za-z0-9_-]+$/.test(data.avatar)?data.avatar:"",
+   view:data.view==="detail"?"detail":"list",railOpen:data.railOpen===true,railAvailable:data.railAvailable===true
   };
   if(entry===active)paintMobileView();
   return;

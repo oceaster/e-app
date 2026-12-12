@@ -456,6 +456,16 @@ body:not([data-navigation-style="list"]) #nav-home [data-list-icon] { display: n
   .sf-view-toolbar .sf-control { width: 44px; min-width: 44px; height: 44px; }
   .sf-view-toolbar .sf-control[aria-expanded="true"] { background: var(--ec-accent-wash); color: var(--sf-accent); }
   .sf-view-toolbar .sf-control:disabled { opacity: .45; }
+  .sf-view-avatar {
+    position: relative; display: grid; place-items: center; flex: none;
+    width: 30px; height: 30px; overflow: hidden; border-radius: 50%;
+    background: var(--ec-accent-wash); color: var(--sf-accent);
+    font: 600 14px/1 var(--sf-font);
+  }
+  .sf-view-avatar[hidden], .sf-view-avatar img[hidden] { display: none; }
+  .sf-view-avatar span { display: grid; place-items: center; }
+  .sf-view-avatar svg { width: 17px; height: 17px; }
+  .sf-view-avatar img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
   .sf-view-toolbar h1 {
     margin: 0 8px; flex: 1; min-width: 0; overflow: hidden;
     font: 600 16px/1.4 var(--sf-font); white-space: nowrap; text-overflow: ellipsis;
