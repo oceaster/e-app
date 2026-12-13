@@ -1,6 +1,6 @@
 {
   "name": "e-app",
-  "version": "1.5.8",
+  "version": "1.5.9",
   "description": "e-server Desktop Client",
   "main": "desktop/bootstrap.cjs",
   "type": "commonjs",

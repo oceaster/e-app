@@ -1464,6 +1464,10 @@ async function start(){
   if(!dexterFrame(event))throw Error('Open Dexter from your inbox.');
   return dexter.localModels();
  });
+ ipcMain.handle('dexter:device-id',async event=>{
+  if(!dexterFrame(event))throw Error('Open Dexter from your inbox.');
+  return (await device()).id;
+ });
  ipcMain.handle('dexter:hosting',async (event,value)=>{
   if(!dexterFrame(event))throw Error('Open Dexter from your inbox.');
   if(value!==undefined)await dexter.setHosting(value);

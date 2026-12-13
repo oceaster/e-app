@@ -443,6 +443,7 @@ if(!process.isMainFrame&&(location.pathname==='/'||location.pathname.startsWith(
   contextBridge.exposeInMainWorld('eAppDexter',{
    download:()=>ipcRenderer.invoke('dexter:download',false),
    addDesktop:()=>ipcRenderer.invoke('dexter:download',true),
+   deviceId:()=>ipcRenderer.invoke('dexter:device-id'),
    models:()=>ipcRenderer.invoke('dexter:models'),
    downloadModel:modelId=>ipcRenderer.invoke('dexter:download',true,modelId),
    removeModel:modelId=>ipcRenderer.invoke('dexter:remove',modelId),
