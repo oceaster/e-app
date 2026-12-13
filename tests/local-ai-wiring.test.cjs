@@ -250,6 +250,7 @@ test('the Harness frame gets Dexter model management, and no conversation IPC ex
   assert.deepStrictEqual([...bridge.matchAll(/^\s*(\w+):[^\n]*\.invoke\('([^']+)'/gm)]
     .map(([, method, channel]) => [method, channel]), [
     ['download', 'dexter:download'], ['addDesktop', 'dexter:download'],
+    ['deviceId', 'dexter:device-id'],
     ['models', 'dexter:models'], ['downloadModel', 'dexter:download'],
     ['removeModel', 'dexter:remove'],
     ['hosting', 'dexter:hosting'], ['setHosting', 'dexter:hosting'],
