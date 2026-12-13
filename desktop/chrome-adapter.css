@@ -49,17 +49,11 @@
 .sf-bar .harness-trace { opacity: 0; stroke-width: 2; stroke-dasharray: 12 48; }
 .sf-bar .harness-core {
   stroke: none; fill: currentColor; opacity: .55;
-  transform-origin: 12px 15px; filter: drop-shadow(0 0 2px currentColor);
+  transform-origin: 12px 15px;
 }
 .sf-bar .agent-pill[data-state="running"] { color: var(--sf-accent); }
 .sf-bar .agent-pill[data-state="running"] .harness-trace { opacity: 1; }
-.sf-bar .agent-pill[data-state="running"] .harness-core { opacity: 1; }
-.sf-bar .agent-pill[data-state="idle"] { color: var(--sf-accent); }
-.sf-bar .agent-pill[data-state="idle"] .harness-outline { opacity: .85; }
-.sf-bar .agent-pill[data-state="idle"] .harness-core {
-  opacity: 1; fill: #e8ddff;
-  filter: drop-shadow(0 0 2px currentColor) drop-shadow(0 0 4px var(--sf-accent));
-}
+.sf-bar .agent-pill[data-state="running"] .harness-core { opacity: 1; filter: drop-shadow(0 0 2px currentColor); }
 .sf-bar .agent-pill[data-state="closed"] .harness-core { opacity: .2; }
 
 /* ── Epsilon: the Swarm pill ────────────────────────────────────────────────────────────── */
@@ -72,14 +66,12 @@
 .sf-bar .epsilon-trace { opacity: 0; stroke-width: 2; stroke-dasharray: 12 68; }
 .sf-bar .epsilon-core {
   fill: currentColor; stroke: none; opacity: .25;
-  filter: drop-shadow(0 0 3px currentColor);
 }
 .sf-bar .epsilon-orbit { fill: currentColor; stroke: none; opacity: 0; transform-origin: 12px 12px; }
-.sf-bar .swarm-pill[data-state="running"],
-.sf-bar .swarm-pill[data-state="idle"] { color: var(--sf-accent); }
+.sf-bar .swarm-pill[data-state="running"] { color: var(--sf-accent); }
 .sf-bar .swarm-pill[data-state="running"] .epsilon-trace,
 .sf-bar .swarm-pill[data-state="running"] .epsilon-orbit { opacity: 1; }
-.sf-bar .swarm-pill[data-state="running"] .epsilon-core,
+.sf-bar .swarm-pill[data-state="running"] .epsilon-core { filter: drop-shadow(0 0 3px currentColor); opacity: 1; }
 .sf-bar .swarm-pill[data-state="idle"] .epsilon-core { opacity: 1; }
 .sf-bar .swarm-pill[data-state="idle"] .epsilon-core { fill: #e8ddff; }
 .sf-bar .swarm-pill[data-state="queued"] { color: #e3b341; }
@@ -98,9 +90,7 @@
   fill: currentColor; stroke: none; opacity: 0;
   transform-box: view-box; transform-origin: 12px 12px;
 }
-.sf-bar .processes-pill[data-process-state="running"],
-.sf-bar .processes-pill[data-process-state="idle"],
-.sf-bar .processes-pill[data-process-state="queued"] { color: var(--sf-accent); }
+.sf-bar .processes-pill[data-process-state="running"] { color: var(--sf-accent); }
 .sf-bar .processes-pill[data-process-state="running"] .zeta-core { opacity: 1; }
 .sf-bar .processes-pill[data-process-state="idle"] .zeta-core {
   fill: none; stroke: currentColor; stroke-width: 1.6; opacity: 1;
@@ -134,21 +124,12 @@
 @media (prefers-reduced-motion: no-preference) {
   .sf-bar .agent-pill[data-state="running"] .harness-trace { animation: delta-trace 1.5s linear infinite; }
   .sf-bar .agent-pill[data-state="running"] .harness-core { animation: delta-orbit 2.4s linear infinite; }
-  .sf-bar .agent-pill[data-state="idle"] .harness-mark { animation: delta-breathe 3.6s ease-in-out infinite; }
-  .sf-bar .agent-pill[data-state="closed"] .harness-outline { animation: delta-rest 8s ease-in-out infinite; }
-  .sf-bar .agent-pill[data-attention]::after { animation: attention-pulse 2.4s ease-in-out infinite; }
 
   .sf-bar .swarm-pill[data-state="running"] .epsilon-trace { animation: epsilon-trace 1.8s linear infinite; }
   .sf-bar .swarm-pill[data-state="running"] .epsilon-orbit { animation: epsilon-orbit 3.2s linear infinite; }
-  .sf-bar .swarm-pill[data-state="idle"] .epsilon-mark { animation: epsilon-breathe 4s ease-in-out infinite; }
-  .sf-bar .swarm-pill[data-state="queued"] .epsilon-core { animation: epsilon-breathe 2s ease-in-out infinite; }
-  .sf-bar .swarm-pill[data-state="closed"] .epsilon-outline { animation: epsilon-breathe 8s ease-in-out infinite; }
 
   .sf-bar .processes-pill[data-process-state="running"] .zeta-trace { opacity: 1; animation: zeta-travel 1.65s linear infinite; }
   .sf-bar .processes-pill[data-process-state="running"] .zeta-core { animation: zeta-shuttle 2.8s ease-in-out infinite; }
-  .sf-bar .processes-pill[data-process-state="idle"] .zeta-mark { animation: zeta-idle 3.8s ease-in-out infinite; }
-  .sf-bar .processes-pill[data-process-state="queued"] .zeta-core { animation: zeta-queued 2s ease-in-out infinite; }
-  .sf-bar .processes-pill[data-process-state="quiet"] .zeta-outline { animation: zeta-quiet 8s ease-in-out infinite; }
 }
 @keyframes delta-trace { to { stroke-dashoffset: -60; } }
 @keyframes delta-orbit {
@@ -161,16 +142,10 @@
   75% { transform: perspective(70px) translate3d(0, 7px, 7px) scale(1.2); opacity: 1; }
   87.5% { transform: perspective(70px) translate3d(-7.1px, 5px, 5px) scale(1.05); opacity: 1; }
 }
-@keyframes delta-breathe { 0%, 100% { opacity: .6; transform: scale(.96); } 50% { opacity: 1; transform: scale(1.04); } }
-@keyframes delta-rest { 0%, 100% { opacity: .35; } 50% { opacity: .6; } }
 @keyframes epsilon-trace { to { stroke-dashoffset: -80; } }
 @keyframes epsilon-orbit { to { transform: rotate(360deg); } }
-@keyframes epsilon-breathe { 0%, 100% { opacity: .45; } 50% { opacity: 1; } }
 @keyframes zeta-travel { to { stroke-dashoffset: -60; } }
 @keyframes zeta-shuttle { 0%, 100% { transform: translate(5px, -5px); } 50% { transform: translate(-5px, 5px); } }
-@keyframes zeta-idle { 0%, 100% { opacity: .6; transform: scale(.96); } 50% { opacity: 1; transform: scale(1.04); } }
-@keyframes zeta-queued { 0%, 100% { opacity: .4; } 50% { opacity: 1; } }
-@keyframes zeta-quiet { 0%, 100% { opacity: .2; } 50% { opacity: .35; } }
 
 /* Keep the bar above the framed page. Both drawers use the top layer. */
 .sf-bar { z-index: calc(var(--sf-layer) + 3); }
@@ -471,5 +446,3 @@ body:not([data-navigation-style="list"]) #nav-home [data-list-icon] { display: n
     font: 600 16px/1.4 var(--sf-font); white-space: nowrap; text-overflow: ellipsis;
   }
 }
-
-@keyframes attention-pulse { 0%,100% { transform: scale(1); } 50% { transform: scale(1.25); } }

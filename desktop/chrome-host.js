@@ -780,7 +780,7 @@ function paintMarkName(node,label){
    agent is working or that a reply is unread, "and so forth", and Swarm and Processes the same.
    The bar moved here from e-server on 2026-11-09 without the poll that painted it, so until now
    these marks showed no state at all. The rules are e-server's own:
-   - AGENTS (/v1/browser/inbox, each row's `presence`): `data-state` is running when any agent
+   - AGENTS (/v1/browser/inbox, each row's `running`): `data-state` is running when any root agent
      is working, idle when a conversation is open, closed when none is. `data-attention` is
      separate, because a reply can wait while another agent works: error when a turn failed,
      else unread when a finished reply has not been opened. One row holds one presence, and a
@@ -796,7 +796,7 @@ function paintMarkName(node,label){
  var agents=document.querySelector(".sf-bar .agent-pill"),swarm=document.querySelector(".sf-bar .swarm-pill"),
   zeta=document.querySelector(".sf-bar .processes-pill");
  if(!agents&&!swarm&&!zeta)return;
- var SLOW=20000,FAST=5000,STALE=90000,LIVE=["running","stopping"],TERMINAL=["completed","killed","failed"];
+ var SLOW=5000,FAST=2000,STALE=20000,LIVE=["running","stopping"],TERMINAL=["completed","killed","failed"];
  var ZETA_TITLES={running:"Processes — live processes",idle:"Processes — no live processes",quiet:"Processes — status unavailable"};
  var timer=null,pending=false,lastOk=0,processesAllowed=true;
  function set(node,name,value){if(!node)return;if(value)node.setAttribute(name,value);else node.removeAttribute(name);}
@@ -813,8 +813,8 @@ function paintMarkName(node,label){
   var working=false,open=false,unread=false,failed=false,sub={running:0,queued:0,open:0};
   rows.forEach(function(row){
    if(!row||row.enabled!==true)return;
-   if(row.presence==="running")working=true;
-   else if(row.presence==="error")failed=true;
+   if(row.running===true)working=true;
+   if(row.presence==="error")failed=true;
    else if(row.presence==="unread")unread=true;
    if(row.hasConversation)open=true;
    var s=row.subagents||{};
@@ -853,7 +853,7 @@ function paintMarkName(node,label){
    if(zeta&&processesAllowed){
     try{
      var p=await read("/api/processes");
-     if(p.status===401||p.status===403){processesAllowed=false;paintZeta("quiet");}
+     if(p.status===403){processesAllowed=false;paintZeta("quiet");}
      else{if(!p.ok)throw new Error("processes "+p.status);var d=await p.json();var state=classify(d&&d.processes);
       if(!state)throw new Error("unrecognised process status");paintZeta(state);if(state==="running")busy=true;}
     }catch(e){paintZeta("quiet");}

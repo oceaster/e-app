@@ -5,6 +5,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const vm = require('node:vm');
 
 const ROOT = path.resolve(__dirname, '..');
 const read = (file) => fs.readFileSync(path.join(ROOT, file));
@@ -58,10 +59,10 @@ test('the three marks are painted by the legacy rules, not by the SVG defaults',
   const ADAPTER = fs.readFileSync(path.join(ROOT, 'desktop/chrome-adapter.css'), 'utf8');
   // Delta
   assert.match(ADAPTER, /\.sf-bar \.harness-outline \{ opacity: \.55; \}/);
-  assert.match(ADAPTER, /\.sf-bar \.harness-core \{[^}]*opacity: \.55;[^}]*filter: drop-shadow\(0 0 2px currentColor\)/);
+  assert.match(ADAPTER, /\.sf-bar \.harness-core \{[^}]*opacity: \.55;/);
   // Epsilon: the orbit is INVISIBLE at rest and its core glows - the two rules that were missing.
   assert.match(ADAPTER, /\.sf-bar \.epsilon-orbit \{ fill: currentColor; stroke: none; opacity: 0;/);
-  assert.match(ADAPTER, /\.sf-bar \.epsilon-core \{[^}]*filter: drop-shadow\(0 0 3px currentColor\)/);
+  assert.match(ADAPTER, /\.swarm-pill\[data-state="running"\] \.epsilon-core \{[^}]*filter: drop-shadow/);
   // Zeta: hidden at rest, quiet at .25, and the idle/running/queued states the legacy sheet had.
   assert.match(ADAPTER, /\.sf-bar \.zeta-core \{[^}]*opacity: 0;/);
   assert.match(ADAPTER, /\[data-process-state="quiet"\] \.zeta-outline \{ opacity: \.25; \}/);
@@ -69,12 +70,63 @@ test('the three marks are painted by the legacy rules, not by the SVG defaults',
     assert.ok(ADAPTER.includes(`data-state="${state}"`), `Delta/Epsilon keep their ${state} rule`);
   }
   // The motion is part of the mark: the legacy keyframes and the reduced-motion fence.
-  for (const keyframe of ['delta-trace', 'delta-orbit', 'delta-breathe', 'delta-rest',
-    'epsilon-trace', 'epsilon-orbit', 'epsilon-breathe', 'zeta-travel', 'zeta-shuttle',
-    'zeta-idle', 'zeta-queued', 'zeta-quiet']) {
+  for (const keyframe of ['delta-trace', 'delta-orbit', 'epsilon-trace', 'epsilon-orbit',
+    'zeta-travel', 'zeta-shuttle']) {
     assert.ok(ADAPTER.includes(`@keyframes ${keyframe}`), `the chrome carries @keyframes ${keyframe}`);
   }
   assert.match(ADAPTER, /@media \(prefers-reduced-motion: no-preference\)/);
+});
+
+test('each nav mark follows its own work and clears when that work ends', async () => {
+  const marks = Object.fromEntries(['agent-pill', 'swarm-pill', 'processes-pill'].map(key => {
+    const attributes = new Map();
+    return [key, {
+      setAttribute: (name, value) => attributes.set(name, value),
+      removeAttribute: name => attributes.delete(name),
+      get: name => attributes.get(name),
+    }];
+  }));
+  const source = HOST.slice(HOST.indexOf('(function paintMarks(){'), HOST.indexOf('(function watchMessages(){'));
+  const row = {
+    enabled: true, hasConversation: true, running: false, presence: 'running',
+    subagents: { running: 1, queued: 0, open: 1 },
+  };
+  let processes = [];
+  let poll;
+  vm.runInNewContext(source, {
+    document: {
+      querySelector: selector => marks[selector.split('.').at(-1)],
+      querySelectorAll: () => [],
+      addEventListener() {},
+    },
+    window: { addEventListener() {} },
+    AbortController,
+    setTimeout(callback, delay) { if (delay !== 8000) poll = callback; },
+    clearTimeout() {},
+    setInterval() {},
+    fetch: async url => ({
+      ok: true, json: async () => url === '/api/processes' ? { processes } : { agents: [row] },
+    }),
+  });
+  const states = () => [
+    marks['agent-pill'].get('data-state'),
+    marks['swarm-pill'].get('data-state'),
+    marks['processes-pill'].get('data-process-state'),
+  ];
+  await new Promise(setImmediate);
+  assert.deepEqual(states(), ['idle', 'running', 'idle']);
+  row.running = true;
+  row.subagents = { running: 0, queued: 1, open: 0 };
+  processes = [{ status: 'running' }];
+  await poll();
+  assert.deepEqual(states(), ['running', 'queued', 'running']);
+  row.running = false;
+  row.presence = 'unread';
+  row.subagents = { running: 0, queued: 0, open: 0 };
+  processes = [{ status: 'completed' }];
+  await poll();
+  assert.deepEqual(states(), ['idle', 'closed', 'idle']);
+  assert.equal(marks['agent-pill'].get('data-attention'), 'unread');
 });
 
 test('the frozen parent contract: one hint, and the three checks before a message is believed', () => {
