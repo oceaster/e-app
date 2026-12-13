@@ -1686,6 +1686,7 @@ ipcMain.handle('client:back-to-servers',async event=>{
  if(dexterModel) dexter=createDexterLink({
   engine:localAI,models:qwenEngines,server:()=>config.server,
   deviceId:(await device()).id,
+  deviceName:label(),
   socket:(url,cookie)=>feedSocket(cookie)(url),
   readHosting:()=>config.dexterHosting?.[windowAccount],
   saveHosting:async value=>{

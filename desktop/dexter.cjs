@@ -123,7 +123,7 @@ async function streamLocal(endpoint, messages, tools, signal, onData) {
  * The link. `socket(url, cookie)` opens an authenticated WebSocket (main.cjs's feedSocket); `server()`
  * names the connected e-server or '' when there is none.
  */
-function createDexterLink({ engine, models = {}, server, socket, deviceId, readHosting, saveHosting, log = console }) {
+function createDexterLink({ engine, models = {}, server, socket, deviceId, deviceName, readHosting, saveHosting, log = console }) {
   const engines = new Map(Object.entries({ lite: engine, ...models }));
   const states = new Map([...engines.keys()].map(id => [id, { state: 'missing' }]));
   const modelState = id => states.get(id) || { state: 'unsupported' };
@@ -483,6 +483,7 @@ function createDexterLink({ engine, models = {}, server, socket, deviceId, readH
     if (closed || !origin || !serverRequest(origin, origin)) return;
     const url = new URL('/api/dexter/device', origin);
     if (deviceId) url.searchParams.set('device', deviceId);
+    if (deviceId && deviceName) url.searchParams.set('name', deviceName);
     url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
     let opened;
     try { opened = socket(url.href, key); } catch (error) { log.error('[Dexter] link:', error.name); return schedule(); }
