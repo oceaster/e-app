@@ -39,7 +39,8 @@ const CUDA = {
   version: '12.9.1',
   manifestSha256: '8335301010b0023ee1ff61eb11e2600ca62002d76780de4089011ad77e0c7630',
   base: 'https://developer.download.nvidia.com/compute/cuda/redist/',
-  build: ['cuda_nvcc', 'cuda_cudart', 'cuda_cccl', 'cuda_nvrtc', 'libcublas'],
+  build: ['cuda_nvcc', 'cuda_cudart', 'cuda_cccl', 'cuda_nvrtc', 'libcublas',
+    'cuda_nvml_dev'], // nvml.h only: the engine loads the driver's own NVML when it runs
 };
 const BACKEND_ID = { cpu: 'b0', cuda: 'b1' };
 const win = process.platform === 'win32';
