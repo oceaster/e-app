@@ -48,7 +48,7 @@ jobs:
           for /f "usebackq delims=" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath`) do set VSROOT=%%i
           call "%VSROOT%\VC\Auxiliary\Build\vcvars64.bat" || exit /b 1
           node scripts/build-dexter-engine.cjs --backend ${{ matrix.backend }} --engine ${{ inputs.engine }} --out engine-packs
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: pack-${{ matrix.os }}-${{ matrix.backend }}
           path: engine-packs
@@ -60,7 +60,7 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v6
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           path: packs
           merge-multiple: true
