@@ -192,3 +192,32 @@ test('no plan, and no shipped constant, names a GPU model we happen to own', asy
   const plans = planAll(await hwOn('no-gpu'), cfg, inv);
   assert.ok(!/GeForce|Radeon|RTX/.test(JSON.stringify(plans)), 'a plan invented a GPU name');
 });
+
+test('experts in system RAM: a small card holds the long conversation, and the whole model wins when it fits', () => {
+  const planner = require('../desktop/local-ai/src/planner.cjs');
+  const base = require('../desktop/local-ai/src/config.cjs');
+  const G = 1024 ** 3;
+  const cfg = { ...base, quant: { cpu: ['q4'], t1: ['q4'], t2: ['q4'], t3: ['q4'] }, loops: { 0: 1, 1: 1, 2: 1, 3: 1 },
+    arch: { ...base.arch, recurrentLayers: 10, fullEvery: 1, kvHeads: 2, headDim: 256, stateBytes: G / 4, extraTokenBytes: 6144 },
+    ctx: { max: 262144, min: { 0: 8192, 1: 8192, 2: 32768, 3: 32768 }, target: { 0: 8192, 1: 16384, 2: 131072, 3: 262144 } },
+    server: { ...base.server, parallel: 1 },
+    expertSplit: [{ batch: 4096, deviceBytes: 4.1 * G }, { batch: 512, deviceBytes: 2.4 * G }] };
+  const inv = { q4: { bytes: 34 * G, installed: true } };
+  const machine = (vram, ram, more = {}) => ({ cpu: { logical: 16 }, ramTotal: ram * G, ramFree: ram * G - 2 * G, unifiedMemory: false,
+    gpus: [{ index: 0, name: 'Fixture', backend: 'cuda', totalBytes: vram * G, freeBytes: vram * G - G / 4, freeKnown: true, display: false, busy: false, ...more }] });
+  const plan = planner.planTier(2, machine(12, 128), cfg, inv);
+  assert.equal(plan.ok, true, plan.reason);
+  assert.ok(plan.ctx >= 240000, String(plan.ctx));
+  assert.match(plan.placement, /system RAM/);
+  const args = planner.buildServerArgs(plan, { port: 1, apiKey: 'k', cfg, overrides: null }).join(' ');
+  assert.match(args, /-ngl 999 .*--n-cpu-moe 999 -b 4096 -ub 4096/);
+  const cost = planner.hostingCost(plan, cfg, inv);
+  assert.ok(cost.ram > 34 * G && cost.devices[0].bytes < 12 * G, 'charged to both pools');
+  assert.ok(planner.reserveHosting(machine(12, 128), cost, cfg));
+  assert.equal(planner.planTier(2, machine(6, 128), cfg, inv).expertSplit.batch, 512, 'a smaller card reads in smaller steps');
+  assert.equal(planner.planTier(2, machine(12, 24), cfg, inv).ok, false, 'the experts need the RAM');
+  assert.equal(planner.planTier(2, machine(12, 128, { busy: 'game', busyOwner: 'a game' }), cfg, inv).ok, false);
+  assert.equal(planner.planTier(2, machine(48, 128), cfg, inv).expertSplit, undefined, 'a card that holds it all does');
+  assert.equal(planner.planTier(2, machine(12, 128), { ...cfg, expertSplit: null }, inv).ok, false);
+});
+

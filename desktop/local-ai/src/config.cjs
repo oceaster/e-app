@@ -122,6 +122,10 @@ module.exports = {
     t3: { gpuFreeTotalBytes: 6 * GiB, ramBytes: 32 * GiB },
   },
 
+  // A mixture-of-experts model may keep its experts in system RAM: [{batch, deviceBytes}], best first.
+  // `deviceBytes` is what the card holds besides the conversation. null: the model has no experts.
+  expertSplit: null,
+
   // Advanced override only. 'auto' resolves from the machine; the plan always reports placement+why.
   tier1: { prefer: 'auto' }, // 'auto' | 'gpu' | 'cpu'
 

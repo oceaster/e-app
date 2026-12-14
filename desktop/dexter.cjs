@@ -14,14 +14,15 @@
 const { serverRequest } = require('./security.cjs');
 const { ON_DEMAND, settings, assess, measurements } = require('./dexter-hosting.cjs');
 
-const RESERVE_TOKENS = 1536;
-const MAX_REPLY_TOKENS = 1024;
+/** The longest reply: an eighth of the window, so a small model keeps room and a large one can work. */
+const replyTokens = contextTokens => Math.max(1024, Math.min(8192, Math.floor(contextTokens / 8)));
 /** How many tokens Dexter may think for at each effort the server can ask for. */
 const EFFORT_TOKENS = { off: 0, low: 512, high: 2048 };
 
 /** The thinking allowance for one turn: never more than a quarter of the model's context. */
 const thinkingTokens = (effort, contextTokens) =>
-  Math.min(Object.hasOwn(EFFORT_TOKENS, effort) ? EFFORT_TOKENS[effort] : 0, Math.floor(contextTokens / 4));
+  Math.min(effort === 'high' ? Math.max(EFFORT_TOKENS.high, replyTokens(contextTokens))
+    : Object.hasOwn(EFFORT_TOKENS, effort) ? EFFORT_TOKENS[effort] : 0, Math.floor(contextTokens / 4));
 
 /**
  * A token estimate that never undercounts English: about 3 bytes per token, where real text
@@ -49,7 +50,7 @@ function promptMessages(messages, contextTokens, tools) {
     if (message.role === 'tool' && !turn.some(m => m.tool_calls?.some(call => call.id === message.tool_call_id))) continue;
     turn.push(message);
   }
-  let budget = Math.max(0, contextTokens - RESERVE_TOKENS - (tools?.length ? tokens(JSON.stringify(tools)) : 0));
+  let budget = Math.max(0, contextTokens - replyTokens(contextTokens) - 512 - (tools?.length ? tokens(JSON.stringify(tools)) : 0));
   const latest = turns.at(-1) || [];
   let head = null;
   if (system) {
@@ -95,12 +96,14 @@ function localMessage(message) {
 }
 
 /** Run one completion on the local engine, passing each SSE `data:` payload to `onData`. */
-async function streamLocal(endpoint, messages, tools, thinking, signal, onData) {
+async function streamLocal(endpoint, messages, tools, { reply, thinking }, signal, onData) {
   const response = await fetch(endpoint.baseUrl + '/chat/completions', {
     method: 'POST',
     headers: { Authorization: 'Bearer ' + endpoint.apiKey, 'Content-Type': 'application/json' },
     body: JSON.stringify({
-      model: 'dexter', messages, stream: true, max_tokens: MAX_REPLY_TOKENS + thinking,
+      model: 'dexter', messages, stream: true, max_tokens: reply + thinking,
+      // A long conversation takes minutes to read: progress tells the server this desktop is still at work.
+      return_progress: true,
       ...(tools.length ? { tools } : {}),
       chat_template_kwargs: { enable_thinking: thinking > 0 },
       ...(thinking ? { thinking_budget_tokens: thinking } : {}),
@@ -476,7 +479,7 @@ function createDexterLink({ engine, models = {}, server, socket, deviceId, devic
     const respond = message => { if (requester === ws) send(message); };
     const abort = new AbortController();
     running.set(id, abort);
-    const signal = AbortSignal.any([abort.signal, AbortSignal.timeout(15 * 60_000)]);
+    const signal = AbortSignal.any([abort.signal, AbortSignal.timeout(60 * 60_000)]);
     // Each engine has one slot. Different engines can run independent turns.
     let leased = false;
     const turn = (modelTurns.get(modelId) || Promise.resolve()).then(async () => {
@@ -486,7 +489,8 @@ function createDexterLink({ engine, models = {}, server, socket, deviceId, devic
       const contextTokens = engines.get(modelId).status().contextTokens || 4096;
       const tools = Array.isArray(body?.tools) ? body.tools : [];
       const thinking = thinkingTokens(effort, contextTokens);
-      await streamLocal(endpoint, promptMessages(body?.messages, contextTokens - thinking, tools), tools, thinking, signal, data => {
+      await streamLocal(endpoint, promptMessages(body?.messages, contextTokens - thinking, tools), tools,
+        { reply: replyTokens(contextTokens), thinking }, signal, data => {
         if (!signal.aborted) respond({ type: 'chunk', id, data });
       });
       if (!signal.aborted) respond({ type: 'done', id });
