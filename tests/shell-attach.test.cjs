@@ -130,9 +130,7 @@ test('the client invents no second source of truth and no bar of its own', () =>
   for (const forbidden of ['setInterval', 'setTimeout', 'fetch(', 'requestAnimationFrame']) {
     assert.equal(module.includes(forbidden), false, `shell-attach.cjs must not poll or fetch (found ${forbidden})`);
   }
-  // ONE timer in the whole connected path, and it is the idle lock that already existed.
-  const timers = (read(MAIN).match(/setInterval\(/g) || []).length;
-  assert.equal(timers, 1, `main.cjs must keep its one interval (the idle lock), found ${timers}`);
+  assert.ok(!read(MAIN).includes('startIdleLock'), 'the server owns the idle policy');
   // The connected bar is the SERVER's document: the client has no markup for it.
   const html = read(path.join(ROOT, 'desktop', 'shell.html'));
   for (const serverSide of ['id="shell-bar"', 'id="shell-frame"', 'sf-right', 'sf-orb']) {

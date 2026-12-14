@@ -10,7 +10,6 @@ const {Instances}=require('./instances.cjs');
 const {createInstancePoller}=require('./instances-poll.cjs');
 const {loadServerPage,showingFile}=require('./navigation.cjs');
 const shellAttach=require('./shell-attach.cjs');
-const {IdleLock}=require('./idle-lock.cjs');
 const tailnet=require('./tailnet.cjs');
 const {LiveFeed}=require('./live-feed.cjs');
 const {BuildWatch}=require('./build-rev.cjs');
@@ -101,7 +100,7 @@ let accountsOrigin='';
 let lastInstanceRefresh=0;
 const INSTANCE_FOCUS_MIN_MS=10000;
 let activeSession=null;
-let idleLock=null,idleTimer=null,idleCookieListener=null,buildWatch=null;
+let buildWatch=null;
 //: The account's theme preference ('light'|'dark'|'system'|null), read from the account document
 //: and cached under the app's own config directory - see the theme block below and desktop/theme.cjs.
 let themePreference=null,themeRefreshAt=0,themeReading=null;
@@ -513,41 +512,6 @@ async function openServers(){
  publish({phase:'setup',view:'servers',title:'Your e-servers.',message:'Choose an e-server to connect to. Or create your own.',error:''});
  // THE CONNECTION STEPS ASIDE FOR THE CHOOSER (setupWindow() enforces it for every caller).
  setupWindow();await Promise.all([refreshServers(),refreshInstances(),refreshTailnet()]);
-}
-function stopIdleLock(){
- if(idleTimer)clearInterval(idleTimer);idleTimer=null;
- if(idleCookieListener&&activeSession)activeSession.cookies.removeListener('changed',idleCookieListener);
- idleCookieListener=null;idleLock=null;
-}
-function startIdleLock(current,ses,origin){
- stopIdleLock();
- const controller=new IdleLock({
-  lock:async()=>{
-   if(win!==current||current.isDestroyed())return;
-   dexter?.stop();
-   // Destroy the old document and its connections before dropping its PIN cookie.
-   current.webContents.stop();
-   await current.loadURL('about:blank');
-   await ses.cookies.remove(origin,'sec_session');
-   if(win!==current||current.isDestroyed()||idleLock!==controller)return;
-   idleCookieListener=(_event,cookie,_cause,removed)=>{
-    if(!removed&&cookie.name==='sec_session'&&cookie.value&&idleLock===controller){
-     ses.cookies.removeListener('changed',idleCookieListener);idleCookieListener=null;controller.authenticated();
-    }
-   };
-   ses.cookies.on('changed',idleCookieListener);
-   await loadServerPage(current,await startURL(current));
-  },
-  disconnect:async()=>{
-   if(win!==current)return;
-   dexter?.stop();
-   stopIdleLock();win=null;windowAccount=null;activeSession=null;
-   current.destroy();
-   if(company?.authorized())await openServers();
-  }
- });
- idleLock=controller;idleTimer=setInterval(()=>void controller.tick(),1000);
- current.once('closed',()=>{if(idleLock===controller)stopIdleLock();});
 }
 /**
  * Is there an e-server at this address? The service's own liveness answer (`/healthz`, the path
@@ -1196,7 +1160,7 @@ async function connect(){
  win.setMenu(null);win.setMenuBarVisibility(false);windowAccount=company.key();
  win.on('show',()=>onlyOneVisible(win));
  const current=win;
- startIdleLock(current,activeSession,config.server);startBuildWatch(current,activeSession,config.server);
+ startBuildWatch(current,activeSession,config.server);
  current.webContents.setWindowOpenHandler(({url})=>{void openExternal(url);return {action:'deny'};});
  current.webContents.on('will-attach-webview',event=>event.preventDefault());
  // THE CONNECTED WINDOW KEEPS ONE DOCUMENT (ticket 2ce8df20). Before the shell is attached a
@@ -1235,7 +1199,23 @@ async function connect(){
  current.webContents.on('render-process-gone',()=>{if(win===current)dexter?.stop();stopFeed('the renderer went away');publish({phase:'offline',title:'Your e-server view stopped',message:'Reconnect to restore the server view.',error:''});setupWindow();current.hide();});
  current.once('closed',()=>{if(win===current)dexter?.stop();});
  current.once('ready-to-show',()=>{boot('ready-to-show');if(!company.authorized()){current.hide();return;}closeChooser();if(!process.argv.includes('--hidden-to-tray'))showWindow(current);});
- current.webContents.on('before-input-event',(event,input)=>{if(input.type==='keyDown'&&(input.control||input.meta)&&input.key===','){event.preventDefault();changeServer();}});
+ function reportActivity(){
+  const now=Date.now();
+  if(win!==current||now-activity<300)return;
+  activity=now;
+  if(shellAttach.isShell(current.webContents.getURL(),config.server)){
+   void current.webContents.executeJavaScript("window.dispatchEvent(new Event('easter:session-activity'))").catch(()=>{});
+  }
+ }
+ current.webContents.on('before-input-event',(event,input)=>{
+  if(input.type==='keyDown'){
+   reportActivity();
+   if((input.control||input.meta)&&input.key===','){event.preventDefault();changeServer();}
+  }
+ });
+ current.webContents.on('before-mouse-event',(_event,mouse)=>{
+  if(mouse.type==='mouseDown'||mouse.type==='mouseWheel')reportActivity();
+ });
  current.on('close',event=>{if(!quitting&&tray){event.preventDefault();current.hide();}});
  // EVERY DOCUMENT OF THE CONNECTED WINDOW IS ONE PUBLISHING SESSION: started when it finishes
  // loading, ended before the next one starts, so a reload is a new socket and a new epoch.
@@ -1591,7 +1571,6 @@ ipcMain.handle('client:back-to-servers',async event=>{
  // nothing here can be reached from the setup window or from a frame the app did not load.
  ipcMain.handle('client:handoff',(event,next)=>{serverFrame(event);return bindCompanySession(next);});
  ipcMain.handle('client:signout',event=>{serverFrame(event);return endCompanySession();});
- ipcMain.on('client:activity',event=>{try{remote(event);activity=Date.now();idleLock?.activity();}catch{}});
  // ── the live user feed's three doors (desktop/live-feed.cjs, desktop/preload.cjs) ────────────
  // All three are `remote(event)`: only the connected server's own main frame, in this window, may
  // ask for this install's identity, put the permission question, or report what the feed is doing.

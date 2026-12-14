@@ -432,8 +432,6 @@ button:focus-visible { outline: 2px solid var(--build-ink); outline-offset: 1px;
    settle();
   }catch{}
  });
- let last=0;
- for(const kind of ['keydown','pointerdown','input'])window.addEventListener(kind,()=>{if(Date.now()-last>300){last=Date.now();ipcRenderer.send('client:activity');}},{capture:true,passive:true});
 }
 
 // Dexter's locked page in the Harness frame may start his model's download on this device; it
