@@ -111,8 +111,6 @@
 }
 .sf-bar .agent-pill[data-attention="error"]::after { background: #f85149; }
 /* An unread reply also lifts the mark, so the dot is not the only signal. */
-.sf-bar .agent-pill[data-attention="unread"]:not([data-state="running"]) { color: var(--sf-accent); }
-.sf-bar .agent-pill[data-attention="unread"]:not([data-state="running"]) .harness-outline { opacity: .9; }
 /* UNKNOWN: the poll could not read the instance. Dimmer than closed, and still. */
 .sf-bar .agent-pill[data-state="unknown"] .harness-outline,
 .sf-bar .swarm-pill[data-state="unknown"] .epsilon-outline { opacity: .3; }
@@ -267,6 +265,11 @@ body.shell-frame { height: 100dvh; }
 .sf-bar .sf-control[aria-current="page"] {
   background: var(--ec-accent-wash, transparent);
   color: var(--sf-accent);
+}
+/* Keep the selected tab's background while its activity icon uses its own state. */
+.sf-bar .sf-control:is(.agent-pill, .swarm-pill):not([data-state="running"]):not([data-state="queued"]),
+.sf-bar .sf-control.processes-pill:not([data-process-state="running"]) {
+  color: var(--sf-muted);
 }
 .sf-bar .web-account-nav {
   height: 32px;
