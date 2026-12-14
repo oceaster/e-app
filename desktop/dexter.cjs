@@ -11,6 +11,7 @@
 //   device -> server  {type:'state', model:{state, progress?}} | {type:'chunk', id, data}
 //                     | {type:'done', id} | {type:'error', id, message}
 //   server -> device  {type:'complete', id, body, modelId, effort} | {type:'cancel', id}
+//                     | {type:'expect', modelId}  (that model is wanted next: load it early)
 const { serverRequest } = require('./security.cjs');
 const { ON_DEMAND, settings, assess, measurements } = require('./dexter-hosting.cjs');
 
@@ -519,10 +520,19 @@ function createDexterLink({ engine, models = {}, server, socket, deviceId, devic
     modelTurns.set(modelId, turn);
   }
 
+  /** The server expects turns on this model next: load it now. A turn in progress is never cut off. */
+  function expect(modelId) {
+    if (running.size || !enabled(modelId) || modelState(modelId).state !== 'ready' || engines.get(modelId).endpoint()) return;
+    const signal = lifecycle.signal;
+    void acquire(modelId, signal).then(() => { leases.delete(modelId); wake(); })
+      .catch(error => { if (!signal.aborted) log.error('[Dexter] early load:', modelId, error.name); });
+  }
+
   function receive(raw) {
     let message;
     try { message = JSON.parse(String(raw)); } catch { return; }
-    if (message?.type === 'complete' && typeof message.id === 'string') complete(message.id, message.body, message.modelId, message.effort);
+    if (message?.type === 'expect' && engines.has(message.modelId)) expect(message.modelId);
+    else if (message?.type === 'complete' && typeof message.id === 'string') complete(message.id, message.body, message.modelId, message.effort);
     else if (message?.type === 'cancel') running.get(String(message.id))?.abort();
     else if (message?.type === 'dexnet') dexNet = true;
     else if (message?.type === 'registered') registration?.(message.ok === true);

@@ -134,6 +134,42 @@ test('the server is told how long a conversation each ready model holds, before 
   }
 });
 
+test('a model the server expects is loaded early, and never while a reply is running', async () => {
+  let finish;
+  const endpoint = await localEngine(['[DONE]'], new Promise(resolve => { finish = resolve; }));
+  const ws = fakeSocket();
+  const lite = engineWith({ installed: true, baseUrl: endpoint.baseUrl });
+  const pro = engineWith({ installed: true, baseUrl: endpoint.baseUrl });
+  const missing = engineWith({ installed: false, tiers: [{ tier: 1, installed: false }] });
+  const link = createDexterLink({ engine: lite, models: { pro, ultra: missing },
+    server: () => 'https://example.test', socket: () => ws, log: { error() {} } });
+  const expectModel = modelId => ws.emit('message', { data: JSON.stringify({ type: 'expect', modelId }) });
+  try {
+    link.start('cookie');
+    ws.emit('open');
+    await until(() => ws.sent.some(message => message.type === 'state' && message.models.pro?.state === 'ready'));
+    expectModel('ultra'); expectModel('nonsense');
+    expectModel('pro');
+    await until(() => pro.endpoint());
+    assert.ok(pro.endpoint());
+    assert.deepEqual([lite.started, missing.started], [[], []]);
+    ws.emit('message', { data: JSON.stringify({ type: 'complete', id: 'a', modelId: 'pro', body: { messages: [{ role: 'user', content: 'hi' }] } }) });
+    await until(() => endpoint.seen.length);
+    expectModel('lite');
+    await new Promise(resolve => setTimeout(resolve, 50));
+    assert.deepEqual([lite.started, !!pro.endpoint()], [[], true], 'the running reply keeps its model');
+    finish();
+    await until(() => ws.sent.some(message => message.type === 'done'));
+    expectModel('lite');
+    await until(() => lite.endpoint());
+    assert.ok(lite.endpoint(), 'the early load left nothing locked');
+  } finally {
+    finish();
+    link.stop();
+    endpoint.server.close();
+  }
+});
+
 test('a model download tells the window its progress, and that it ended', async () => {
   const told = [];
   const engine = engineWith({ installed: false, tiers: [{ tier: 1, installed: false }] });
