@@ -169,7 +169,20 @@ function createDexterLink({ engine, models = {}, server, socket, deviceId, devic
   const mode = () => hosting.mode === capability.mode ? hosting.mode : ON_DEMAND;
   const enabled = id => hosting.selected === null || hosting.selected.includes(id);
   const readyModels = () => [...engines.keys()].filter(id => modelState(id).state === 'ready');
-  const hardware = reclaim => measurements(engines, engine.probeHostingHardware, { reclaim });
+  // Every card in this desktop, for the settings page. Placement only ever sees the permitted ones.
+  let cards = [];
+  async function hardware(reclaim, gpus = hosting.gpus) {
+    const hw = await measurements(engines, engine.probeHostingHardware, { reclaim });
+    if (!hw) return hw;
+    cards = await Promise.all(hw.gpus.map(async gpu => ({
+      id: gpu.id, name: gpu.name, totalBytes: gpu.totalBytes, display: !!gpu.display,
+      supported: (await Promise.all([...engines.values()].map(local => local.supportsGpu?.(gpu) ?? true))).includes(true),
+    })));
+    return gpus === null ? hw : { ...hw, gpus: hw.gpus.filter(gpu => gpus.includes(gpu.id)) };
+  }
+  function applyGpus() {
+    for (const local of engines.values()) local.allowGpus?.(hosting.gpus);
+  }
 
   function allocate(work) {
     const result = placement.then(work);
@@ -318,6 +331,11 @@ function createDexterLink({ engine, models = {}, server, socket, deviceId, devic
     report();
   }
 
+  /** Give back cards that are no longer permitted. A model in the middle of a reply finishes first. */
+  async function releaseGpus() {
+    for (const id of idleModels()) if (engines.get(id).usesDisallowedGpu?.()) await stopIdle(id);
+  }
+
   function idleModels(except) {
     return [...engines].filter(([id, local]) => id !== except && !leases.has(id) && local.endpoint())
       .map(([id]) => id).sort((a, b) => (lastUsed.get(a) || 0) - (lastUsed.get(b) || 0));
@@ -381,6 +399,7 @@ function createDexterLink({ engine, models = {}, server, socket, deviceId, devic
         if (modelState(id).state !== 'ready') {
           throw Object.assign(Error('not ready'), { sentence: 'Dexter’s model is not downloaded on this device yet.' });
         }
+        await releaseGpus();
         const idle = idleModels(id);
         let endpoint;
         if (mode() === ON_DEMAND) {
@@ -416,6 +435,7 @@ function createDexterLink({ engine, models = {}, server, socket, deviceId, devic
       for (const id of idleModels()) {
         if (!enabled(id)) await stopIdle(id);
       }
+      await releaseGpus();
       if (running.size) return;
       if (mode() === ON_DEMAND) {
         for (const id of idleModels().slice(0, -1)) await stopIdle(id);
@@ -544,6 +564,7 @@ function createDexterLink({ engine, models = {}, server, socket, deviceId, devic
         lifecycle.abort();
         lifecycle = new AbortController();
         hosting = settings(readHosting?.(), engines);
+        applyGpus();
         capability = { mode: ON_DEMAND, cohort: null };
         for (const abort of running.values()) abort.abort();
         if (changedAccount) void allocate(async () => {
@@ -671,27 +692,34 @@ function createDexterLink({ engine, models = {}, server, socket, deviceId, devic
     },
     state: () => modelState('lite'),
     localModels: () => Object.fromEntries(states),
-    hostingStatus: () => ({ ...hosting, available: capability.mode, effective: mode() }),
+    hostingStatus: () => ({ ...hosting, available: capability.mode, effective: mode(),
+      cards: cards.map(card => ({ ...card, allowed: hosting.gpus === null || hosting.gpus.includes(card.id) })) }),
     async setHosting(value) {
       if (closed || ws?.readyState !== 1) throw Error('Connect to your e-server first');
       if (savingHosting) throw Error('Hosting settings are already being saved on this desktop');
       if (!value || ![ON_DEMAND, 'dynamic', 'parallel'].includes(value.mode)
           || (value.selected !== null && (!Array.isArray(value.selected)
-            || value.selected.length > engines.size || value.selected.some(id => !engines.has(id))))) {
+            || value.selected.length > engines.size || value.selected.some(id => !engines.has(id))))
+          || (value.gpus != null && (!Array.isArray(value.gpus) || value.gpus.length > 64
+            || value.gpus.some(id => typeof id !== 'string' || id.length > 200)))) {
         throw Error('Invalid DexNet hosting settings');
       }
       savingHosting = true;
       try {
-        const next = settings(value, engines);
+        // A page from before this setting does not send it: keep what is saved.
+        const next = settings({ ...value, gpus: value.gpus === undefined ? hosting.gpus : value.gpus }, engines);
         const expectedSession = session;
-        const nextCapability = await assess(engines, next.selected ?? readyModels(), await hardware(true));
+        const nextCapability = await assess(engines, next.selected ?? readyModels(), await hardware(true, next.gpus));
         if (session !== expectedSession) throw Error('The e-server connection changed');
         if (next.mode !== hosting.mode && next.mode !== ON_DEMAND && next.mode !== nextCapability.mode) {
           throw Error('This mode does not fit the selected models');
         }
         await saveHosting?.(next);
         if (session !== expectedSession) throw Error('The e-server connection changed');
+        if (String(next.gpus) !== String(hosting.gpus)) failed.clear();
         hosting = next;
+        applyGpus();
+        hostingBudget = null;
         capability = nextCapability;
         warmAfter.clear();
         if (warming) reconcilePending = true;

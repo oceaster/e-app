@@ -202,7 +202,7 @@ test('parallel hosting warms the selected models and streams from both at once',
     await link.setHosting({ mode: 'parallel', selected: null });
     await until(() => lite.endpoint() && pro.endpoint());
     assert.ok(lite.endpoint() && pro.endpoint(), 'both models warmed before a prompt');
-    assert.deepStrictEqual(saved, [{ mode: 'parallel', selected: null }]);
+    assert.deepStrictEqual(saved, [{ mode: 'parallel', selected: null, gpus: null }]);
 
     const ongoing = turn(ws, 'lite-active');
     await until(() => first.seen.length === 1);
@@ -433,7 +433,7 @@ test('deleting a model stops a background upgrade, reports it missing, and is re
     assert.deepStrictEqual(events, ['upgrade', 'aborted', 'removed q4'], 'nothing downloads it again');
     assert.equal(link.localModels().pro.state, 'missing');
     assert.equal(ws.sent.filter(m => m.type === 'state').at(-1).models.pro.state, 'missing');
-    assert.deepStrictEqual(saved, [{ mode: 'on-demand', selected: ['lite'] }]);
+    assert.deepStrictEqual(saved, [{ mode: 'on-demand', selected: ['lite'], gpus: null }]);
 
     const reply = turn(ws, 'busy');
     await until(() => local.seen.length === 1);
@@ -441,6 +441,49 @@ test('deleting a model stops a background upgrade, reports it missing, and is re
     assert.equal(link.localModels().lite.state, 'ready');
     release();
     assert.equal((await reply).type, 'done');
+  } finally {
+    release();
+    await link.stop();
+    local.server.close();
+  }
+});
+
+test('a card that is no longer allowed is released once the reply ends, and the choice is saved', async () => {
+  let release;
+  const hold = new Promise(resolve => { release = resolve; });
+  const local = await localEngine(['[DONE]'], hold);
+  const lite = engineWith({ installed: true, baseUrl: local.baseUrl });
+  const gpus = ['GPU-a', 'GPU-b'].map((id, index) => ({ id, index, name: 'Card ' + id, backend: 'cuda', totalBytes: 8, freeBytes: 8, freeKnown: true }));
+  lite.probeHostingHardware = async () => ({ ramTotal: 10, ramFree: 10, gpus });
+  lite.supportsGpu = async gpu => gpu.id !== 'GPU-b';
+  let allowed = null;
+  lite.allowGpus = ids => { allowed = ids; };
+  lite.usesDisallowedGpu = () => lite.endpoint() !== null && allowed !== null && !allowed.includes('GPU-a');
+  const saved = [];
+  const ws = fakeSocket();
+  const link = createDexterLink({ engine: lite, server: () => 'https://example.test', socket: () => ws,
+    readHosting: () => ({ mode: 'on-demand', selected: null, gpus: ['GPU-a', 'GPU-unplugged'] }),
+    saveHosting: async value => { saved.push(value); }, log: { error() {} } });
+  try {
+    link.start('cookie');
+    assert.deepEqual(allowed, ['GPU-a', 'GPU-unplugged'], 'the saved choice applies before anything starts');
+    ws.emit('open');
+    await until(() => link.hostingStatus().cards.length === 2 && link.state().state === 'ready');
+    assert.deepEqual(link.hostingStatus().cards.map(card => [card.id, card.allowed, card.supported]),
+      [['GPU-a', true, true], ['GPU-b', false, false]]);
+    const reply = turn(ws, 'on the card');
+    await until(() => local.seen.length === 1);
+    await link.setHosting({ mode: 'on-demand', selected: null });
+    assert.deepEqual(saved.at(-1).gpus, ['GPU-a', 'GPU-unplugged'], 'an older page leaves the choice alone');
+    await link.setHosting({ mode: 'on-demand', selected: null, gpus: [] });
+    assert.deepEqual(saved.at(-1).gpus, []);
+    await new Promise(resolve => setTimeout(resolve, 30));
+    assert.equal(lite.stopped, undefined, 'the reply is not cut off');
+    release();
+    assert.equal((await reply).type, 'done');
+    await until(() => lite.stopped === 1);
+    assert.equal(lite.stopped, 1);
+    await assert.rejects(link.setHosting({ mode: 'on-demand', selected: null, gpus: [7] }), /Invalid/);
   } finally {
     release();
     await link.stop();

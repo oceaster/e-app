@@ -5,7 +5,9 @@ const ON_DEMAND = 'on-demand';
 function settings(value, engines) {
   const mode = ['parallel', 'dynamic'].includes(value?.mode) ? value.mode : ON_DEMAND;
   const selected = Array.isArray(value?.selected) ? [...new Set(value.selected.filter(id => engines.has(id)))] : null;
-  return { mode, selected };
+  // The cards this desktop may use, by id. null is every card; an empty list is the processor only.
+  const gpus = Array.isArray(value?.gpus) ? [...new Set(value.gpus.filter(id => typeof id === 'string'))] : null;
+  return { mode, selected, gpus };
 }
 
 // Search the four-model catalog across installed CPU/GPU placements. Each step spends from the

@@ -420,6 +420,8 @@ function mergeGpus({ primary = [], macGpus = [], vulkanDevices = [], winControll
     gpu.busy = gpu.busy || false;
     gpu.busyOwner = gpu.busyOwner || '';
     if (gpu.freeBytes == null && gpu.freeKnown == null) gpu.freeKnown = false;
+    // What a saved setting names a card by. The uuid follows the card between slots.
+    gpu.id = gpu.uuid || `${gpu.backend}:${gpu.index}:${gpu.name}`;
   }
   return gpus;
 }

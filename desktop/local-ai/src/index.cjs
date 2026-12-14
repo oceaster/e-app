@@ -135,6 +135,10 @@ function createLocalAI({ app, ipcMain, BrowserWindow, config = {}, manifest, man
   const vulkanMemo = exec || probe ? {} : machineVulkan;
   const probeHardware = () => detect({ cfg, vulkanMemo, ...(exec ? { exec } : {}), ...(probe || {}) });
   const cfg = merge(defaults, config);
+  // The cards a person lets the engine use, by id; null is every card. Only planning sees this:
+  // the machine's own description keeps every card.
+  let allowedGpus = null;
+  const permitted = hw => allowedGpus === null ? hw : { ...hw, gpus: hw.gpus.filter(gpu => allowedGpus.includes(gpu.id)) };
   // NOTHING HERE IS NAMED FOR WHAT IT IS. A person can open their own AppData / Application Support
   // folder, so the engine's directory, cache, pidfile and log are opaque and short: `e1` is the local
   // engine, and the file names say nothing about what runs inside it. (The ticket's rule, and the
@@ -247,7 +251,19 @@ function createLocalAI({ app, ipcMain, BrowserWindow, config = {}, manifest, man
   }
 
   const api = {
-    planningHardware: () => probeHardware().then(withOwnVramBack),
+    planningHardware: () => probeHardware().then(withOwnVramBack).then(permitted),
+    allowGpus(ids) { allowedGpus = ids; },
+    /** Whether the running engine holds a card it may no longer use. Unknown cards count as held. */
+    usesDisallowedGpu() {
+      const plan = runtime.plan;
+      if (allowedGpus === null || !api.endpoint() || !plan?.gpus?.length) return false;
+      return !plan.gpuIds || plan.gpuIds.some(id => !allowedGpus.includes(id));
+    },
+    /** Whether this build has an engine for a card. */
+    async supportsGpu(gpu) {
+      const storeNow = await storeOrNull();
+      return !!storeNow && hardwareForPacks({ gpus: [gpu] }, storeNow).gpus.length > 0;
+    },
     probeHostingHardware: probeHardware,
     hostingPid: () => runtime.pid,
     async hostingAllocation() {
@@ -321,11 +337,13 @@ function createLocalAI({ app, ipcMain, BrowserWindow, config = {}, manifest, man
         signal?.throwIfAborted();
         const storeNow = await getStore();
         await runtime.stop();                     // measure free VRAM WITHOUT our own engine
-        const hw = ctxOwner?.hostingPlan ? await ctxOwner.hostingHardware() : await probeHardware();
+        const hw = permitted(ctxOwner?.hostingPlan ? await ctxOwner.hostingHardware() : await probeHardware());
         signal?.throwIfAborted();
         lastHw = hw;
-        const plan = ctxOwner?.hostingPlan?.plan
+        const planned = ctxOwner?.hostingPlan?.plan
           ?? planTier(Number(tier), hardwareForPacks(hw, storeNow), cfg, storeNow.inventory());
+        const plan = planned.gpus?.length ? { ...planned, gpuIds: planned.gpus.map(index =>
+          hw.gpus.find(gpu => gpu.index === index && gpu.backend === planned.backend)?.id) } : planned;
         if (!plan.ok) throw new Error(`Tier ${tier} is not available on this computer: ${plan.reason}`);
         if (ctxOwner?.hostingPlan && !reserveHosting(hw, ctxOwner.hostingPlan.cost, cfg)) {
           throw Error('The desktop no longer has enough free memory for this hosting plan');
@@ -370,7 +388,7 @@ function createLocalAI({ app, ipcMain, BrowserWindow, config = {}, manifest, man
      */
     async install(tier, { signal, hardware } = {}) {
       const storeNow = await getStore();
-      const hw = hardware ?? withOwnVramBack(await probeHardware());
+      const hw = permitted(hardware ?? withOwnVramBack(await probeHardware()));
       lastHw = hw;
       const plan = planTier(Number(tier), hardwareForPacks(hw, storeNow), cfg, storeNow.inventory());
       if (!plan.ok) throw new Error(`Tier ${tier} is not available on this computer: ${plan.reason}`);
