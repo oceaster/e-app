@@ -220,4 +220,3 @@ test('experts in system RAM: a small card holds the long conversation, and the w
   assert.equal(planner.planTier(2, machine(48, 128), cfg, inv).expertSplit, undefined, 'a card that holds it all does');
   assert.equal(planner.planTier(2, machine(12, 128), { ...cfg, expertSplit: null }, inv).ok, false);
 });
-

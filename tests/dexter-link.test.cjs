@@ -42,7 +42,7 @@ async function localEngine(lines, beforeReply = Promise.resolve()) {
 function engineWith({ installed, baseUrl, tiers = [{ tier: 1, installed: true }], startFails = [] }) {
   const engine = {
     notes: [], started: [], installs: [], running: null,
-    capabilities: async () => ({ tiers: tiers.map(t => ({ tier: t.tier, available: true,
+    capabilities: async () => ({ tiers: tiers.map(t => ({ tier: t.tier, available: true, contextTokens: t.contextTokens,
       download: { state: 'ready', engineBytes: t.installed ? 0 : 500, modelBytes: 0 } })) }),
     modelDownloadBytes: async () => (installed ? 0 : 1000),
     endpoint: () => (baseUrl && engine.running !== null ? { baseUrl, apiKey: 'local' } : null),
@@ -105,6 +105,29 @@ test('each effort becomes a thinking allowance, and a server that names none get
     assert.deepEqual(endpoint.seen.map(body => [body.chat_template_kwargs.enable_thinking,
       body.thinking_budget_tokens, body.max_tokens]),
     [[false, undefined, 1024], [false, undefined, 1024], [true, 512, 1536], [true, 2048, 3072], [false, undefined, 1024]]);
+  } finally {
+    link.stop();
+    endpoint.server.close();
+  }
+});
+
+test('the server is told how long a conversation each ready model holds, before and after it loads', async () => {
+  const endpoint = await localEngine(['{"choices":[{"delta":{"content":"Hi"}}]}', '[DONE]']);
+  const ws = fakeSocket();
+  const link = createDexterLink({ engine: engineWith({ installed: true, baseUrl: endpoint.baseUrl,
+    tiers: [{ tier: 2, installed: true, contextTokens: 131072 }] }),
+  server: () => 'https://example.test', socket: () => ws, log: { error() {} } });
+  const reported = () => ws.sent.filter(message => message.type === 'state').at(-1)?.model;
+  try {
+    link.start('cookie');
+    ws.emit('open');
+    await until(() => reported()?.state === 'ready');
+    assert.deepEqual(reported(), { state: 'ready', contextTokens: 131072 });
+    ws.emit('message', { data: JSON.stringify({ type: 'complete', id: 'a', body: { messages: [{ role: 'user', content: 'hi' }] } }) });
+    await until(() => reported().loaded);
+    assert.deepEqual(reported(), { state: 'ready', loaded: true, contextTokens: 8192 }, 'a running model says what it really got');
+    await until(() => ws.sent.some(message => message.type === 'done'));
+    assert.equal(endpoint.seen[0].return_progress, true);
   } finally {
     link.stop();
     endpoint.server.close();

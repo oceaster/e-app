@@ -139,6 +139,8 @@ const WARM_RETRY_MS = 30 * 60_000;
 function createDexterLink({ engine, models = {}, server, socket, deviceId, deviceName, readHosting, saveHosting, onDownload, log = console }) {
   const engines = new Map(Object.entries({ lite: engine, ...models }));
   const states = new Map([...engines.keys()].map(id => [id, { state: 'missing' }]));
+  // What each model's best installed placement can hold, in tokens.
+  const windows = new Map();
   const modelState = id => states.get(id) || { state: 'unsupported' };
   let ws = null;
   let retry = null;
@@ -213,10 +215,18 @@ function createDexterLink({ engine, models = {}, server, socket, deviceId, devic
   function send(value) {
     if (ws && ws.readyState === 1) ws.send(JSON.stringify(value));
   }
+  /** A ready model as the server sees it: whether it is loaded and how long a conversation it holds. */
+  function offer(id, state) {
+    if (state.state !== 'ready') return state;
+    const local = engines.get(id);
+    const loaded = !!local.endpoint();
+    const contextTokens = (loaded && local.status().contextTokens)
+      || (mode() !== ON_DEMAND && capability.cohort?.get(id)?.plan.ctx) || windows.get(id);
+    return { ...state, ...(loaded ? { loaded } : {}), ...(contextTokens ? { contextTokens } : {}) };
+  }
   function report() {
     const offered = Object.fromEntries([...states].map(([id, state]) => [
-      id, !enabled(id) ? { state: 'missing' } :
-        state.state === 'ready' && engines.get(id).endpoint() ? { ...state, loaded: true } : state,
+      id, enabled(id) ? offer(id, state) : { state: 'missing' },
     ]));
     send({ type: 'state', model: offered.lite, models: offered, efforts: Object.keys(EFFORT_TOKENS) });
   }
@@ -257,6 +267,7 @@ function createDexterLink({ engine, models = {}, server, socket, deviceId, devic
           if (modelId === downloadingModel) continue;
           const bytes = await local.modelDownloadBytes(quant(modelId));
           if (modelId === downloadingModel) continue;
+          windows.set(modelId, installed[0]?.contextTokens);
           states.set(modelId, {
             state: local.endpoint() || (installed.length && bytes === 0) ? 'ready'
               : offered.length ? 'missing' : 'unsupported',
