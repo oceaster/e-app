@@ -1,8 +1,8 @@
 'use strict';
 // DEXTER'S MODEL, ANSWERED BY THIS DEVICE.
 //
-// His conversation is an ordinary Agent Harness conversation stored on the e-server, one per
-// person, shown by the same view as every agent. Only his model runs here: this module keeps one
+// His conversation is one Agent Harness conversation on the e-server, shared by everyone there
+// like every agent's. Only his model runs here, and it may answer any of them: this module keeps one
 // socket open to the server (`/api/dexter/device`, authenticated by the app's own session cookie),
 // tells it whether the model is downloaded, and answers each `complete` request by running the
 // local engine and streaming its `data:` payloads back. No transcript is kept on this device.

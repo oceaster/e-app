@@ -1,7 +1,6 @@
-Choose which Dexter models your desktop runs.
+Dexter Ultra Max runs on your desktop, and Dexter remembers much longer conversations.
 
-- Download more Dexter models from Configure, then DexNet: Lite, Pro, Ultra and Ultra-Max, when your computer can run them.
-- Choose which downloaded models your desktop offers, and how it hosts them: one at a time, or several together when they fit in memory.
-- Delete a downloaded model to free its disk space.
-- Server workspaces and agent views open list-first on narrow windows.
-- Files handed over by an agent open in File Storage.
+- Ultra Max starts and answers on computers that can run it. It can keep part of the model in system memory beside a 12 GB graphics card.
+- Pro, Ultra and Ultra Max hold as long a conversation as your computer has room for, up to 262,144 tokens.
+- Choose which graphics cards Dexter may use on each desktop, from Configure, then DexNet.
+- Your desktop loads the model your server expects next, so the first reply starts sooner.
