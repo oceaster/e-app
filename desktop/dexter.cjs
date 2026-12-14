@@ -10,12 +10,18 @@
 // Protocol (the server's core/dexter_devices.py owns it):
 //   device -> server  {type:'state', model:{state, progress?}} | {type:'chunk', id, data}
 //                     | {type:'done', id} | {type:'error', id, message}
-//   server -> device  {type:'complete', id, body} | {type:'cancel', id}
+//   server -> device  {type:'complete', id, body, modelId, effort} | {type:'cancel', id}
 const { serverRequest } = require('./security.cjs');
 const { ON_DEMAND, settings, assess, measurements } = require('./dexter-hosting.cjs');
 
 const RESERVE_TOKENS = 1536;
 const MAX_REPLY_TOKENS = 1024;
+/** How many tokens Dexter may think for at each effort the server can ask for. */
+const EFFORT_TOKENS = { off: 0, low: 512, high: 2048 };
+
+/** The thinking allowance for one turn: never more than a quarter of the model's context. */
+const thinkingTokens = (effort, contextTokens) =>
+  Math.min(Object.hasOwn(EFFORT_TOKENS, effort) ? EFFORT_TOKENS[effort] : 0, Math.floor(contextTokens / 4));
 
 /**
  * A token estimate that never undercounts English: about 3 bytes per token, where real text
@@ -89,14 +95,15 @@ function localMessage(message) {
 }
 
 /** Run one completion on the local engine, passing each SSE `data:` payload to `onData`. */
-async function streamLocal(endpoint, messages, tools, signal, onData) {
+async function streamLocal(endpoint, messages, tools, thinking, signal, onData) {
   const response = await fetch(endpoint.baseUrl + '/chat/completions', {
     method: 'POST',
     headers: { Authorization: 'Bearer ' + endpoint.apiKey, 'Content-Type': 'application/json' },
     body: JSON.stringify({
-      model: 'dexter', messages, stream: true, max_tokens: MAX_REPLY_TOKENS,
+      model: 'dexter', messages, stream: true, max_tokens: MAX_REPLY_TOKENS + thinking,
       ...(tools.length ? { tools } : {}),
-      chat_template_kwargs: { enable_thinking: false },
+      chat_template_kwargs: { enable_thinking: thinking > 0 },
+      ...(thinking ? { thinking_budget_tokens: thinking } : {}),
     }),
     redirect: 'error',
     signal,
@@ -123,7 +130,7 @@ async function streamLocal(endpoint, messages, tools, signal, onData) {
  * The link. `socket(url, cookie)` opens an authenticated WebSocket (main.cjs's feedSocket); `server()`
  * names the connected e-server or '' when there is none.
  */
-function createDexterLink({ engine, models = {}, server, socket, deviceId, deviceName, readHosting, saveHosting, log = console }) {
+function createDexterLink({ engine, models = {}, server, socket, deviceId, deviceName, readHosting, saveHosting, onDownload, log = console }) {
   const engines = new Map(Object.entries({ lite: engine, ...models }));
   const states = new Map([...engines.keys()].map(id => [id, { state: 'missing' }]));
   const modelState = id => states.get(id) || { state: 'unsupported' };
@@ -190,7 +197,7 @@ function createDexterLink({ engine, models = {}, server, socket, deviceId, devic
       id, !enabled(id) ? { state: 'missing' } :
         state.state === 'ready' && engines.get(id).endpoint() ? { ...state, loaded: true } : state,
     ]));
-    send({ type: 'state', model: offered.lite, models: offered });
+    send({ type: 'state', model: offered.lite, models: offered, efforts: Object.keys(EFFORT_TOKENS) });
   }
 
   // TIERS, BEST FIRST. A tier the manifest can serve here is `offered`; one whose engine and model
@@ -434,7 +441,7 @@ function createDexterLink({ engine, models = {}, server, socket, deviceId, devic
     });
   }
 
-  function complete(id, body, modelId = 'lite') {
+  function complete(id, body, modelId = 'lite', effort = 'off') {
     if (running.has(id)) return;
     if (warmingModel !== modelId) warmAbort?.abort();
     const requester = ws;
@@ -450,7 +457,8 @@ function createDexterLink({ engine, models = {}, server, socket, deviceId, devic
       leased = true;
       const contextTokens = engines.get(modelId).status().contextTokens || 4096;
       const tools = Array.isArray(body?.tools) ? body.tools : [];
-      await streamLocal(endpoint, promptMessages(body?.messages, contextTokens, tools), tools, signal, data => {
+      const thinking = thinkingTokens(effort, contextTokens);
+      await streamLocal(endpoint, promptMessages(body?.messages, contextTokens - thinking, tools), tools, thinking, signal, data => {
         if (!signal.aborted) respond({ type: 'chunk', id, data });
       });
       if (!signal.aborted) respond({ type: 'done', id });
@@ -471,7 +479,7 @@ function createDexterLink({ engine, models = {}, server, socket, deviceId, devic
   function receive(raw) {
     let message;
     try { message = JSON.parse(String(raw)); } catch { return; }
-    if (message?.type === 'complete' && typeof message.id === 'string') complete(message.id, message.body, message.modelId);
+    if (message?.type === 'complete' && typeof message.id === 'string') complete(message.id, message.body, message.modelId, message.effort);
     else if (message?.type === 'cancel') running.get(String(message.id))?.abort();
     else if (message?.type === 'dexnet') dexNet = true;
     else if (message?.type === 'registered') registration?.(message.ok === true);
@@ -566,6 +574,7 @@ function createDexterLink({ engine, models = {}, server, socket, deviceId, devic
       downloadingModel = modelId;
       downloading = (async () => {
         states.set(modelId, { state: 'downloading', progress: 0 });
+        onDownload?.(0);
         report();
         try {
           const snapshot = await hardware(true) ?? undefined;
@@ -581,6 +590,7 @@ function createDexterLink({ engine, models = {}, server, socket, deviceId, devic
           await refreshing;
           downloading = null;
           downloadingModel = null;
+          onDownload?.(null);
           await refresh();
         }
       })();
@@ -644,7 +654,9 @@ function createDexterLink({ engine, models = {}, server, socket, deviceId, devic
       // The model's progress is the download a person waits for; an engine pack arriving in the
       // background behind a ready model is not, so it never turns a ready Dexter into a progress bar.
       if (kind === 'model' && downloadingModel === modelId && total > 0) {
-        states.set(modelId, { state: 'downloading', progress: Math.min(1, received / total) });
+        const progress = Math.min(1, received / total);
+        states.set(modelId, { state: 'downloading', progress });
+        onDownload?.(progress);
         report();
       }
     },

@@ -1667,6 +1667,7 @@ ipcMain.handle('client:back-to-servers',async event=>{
   deviceId:(await device()).id,
   deviceName:label(),
   socket:(url,cookie)=>feedSocket(cookie)(url),
+  onDownload:progress=>{if(win&&!win.isDestroyed())win.webContents.send('dexter:download-progress',progress);},
   readHosting:()=>config.dexterHosting?.[windowAccount],
   saveHosting:async value=>{
    const previous=config.dexterHosting;

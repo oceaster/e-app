@@ -85,6 +85,53 @@ test('setup waits for a DexNet registration acknowledgement and supports older s
   }
 });
 
+test('each effort becomes a thinking allowance, and a server that names none gets no thinking', async () => {
+  const delta = JSON.stringify({ choices: [{ delta: { content: 'Hi' } }] });
+  const endpoint = await localEngine([delta, '[DONE]']);
+  const ws = fakeSocket();
+  const link = createDexterLink({ engine: engineWith({ installed: true, baseUrl: endpoint.baseUrl }),
+    server: () => 'https://example.test', socket: () => ws, log: { error() {} } });
+  try {
+    link.start('cookie');
+    ws.emit('open');
+    await until(() => link.state().state === 'ready');
+    assert.deepEqual(ws.sent.find(message => message.type === 'state').efforts, ['off', 'low', 'high']);
+    for (const effort of [undefined, 'off', 'low', 'high', 'constructor']) {
+      const id = 'turn ' + effort;
+      ws.emit('message', { data: JSON.stringify({ type: 'complete', id, modelId: 'lite', effort,
+        body: { messages: [{ role: 'user', content: 'hi' }] } }) });
+      await until(() => ws.sent.some(message => message.type === 'done' && message.id === id));
+    }
+    assert.deepEqual(endpoint.seen.map(body => [body.chat_template_kwargs.enable_thinking,
+      body.thinking_budget_tokens, body.max_tokens]),
+    [[false, undefined, 1024], [false, undefined, 1024], [true, 512, 1536], [true, 2048, 3072], [false, undefined, 1024]]);
+  } finally {
+    link.stop();
+    endpoint.server.close();
+  }
+});
+
+test('a model download tells the window its progress, and that it ended', async () => {
+  const told = [];
+  const engine = engineWith({ installed: false, tiers: [{ tier: 1, installed: false }] });
+  const ws = fakeSocket();
+  const link = createDexterLink({ engine, server: () => 'https://example.test', socket: () => ws,
+    onDownload: progress => told.push(progress), log: { error() {} } });
+  const install = engine.install;
+  engine.install = async tier => {
+    link.progress({ kind: 'engine', received: 1, total: 2 });
+    link.progress({ kind: 'model', received: 42, total: 100 });
+    return install(tier);
+  };
+  try {
+    link.start('cookie');
+    ws.emit('open');
+    await link.download();
+    link.progress({ kind: 'model', received: 50, total: 100 });
+    assert.deepEqual(told, [0, 0.42, null]);
+  } finally { link.stop(); }
+});
+
 test('a queued model switch waits until the previous model finishes streaming', async () => {
   let release;
   const hold = new Promise(resolve => { release = resolve; });

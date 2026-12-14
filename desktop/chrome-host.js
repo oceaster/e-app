@@ -251,8 +251,22 @@ phone.addEventListener("change",function(){
  mobileCommand(active,"sync");
 });
 
+/* The pill covers three waits: a Dexter model downloading to this desktop, the window opening a
+   page, and the page on screen saying it is busy. A download names itself, with its percentage. */
+var opening=false;
+var downloadProgress=null;
+function paintLoading(){
+ if(!loadingIndicator)return;
+ var downloading=downloadProgress!==null;
+ /* Every percent would otherwise be read aloud. */
+ loadingIndicator.setAttribute("aria-live",downloading?"off":"polite");
+ loadingIndicator.querySelector("#shell-loading-label").textContent=
+  downloading?"Downloading ("+Math.round(downloadProgress*100)+"%)…":"Loading…";
+ loadingIndicator.hidden=!(downloading||opening||Boolean(active&&active.busy&&!active.node.hidden));
+}
 function setLoading(on){
- if(loadingIndicator)loadingIndicator.hidden=!on;
+ opening=on;
+ paintLoading();
  if(on)content.setAttribute("aria-busy","true");
  else{
   content.removeAttribute("aria-busy");
@@ -442,7 +456,7 @@ function loadDestination(route,label,href,source,storageFragment){
  var entry={node:node,id:++sequence,token:randomToken(),route:route,key:key,label:label,switchable:false};
  var request={kind:"load",entry:entry,route:route,source:source,storageFragment:storageFragment};
  pending=request;
- node.addEventListener("load",function(){bindMobileFrameLinks(entry);});
+ node.addEventListener("load",function(){entry.busy=false;paintLoading();bindMobileFrameLinks(entry);});
  node.src=frameAddress(entry,href).href;
  request.timer=setTimeout(function(){if(pending===request)fail(route,0,true);},TIMEOUT_MS);
  content.append(node);
@@ -492,6 +506,13 @@ window.addEventListener("message",function(event){
  if(event.origin!==SERVER_ORIGIN)return;
  var data=event.data;
  if(!data||typeof data!=="object")return;
+ if(data.source==="easter-harness"&&data.type==="busy"){
+  var sender=[active].concat(Array.from(resident.values())).find(function(candidate){
+   return candidate&&event.source===candidate.node.contentWindow;
+  });
+  if(sender){sender.busy=data.busy===true;paintLoading();}
+  return;
+ }
  var candidates=[pending&&pending.entry,active].concat(Array.from(resident.values()));
  var entry=candidates.find(function(candidate){
   return candidate&&event.source===candidate.node.contentWindow&&
@@ -920,6 +941,13 @@ var ROW_SURFACES={
  accounts:{href:"/account",label:"Linked Accounts",route:"account-linked"},
  settings:{href:"/system",label:"Settings",route:"settings"}
 };
+window.addEventListener("message",function(event){
+ /* Only this window's own preload speaks for the desktop; a framed page cannot. */
+ if(event.source!==window||!event.data||event.data.type!=="e-app:download")return;
+ var value=event.data.progress;
+ downloadProgress=typeof value==="number"&&value>=0&&value<=1?value:null;
+ paintLoading();
+});
 window.addEventListener("message",function(event){
  var data=event.data;
  if(!data||typeof data!=="object"||data.type!=="e-app:chrome-row")return;

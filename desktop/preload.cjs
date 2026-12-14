@@ -149,6 +149,7 @@ if(location.protocol==='file:'||chromeDocument){
  // what owns the frame and its navigation state (and what keeps a nav from loading this document).
  // The sign-out crosses as the app's own IPC, unchanged. contextIsolation stays on, the renderer
  // never sees the Company session, and the CSP of the chrome is not widened for any of it.
+ ipcRenderer.on('dexter:download-progress',(_event,progress)=>window.postMessage({type:'e-app:download',progress},'*'));
  contextBridge.exposeInMainWorld('eServerChrome',{
   profile:()=>window.postMessage({type:'e-app:chrome-row',surface:'profile'},'*'),
   accounts:()=>window.postMessage({type:'e-app:chrome-row',surface:'accounts'},'*'),
