@@ -33,7 +33,7 @@ for (const need of ['linux-x64-b0', 'linux-x64-b1', 'win32-x64-b0', 'win32-x64-b
   if (!variants.includes(need)) throw Error(`the run did not produce ${need}`);
 }
 fs.writeFileSync(path.join(assetsDir, 'engine-packs.json'), JSON.stringify({ release, engine, cuda, packs }, null, 2) + '\n');
-fs.writeFileSync(path.join(assetsDir, 'NOTES.md'), `Dexter's engine packs: Dory fork ${engine.slice(0, 10)}, CUDA ${cuda}.\n\n`
+fs.writeFileSync(path.join(assetsDir, 'NOTES.md'), `Dexter's engine packs: llama.cpp ${engine.slice(0, 10)}, CUDA ${cuda}.\n\n`
   + `Built by .github/workflows/dexter-engine.yml from pinned sources (scripts/build-dexter-engine.cjs). `
   + `Not an app release: e-app installers are on the client-v* releases.\n\n`
   + variants.map(v => `- ${v}: ${packs[v].files.map(f => `${f.name} (${(f.size / 1048576).toFixed(1)} MB)`).join(', ')}`).join('\n') + '\n');

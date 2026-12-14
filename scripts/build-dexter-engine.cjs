@@ -1,7 +1,7 @@
 'use strict';
 // DEXTER'S ENGINE PACKS, BUILT FROM PINNED SOURCES ONLY.
 //
-//   node scripts/build-dexter-engine.cjs --backend cpu|cuda --out <dir>
+//   node scripts/build-dexter-engine.cjs --backend cpu|cuda [--engine dory|upstream] --out <dir>
 //
 // Writes <out>/<variant>/ (the pack's files) and <out>/<variant>.pack.json ({variant, files:[{name,
 // size, sha256}]}). `.github/workflows/dexter-engine.yml` runs it once per engine pin and publishes
@@ -12,6 +12,9 @@
 //  * The engine is NVIDIA's Dory fork of llama.cpp at one commit. Upstream has no Dory yet: its
 //    support is ggml-org/llama.cpp#30306, by the fork's author, open and awaiting review. When it
 //    merges, ENGINE moves to an upstream commit and nothing else here changes.
+//  * Ultra Max runs on upstream llama.cpp at its own commit: his file uses the merged qwen4exp
+//    tensors and the qwen4 tokenizer, which are newer than the Dory fork. Once upstream has Dory,
+//    one pin serves every model again.
 //  * CUDA is the toolkit's 12.9.1 redistributable archives, each checked against NVIDIA's own
 //    manifest, whose hash is pinned here. 12.9 is the final 12.x: it reaches the widest range of
 //    drivers and GPUs (13.x needs driver 580+ and drops pre-Turing cards). Measured on Owen's RTX
@@ -28,7 +31,10 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 
-const ENGINE = { repo: 'https://github.com/brianchmielNV/llama.cpp.git', build: '98a74c97ea09ac72f6ceda1559808fc0a2f447ce' };
+const ENGINES = {
+  dory: { repo: 'https://github.com/brianchmielNV/llama.cpp.git', build: '98a74c97ea09ac72f6ceda1559808fc0a2f447ce' },
+  upstream: { repo: 'https://github.com/ggml-org/llama.cpp.git', build: '77e37107f83fe5f03ec103d2b0dbb3e29a101185' },
+};
 const CUDA = {
   version: '12.9.1',
   manifestSha256: '8335301010b0023ee1ff61eb11e2600ca62002d76780de4089011ad77e0c7630',
@@ -43,6 +49,8 @@ const args = Object.fromEntries(process.argv.slice(2).reduce((pairs, value, i, a
   value.startsWith('--') ? [...pairs, [value.slice(2), all[i + 1]]] : pairs, []));
 const backend = args.backend;
 if (!BACKEND_ID[backend]) throw Error('--backend must be cpu or cuda');
+const ENGINE = ENGINES[args.engine || 'dory'];
+if (!ENGINE) throw Error('--engine must be dory or upstream');
 const out = path.resolve(args.out || 'engine-packs');
 const variant = `${process.platform}-${process.arch}-${BACKEND_ID[backend]}`;
 const work = fs.mkdtempSync(path.join(os.tmpdir(), 'dexter-engine-'));
