@@ -1651,7 +1651,7 @@ ipcMain.handle('client:back-to-servers',async event=>{
   if(!checkpoint)continue;
   const context={0:8192,1:8192,2:8192,3:8192};
   qwenEngines[modelId]=createLocalAI({
-   app,manifest:{engine:{...dexterPack.engine,family,overrides:null},models:{[quant]:checkpoint}},
+   app,manifest:{engine:{...(dexterPack.modelEngines?.[quant]??dexterPack.engine),family,overrides:null},models:{[quant]:checkpoint}},
    bundledRoot,wireIpc:false,debug:DEBUG_MODE,runtimeId:modelKey,
    onProgress:progress=>dexter?.progress(progress,modelId),
    config:{

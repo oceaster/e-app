@@ -15,6 +15,12 @@ const ENGINE_PACKS = {
   url: 'https://github.com/oceaster/e-app/releases/download/dexter-engine-98a74c97ea-cu1291-1/engine-packs.json',
   sha256: 'eb872039974f29018b6d83f27f0cd49939b8a7482a92037f48576fb9abb869d4',
 };
+// Ultra Max's own engine: upstream llama.cpp, newer than the Dory fork (scripts/build-dexter-engine.cjs).
+// Its packs are all downloaded, the CPU one included, so the installer carries one engine.
+const ULTRA_MAX_PACKS = {
+  url: 'https://github.com/oceaster/e-app/releases/download/dexter-engine-77e37107f8-cu1291-1/engine-packs.json',
+  sha256: null, // set from the published release
+};
 const modelRevision = 'df53755cb8741843af8e019e088819fbef17e29b';
 const modelSource = 'https://huggingface.co/nvidia/NVIDIA-Nemotron-Labs-Dory1.0-4B-GGUF/resolve/' + modelRevision + '/';
 const ultraMaxSource = 'https://huggingface.co/OS-Software/Qwen4-35B-A3B-Uncensored-Heretic-v3-GGUF/resolve/a31d2884817f3a887bf3df014d9ac4106a287b18/';
@@ -63,6 +69,7 @@ async function fetchFile(url, dest) {
 }
 
 async function main() {
+  if (!ULTRA_MAX_PACKS.sha256) throw Error('ULTRA_MAX_PACKS has no hash: publish its engine release first');
   const published = JSON.parse(await fetchBytes(ENGINE_PACKS.url, ENGINE_PACKS.sha256));
   const mine = Object.entries(published.packs).filter(([variant]) => variant.startsWith(prefix));
   const cpu = mine.find(([, pack]) => pack.backend === 'cpu');
@@ -78,6 +85,9 @@ async function main() {
     platforms[variant] = { files: pack.files.map(({ name, size, sha256: hash, url }) =>
       bundled ? { name, size, sha256: hash, bundled: true } : { name, size, sha256: hash, url }) };
   }
+  const ultra = JSON.parse(await fetchBytes(ULTRA_MAX_PACKS.url, ULTRA_MAX_PACKS.sha256));
+  const ultraPlatforms = Object.fromEntries(Object.entries(ultra.packs).filter(([variant]) => variant.startsWith(prefix))
+    .map(([variant, pack]) => [variant, { files: pack.files.map(({ name, size, sha256: hash, url }) => ({ name, size, sha256: hash, url })) }]));
   const notices = path.join(output, 'notices');
   fs.mkdirSync(notices, { recursive: true });
   await Promise.all([
@@ -91,6 +101,10 @@ async function main() {
       version: published.release.replace(/^dexter-engine-/, ''), build: published.engine, family: 'dory',
       overrides: { loops: 'dory.num_loops', cache: 'dory.recurrent_kv_cache_mode' },
       platforms,
+    },
+    // A model named here runs on its own engine instead of the one above.
+    modelEngines: {
+      'm4-q4': { version: ultra.release.replace(/^dexter-engine-/, ''), build: ultra.engine, platforms: ultraPlatforms },
     },
     models: {
       ...qwenModels,
@@ -106,6 +120,9 @@ async function main() {
   if (!store.inventory().q3 || store.engineInfo('cpu').variant !== cpu[0]) {
     throw Error('The runtime package is missing its model or CPU pack.');
   }
+  const ultraStore = new Store({ dir: output, bundledRoot: output, ids: { ...require('../desktop/local-ai/src/config.cjs').ids, model: 'm4' },
+    manifest: { engine: { ...manifest.modelEngines['m4-q4'], family: 'qwen4exp', overrides: null }, models: { 'm4-q4': qwenModels['m4-q4'] } } });
+  if (!ultraStore.inventory().q4 || ultraStore.engineInfo('cpu').variant !== cpu[0]) throw Error('Ultra Max is missing his model or CPU pack.');
   fs.writeFileSync(path.join(output, 'manifest.json'), JSON.stringify(manifest, null, 2) + '\n');
   console.log('Dexter runtime: bundled ' + cpu[0] + '; offered ' + mine.filter(([, p]) => p.backend !== 'cpu').map(([v]) => v).join(', '));
 }
