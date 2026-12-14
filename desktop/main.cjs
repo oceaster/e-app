@@ -1094,6 +1094,8 @@ async function connect(){
   if (permission === 'media' && isVoiceFrame(from)) {
    return details?.mediaType === 'audio' && voiceGranted;
   }
+  // A video in a conversation fills the screen from the same frame that records voice messages.
+  if (permission === 'fullscreen' && isVoiceFrame(from)) return true;
   // THE CAMERA DOCUMENT IS THIS APP'S OWN FILE, not the server's origin: the device lives in
   // desktop/capture.html so that a page load cannot take it away (see `feedCaptureWindow`). It is
   // named here by its exact path, so no other local page can borrow the permission.
@@ -1123,6 +1125,7 @@ async function connect(){
    }).then(result => { voiceGranted = result.response === 0; return voiceGranted; }).catch(() => false);
    return answer(await voicePermission);
   }
+  if (permission === 'fullscreen' && isVoiceFrame(origin)) return answer(true);
   const fromCapture=requested===pathToFileURL(captureFile).href;
   if((origin!==config.server&&!fromCapture)||!['media','notifications','display-capture','clipboard-sanitized-write','fullscreen'].includes(permission))return answer(false);
   if(['fullscreen','clipboard-sanitized-write'].includes(permission))return answer(true);
