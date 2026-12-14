@@ -124,12 +124,16 @@ async function loadManifest({ manifest, manifestUrl, cacheFile }) {
   }
 }
 
+// One per app, shared by every model's engine: they all run on the same cards.
+const machineVulkan = {};
+
 function createLocalAI({ app, ipcMain, BrowserWindow, config = {}, manifest, manifestUrl, bundledRoot, onProgress, trustedOrigins = [], allowInsecureHttp = false, wireIpc = true, exec, probe, debug = false, runtimeId }) {
   // `exec` and `probe` exist for ONE reason: a test must be able to drive this whole stack (probes ->
   // planner -> tiers) against a synthetic machine, because no test in this repository may read the
   // hardware of the computer it happens to run on. `probe` carries a machine's platform/arch/os, which
   // is everything `detect` would otherwise take from the host.
-  const probeHardware = () => detect({ cfg, ...(exec ? { exec } : {}), ...(probe || {}) });
+  const vulkanMemo = exec || probe ? {} : machineVulkan;
+  const probeHardware = () => detect({ cfg, vulkanMemo, ...(exec ? { exec } : {}), ...(probe || {}) });
   const cfg = merge(defaults, config);
   // NOTHING HERE IS NAMED FOR WHAT IT IS. A person can open their own AppData / Application Support
   // folder, so the engine's directory, cache, pidfile and log are opaque and short: `e1` is the local

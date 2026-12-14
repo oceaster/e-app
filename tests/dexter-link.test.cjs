@@ -225,6 +225,30 @@ test('parallel hosting warms the selected models and streams from both at once',
   }
 });
 
+test('a model that cannot start is not started again on every check', async () => {
+  const good = await localEngine(['[DONE]']);
+  const lite = engineWith({ installed: true, baseUrl: good.baseUrl });
+  const pro = engineWith({ installed: true, baseUrl: good.baseUrl });
+  addHostingBudget({ lite, pro }, { lite: 4, pro: 6 }, 10);
+  let attempts = 0;
+  pro.start = async () => { attempts++; throw Error('E_EXIT: the model file is not supported'); };
+  const ws = fakeSocket();
+  const link = createDexterLink({ engine: lite, models: { pro }, server: () => 'https://example.test',
+    socket: () => ws, readHosting: () => ({ mode: 'parallel', selected: null }), log: { error() {} } });
+  try {
+    link.start('cookie');
+    for (let check = 0; check < 4; check++) {
+      ws.emit('open');
+      await until(() => attempts > 0 && lite.endpoint());
+      await new Promise(resolve => setTimeout(resolve, 60));
+    }
+    assert.equal(attempts, 1);
+  } finally {
+    await link.stop();
+    good.server.close();
+  }
+});
+
 test('dynamic hosting retains a fitting pair and evicts only idle models', async () => {
   let release;
   const hold = new Promise(resolve => { release = resolve; });

@@ -492,7 +492,6 @@ const PLATFORM_PROBES = {
     probe('nvidia-smi-apps', () => call('nvidia-smi', ['--query-compute-apps=gpu_uuid,pid,process_name,used_gpu_memory', '--format=csv,noheader,nounits'], 6000)),
     probe('rocm-smi', () => call('rocm-smi', ['--showmeminfo', 'vram', '--showproductname', '--json'], 6000)),
     probe('rocm-smi-pids', () => call('rocm-smi', ['--showpids', '--json'], 6000)),
-    probe('vulkaninfo', () => call('vulkaninfo', ['--summary'], 6000)),
     probe('stream-hosts', () => call('ps', ['-A', '-o', 'comm='], 4000)),
   ],
   // Windows is the default path, so it gets its own tools: the WMI adapter list (works with no
@@ -500,7 +499,6 @@ const PLATFORM_PROBES = {
   win32: (call) => [
     probe('nvidia-smi', () => call('nvidia-smi', ['--query-gpu=index,name,memory.total,memory.free,display_active,uuid', '--format=csv,noheader,nounits'], 6000)),
     probe('nvidia-smi-apps', () => call('nvidia-smi', ['--query-compute-apps=gpu_uuid,pid,process_name,used_gpu_memory', '--format=csv,noheader,nounits'], 6000)),
-    probe('vulkaninfo', () => call('vulkaninfo', ['--summary'], 6000)),
     probe('windows-controllers', () => call('powershell', ['-NoProfile', '-NonInteractive', '-Command',
       'Get-CimInstance Win32_VideoController | Select-Object Name,AdapterRAM,AdapterCompatibility,DriverVersion | ConvertTo-Json -Compress'], 10000)),
     probe('windows-vram', () => call('powershell', ['-NoProfile', '-NonInteractive', '-Command',
@@ -515,6 +513,18 @@ const PLATFORM_PROBES = {
     probe('stream-hosts', () => call('ps', ['-A', '-o', 'comm='], 4000)),
   ],
 };
+
+/**
+ * The Vulkan summary names the cards and says nothing about free memory, and it starts every driver
+ * to answer: most of a second of CPU, on a check that repeats while the app is open. So one answer
+ * is kept for as long as the vendor tools name the same cards. A failed answer is not kept.
+ */
+async function vulkanSummary(call, cards, memo) {
+  if (memo && memo.cards === cards) return memo.answer;
+  const answer = await probe('vulkaninfo', () => call('vulkaninfo', ['--summary'], 6000));
+  if (memo && answer.row.ok) Object.assign(memo, { cards, answer });
+  return answer;
+}
 
 /**
  * Measure THE MACHINE THIS RUNS ON — or the machine a fixture describes, when every source of
@@ -545,11 +555,18 @@ async function detect(options = {}) {
   for (const item of results) by[item.name] = item;
 
   const text = (name) => (by[name] && by[name].result && by[name].result.ok ? by[name].result.stdout : '');
+  const named = [...nvidiaSmi(text('nvidia-smi')), ...rocmSmi(text('rocm-smi'))];
+  if (platform !== 'darwin') {
+    const cards = JSON.stringify([named.map(gpu => [gpu.index, gpu.name]), text('windows-controllers')]);
+    const answer = await vulkanSummary(call, cards, options.vulkanMemo);
+    results.push(answer);
+    by[answer.name] = answer;
+  }
   const failOf = (name, fallback) => (by[name] && by[name].result && by[name].result.error) || fallback;
   const streamNames = (cfg.guard && cfg.guard.streamProcessNames) || [];
 
   const gpus = mergeGpus({
-    primary: [...nvidiaSmi(text('nvidia-smi')), ...rocmSmi(text('rocm-smi'))],
+    primary: named,
     macGpus: systemProfiler(text('mac-displays')),
     vulkanDevices: vulkaninfo(text('vulkaninfo')),
     winControllers: windowsVideoControllers(text('windows-controllers')),

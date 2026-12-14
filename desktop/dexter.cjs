@@ -126,6 +126,9 @@ async function streamLocal(endpoint, messages, tools, thinking, signal, onData) 
   throw Error('Local inference ended before returning a complete reply.');
 }
 
+/** How long an idle model that failed to start is left alone before it is warmed again. */
+const WARM_RETRY_MS = 30 * 60_000;
+
 /**
  * The link. `socket(url, cookie)` opens an authenticated WebSocket (main.cjs's feedSocket); `server()`
  * names the connected e-server or '' when there is none.
@@ -149,6 +152,8 @@ function createDexterLink({ engine, models = {}, server, socket, deviceId, devic
   let reconcilePending = false;
   let warmAbort = null;
   let warmingModel = null;
+  // When a model that would not start may be warmed again. A turn that asks for it still tries.
+  const warmAfter = new Map();
   let hostingBudget = null;
   let savingHosting = false;
   let key = '';
@@ -351,12 +356,14 @@ function createDexterLink({ engine, models = {}, server, socket, deviceId, devic
         signal.throwIfAborted();
         if (local.endpoint()) {
           placements.set(id, hostingPlan);
+          warmAfter.delete(id);
           report();
           return local.endpoint();
         }
       } catch (error) {
         if (signal.aborted) throw error;
         log.error('[Dexter] cohosting:', id, error.name);
+        warmAfter.set(id, Date.now() + WARM_RETRY_MS);
       }
     }
     return null;
@@ -424,6 +431,7 @@ function createDexterLink({ engine, models = {}, server, socket, deviceId, devic
       }
       for (const id of cohort.keys()) {
         if (signal.aborted || running.size || mode() !== 'parallel') return;
+        if (Date.now() < (warmAfter.get(id) || 0)) continue;
         warmAbort = new AbortController();
         warmingModel = id;
         try { await cohost(id, AbortSignal.any([signal, warmAbort.signal])); }
@@ -615,6 +623,7 @@ function createDexterLink({ engine, models = {}, server, socket, deviceId, devic
           states.set(modelId, { state: 'missing' });
           report();
           await local.removeModel(quant(modelId));
+          warmAfter.delete(modelId);
           lastUsed.delete(modelId);
           placements.delete(modelId);
         });
@@ -684,6 +693,7 @@ function createDexterLink({ engine, models = {}, server, socket, deviceId, devic
         if (session !== expectedSession) throw Error('The e-server connection changed');
         hosting = next;
         capability = nextCapability;
+        warmAfter.clear();
         if (warming) reconcilePending = true;
         warmAbort?.abort();
         report();

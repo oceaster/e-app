@@ -226,3 +226,31 @@ test('an integrated adapter is unified whichever probe found it, on every platfo
   assert.strictEqual(backendFor('amd', 'linux'), 'rocm');
   assert.strictEqual(backendFor('apple', 'darwin'), 'metal');
 });
+
+test('a repeated check asks Vulkan once, until the cards change or it fails', async () => {
+  let cards = '0, NVIDIA GeForce RTX 3060, 12288, 9000, Disabled, GPU-aaaa';
+  let vulkanWorks = false;
+  const asked = [];
+  const exec = async (cmd) => {
+    asked.push(cmd);
+    if (cmd === 'nvidia-smi') return { ok: true, stdout: cards, error: null };
+    if (cmd === 'vulkaninfo' && vulkanWorks) return { ok: true, stdout: 'GPU0:\n deviceName = NVIDIA GeForce RTX 3060\n deviceType = PHYSICAL_DEVICE_TYPE_DISCRETE_GPU\n', error: null };
+    return { ok: false, stdout: '', error: 'not installed' };
+  };
+  const vulkanMemo = {};
+  const check = () => detect({ cfg, exec, vulkanMemo, platform: 'linux', arch: 'x64', os: { cpus: [], totalmem: GiB, freemem: GiB } });
+  const vulkanRuns = () => asked.filter(cmd => cmd === 'vulkaninfo').length;
+  await check();
+  await check();
+  assert.equal(vulkanRuns(), 2, 'a failure is not remembered');
+  vulkanWorks = true;
+  const first = await check();
+  cards = cards.replace('9000', '4000');
+  const second = await check();
+  assert.equal(vulkanRuns(), 3, 'less free memory is not a new card');
+  assert.deepEqual(second.probes.map(row => row.name), first.probes.map(row => row.name));
+  assert.equal(second.gpus[0].freeBytes, 4000 * MiB, 'free memory is still read every time');
+  cards += '\n1, NVIDIA GeForce RTX 4060, 8188, 8000, Enabled, GPU-bbbb';
+  await check();
+  assert.equal(vulkanRuns(), 4);
+});
