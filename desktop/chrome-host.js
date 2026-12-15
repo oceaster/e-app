@@ -900,6 +900,65 @@ function paintMarkName(node,label){
  void ask();
 })();
 
+/* ── BACKGROUND WORK: what the server is doing, over every app ──────────────────────────
+   Owen, 2026-12-15: conversions and downloads belong in the corner pill, still there after leaving
+   Media. The window asks the server itself, so no page has to stay open. The pill names new work,
+   then shrinks to its percentage; pressing it lists everything. Nobody is asked while hidden. */
+(function watchActivity(){
+ var pill=document.getElementById("shell-activity"),list=document.getElementById("shell-activity-list");
+ if(!pill||!list)return;
+ var label=pill.querySelector(".sf-activity-label"),share=pill.querySelector(".sf-activity-progress");
+ var rows=list.querySelector("ul"),timer=null,small=null,pending=false,known="",misses=0;
+ function percent(one){return typeof one.progress==="number"?Math.round(one.progress)+"%":"";}
+ function open(on){list.hidden=!on;pill.setAttribute("aria-expanded",String(on));}
+ function paint(work){
+  if(!work.length){pill.hidden=true;open(false);known="";return;}
+  var first=work[0];
+  label.textContent=first.title;share.textContent=percent(first);
+  pill.setAttribute("aria-label","Background work: "+first.title+(percent(first)?", "+percent(first):""));
+  var now=work.filter(function(one){return percent(one);}).map(function(one){return one.id;}).join();
+  if(pill.hidden||now!==known){
+   known=now;pill.classList.remove("is-small");clearTimeout(small);
+   /* With no percentage there is nothing to shrink to but the spinner, which still says it. */
+   small=setTimeout(function(){pill.classList.add("is-small");},8000);
+  }
+  pill.hidden=false;
+  rows.replaceChildren.apply(rows,work.map(function(one){
+   var row=document.createElement("li"),name=document.createElement("span");
+   name.textContent=one.title;row.append(name);
+   if(percent(one)){
+    var value=document.createElement("span"),bar=document.createElement("progress");
+    value.textContent=percent(one);bar.max=100;bar.value=one.progress;bar.setAttribute("aria-label",one.title);
+    row.append(value,bar);
+   }else row.className="is-waiting";
+   return row;
+  }));
+ }
+ async function ask(){
+  clearTimeout(timer);
+  if(pending||document.hidden)return;
+  pending=true;
+  var delay=15000;
+  try{
+   var response=await fetch("/api/activity",{credentials:"same-origin",cache:"no-store",signal:AbortSignal.timeout(8000)});
+   if(response.status===401||response.status===403||response.status===404){paint([]);delay=60000;}
+   else{
+    if(!response.ok)throw new Error("activity "+response.status);
+    var value=await response.json();
+    var work=(Array.isArray(value&&value.activity)?value.activity:[]).filter(function(one){return one&&typeof one.title==="string";});
+    misses=0;paint(work);if(work.length)delay=5000;
+   }
+  }catch(error){if(++misses>=3)paint([]);delay=5000;} /* A restart is short; a claim nobody confirms is withdrawn. */
+  finally{pending=false;clearTimeout(timer);if(!document.hidden)timer=setTimeout(ask,delay);}
+ }
+ pill.addEventListener("click",function(){open(list.hidden);});
+ document.addEventListener("keydown",function(event){if(event.key==="Escape"&&!list.hidden){open(false);pill.focus();}});
+ document.addEventListener("pointerdown",function(event){if(!event.target.closest(".sf-corner"))open(false);});
+ window.addEventListener("blur",function(){open(false);}); /* A press inside the framed page. */
+ document.addEventListener("visibilitychange",function(){if(!document.hidden)void ask();});
+ void ask();
+})();
+
 (function watchMessages(){
  var link=document.getElementById("nav-messages");
  var badge=link.querySelector(".sf-message-badge");

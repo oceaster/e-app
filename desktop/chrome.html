@@ -82,7 +82,11 @@
  </nav>
 </dialog>
 <p id="shell-announce" class="sf-announce" role="status" aria-live="polite" aria-atomic="true"></p>
+<div class="sf-corner">
 <div class="sf-loading" id="shell-loading" role="status" aria-live="polite" hidden><span class="sf-loading-spinner" aria-hidden="true"></span><span id="shell-loading-label">Loading…</span></div>
+<section class="sf-activity-list" id="shell-activity-list" aria-label="Background work" hidden><ul></ul></section>
+<button type="button" class="sf-loading sf-activity" id="shell-activity" aria-expanded="false" aria-controls="shell-activity-list" hidden><span class="sf-loading-spinner" aria-hidden="true"></span><span class="sf-activity-label"></span><span class="sf-activity-progress"></span></button>
+</div>
 <script src="account-mount.js" defer></script>
 </body>
 </html>

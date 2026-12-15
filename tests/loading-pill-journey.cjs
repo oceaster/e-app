@@ -19,8 +19,13 @@ const deadline = setTimeout(() => { console.error('timed out'); app.exit(1); }, 
 
 async function main() {
   await app.whenReady();
+  let activity = [];
   const server = http.createServer((request, response) => {
     const { pathname } = new URL(request.url, 'http://x');
+    if (pathname === '/api/activity') {
+      response.writeHead(200, { 'Content-Type': 'application/json' });
+      return response.end(JSON.stringify({ ok: true, activity }));
+    }
     const asset = pathname.startsWith('/desktop/chrome/') ? pathname.slice(16) || 'chrome.html' : null;
     const file = asset && path.join(DESKTOP, asset);
     const found = file && fs.existsSync(file);
@@ -58,6 +63,31 @@ async function main() {
   await frame({ type: 'e-app:download', progress: 0.9 });
   await new Promise(resolve => setTimeout(resolve, 300));
   assert.equal(await pill(), null, 'a framed page cannot claim a download');
+
+  // Background work comes from the server, so it is there on every page and after leaving one.
+  const work = () => run("(()=>{const p=document.getElementById('shell-activity');return p.hidden?null:p.textContent})()");
+  const look = () => run("document.dispatchEvent(new Event('visibilitychange'));new Promise(r=>setTimeout(r,400))");
+  assert.equal(await work(), null);
+  activity = [{ id: 'a', title: 'Converting True Detective, season 1 episode 3', progress: 94 }, { id: 'convert', title: '5 more files waiting to be converted', progress: null }];
+  await look();
+  assert.equal(await work(), 'Converting True Detective, season 1 episode 394%');
+  if (process.env.SHOT) fs.writeFileSync(process.env.SHOT + '-pill.png', (await win.webContents.capturePage()).toPNG());
+  await run("document.getElementById('shell-activity').click()");
+  assert.equal(await run("document.querySelectorAll('#shell-activity-list:not([hidden]) li').length"), 2);
+  await run("new Promise(r=>setTimeout(r,300))");
+  if (process.env.SHOT) fs.writeFileSync(process.env.SHOT + '-list.png', (await win.webContents.capturePage()).toPNG());
+  await frame({ source: 'easter-harness', type: 'busy', busy: true });
+  await shows('Loading…');
+  assert.notEqual(await work(), null, 'loading stands above background work and does not replace it');
+  await run("document.getElementById('nav-home')?.click()");
+  assert.notEqual(await work(), null, 'it stays when the page is left');
+  await run("document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));new Promise(r=>setTimeout(r,8500))");
+  await run("document.activeElement.blur()");
+  assert.equal(await run("getComputedStyle(document.querySelector('.sf-activity-label')).display"), 'none', 'small once read');
+  if (process.env.SHOT) fs.writeFileSync(process.env.SHOT + '-small.png', (await win.webContents.capturePage()).toPNG());
+  activity = [];
+  await look();
+  assert.equal(await work(), null, 'gone when the work is done');
   console.log('LOADING_PILL_PASS');
 }
 main().then(() => { clearTimeout(deadline); app.exit(0); }, error => { console.error(error); app.exit(1); });

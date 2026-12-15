@@ -86,7 +86,7 @@ test('each nav mark follows its own work and clears when that work ends', async 
       get: name => attributes.get(name),
     }];
   }));
-  const source = HOST.slice(HOST.indexOf('(function paintMarks(){'), HOST.indexOf('(function watchMessages(){'));
+  const source = HOST.slice(HOST.indexOf('(function paintMarks(){'), HOST.indexOf('/* ── BACKGROUND WORK'));
   const row = {
     enabled: true, hasConversation: true, running: false, presence: 'running',
     subagents: { running: 1, queued: 0, open: 1 },

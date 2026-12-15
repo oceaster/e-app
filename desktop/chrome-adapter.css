@@ -280,11 +280,18 @@ body.shell-frame { height: 100dvh; }
 /* The page-transition indicator: a quiet floating pill, not an interstitial. It sits
    over the page, never takes pointer events, and exists only while a frame navigation
    is in flight. */
-.sf-loading {
+.sf-corner {
   position: fixed;
   right: 18px;
   bottom: 18px;
   z-index: calc(var(--sf-layer) + 4);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+  pointer-events: none;
+}
+.sf-loading {
   display: inline-flex;
   align-items: center;
   gap: 8px;
@@ -306,6 +313,38 @@ body.shell-frame { height: 100dvh; }
   border-radius: 50%;
   animation: sf-loading-spin .75s linear infinite;
 }
+.sf-activity { pointer-events: auto; cursor: pointer; max-width: min(380px, calc(100vw - 36px)); }
+.sf-activity:hover, .sf-activity[aria-expanded="true"] { color: var(--sf-text); }
+.sf-activity:focus-visible { outline: 2px solid var(--sf-accent); outline-offset: 2px; }
+.sf-activity .sf-loading-spinner { flex: none; }
+.sf-activity-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sf-activity-progress { font-variant-numeric: tabular-nums; }
+.sf-activity-progress:empty { display: none; }
+/* Small once it has been read, so it does not sit on what the page has in this corner. */
+.sf-activity.is-small:not(:hover, :focus-visible, [aria-expanded="true"]) .sf-activity-label { display: none; }
+.sf-activity-list {
+  pointer-events: auto;
+  box-sizing: border-box;
+  width: min(380px, calc(100vw - 36px));
+  max-height: 50vh;
+  overflow: auto;
+  padding: 14px 16px;
+  border: 1px solid var(--sf-line);
+  border-radius: 14px;
+  background: var(--sf-panel);
+  color: var(--sf-text);
+  font: 500 13px/1.4 var(--sf-font);
+  box-shadow: 0 8px 24px var(--ec-shadow-color, #0006);
+}
+.sf-activity-list[hidden] { display: none; }
+.sf-activity-list ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+.sf-activity-list li { display: grid; grid-template-columns: 1fr auto; gap: 6px 12px; overflow-wrap: anywhere; }
+.sf-activity-list li.is-waiting { color: var(--sf-muted); }
+.sf-activity-list progress { grid-column: 1 / -1; width: 100%; height: 4px; border: 0; border-radius: 2px; overflow: hidden; appearance: none; background: var(--sf-line); }
+.sf-activity-list progress::-webkit-progress-bar { background: var(--sf-line); }
+.sf-activity-list progress::-webkit-progress-value { background: var(--sf-accent); }
+/* A phone's composer and its Send button are in this corner. */
+@media (max-width: 720px) { .sf-corner { right: 12px; bottom: calc(84px + env(safe-area-inset-bottom)); } }
 @keyframes sf-loading-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .sf-loading-spinner { animation: none; } }
 
