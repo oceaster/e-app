@@ -19,7 +19,7 @@ const ENGINE_PACKS = {
 // Its packs are all downloaded, the CPU one included, so the installer carries one engine.
 const ULTRA_MAX_PACKS = {
   url: 'https://github.com/oceaster/e-app/releases/download/dexter-engine-77e37107f8-cu1291-1/engine-packs.json',
-  sha256: null, // set from the published release
+  sha256: 'c2755cca7955b3e0588cc6ac5151b4907e594160332626b1f6bb82ab24fbb0b1',
 };
 const modelRevision = 'df53755cb8741843af8e019e088819fbef17e29b';
 const modelSource = 'https://huggingface.co/nvidia/NVIDIA-Nemotron-Labs-Dory1.0-4B-GGUF/resolve/' + modelRevision + '/';
@@ -69,7 +69,6 @@ async function fetchFile(url, dest) {
 }
 
 async function main() {
-  if (!ULTRA_MAX_PACKS.sha256) throw Error('ULTRA_MAX_PACKS has no hash: publish its engine release first');
   const published = JSON.parse(await fetchBytes(ENGINE_PACKS.url, ENGINE_PACKS.sha256));
   const mine = Object.entries(published.packs).filter(([variant]) => variant.startsWith(prefix));
   const cpu = mine.find(([, pack]) => pack.backend === 'cpu');
