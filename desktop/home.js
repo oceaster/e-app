@@ -18,7 +18,7 @@ var TILES=[
   '<rect x="8" y="16" width="104" height="88" rx="12"/><path d="M8 38h104M22 27h.1M34 27h.1M46 27h.1"/><g class="h"><path d="m26 56 14 12-14 12"/><path d="M50 82h30"/></g>'],
  ["storage","File Storage","/system/file-storage","Browse your files and drives",
   '<path d="M8 34a10 10 0 0 1 10-10h24l12 12h48a10 10 0 0 1 10 10v48a10 10 0 0 1-10 10H18A10 10 0 0 1 8 94Z"/><path d="M22 24V14h70v22"/><g class="h"><path d="M60 88V56M46 69l14-14 14 14"/></g>'],
- ["media","Media","/media","Photos, movies and music shared here",
+ ["media","Media","/media","Images & Videos, TV & Movies, and Music",
   '<rect x="10" y="16" width="100" height="88" rx="12"/><circle cx="36" cy="40" r="8"/><path d="m16 88 26-28 18 16 20-30 24 42"/><path class="h" d="m52 42 24 16-24 16Z"/>'],
  ["system","System","/system","Status, Settings, Permissions and Billing",
   '<path d="M14 92a52 52 0 1 1 92 0"/><path d="M28 86a36 36 0 1 1 64 0"/><path class="h" d="M28 86a36 36 0 0 1 48-50M60 70l22-24"/><circle class="h" cx="60" cy="70" r="6"/>'],
