@@ -105,6 +105,16 @@ body.server-workspace > .account-main {
  font-size: 11px;
  font-weight: 600;
 }
+.server-badges { display:flex; gap:6px; flex-wrap:wrap; }
+.server-tier { color:var(--ec-accent-action); background:var(--ec-accent-wash); }
+.server-tier[data-development] { background:#432f71; color:#f5eaff; border-color:#8665bd; }
+.server-owner { font-size:14px; overflow-wrap:anywhere; margin:4px 0; }
+.server-meter { display:flex; flex-wrap:wrap; gap:5px; justify-content:space-between; width:100%; font-size:13px; margin-top:6px; }
+.server-meter-value { font-variant-numeric:tabular-nums; }
+.server-meter progress { appearance:none; display:block; width:100%; height:6px; border:0; border-radius:3px; overflow:hidden; background:var(--ec-line); }
+.server-meter progress::-webkit-progress-bar { background:var(--ec-line); }
+.server-meter progress::-webkit-progress-value { background:var(--ec-accent-action); }
+.client-servers .server-row div.server-connect { cursor:default; }
 .server-connect-label {
  padding-top: 12px;
  margin-top: auto;
@@ -227,5 +237,4 @@ body.server-workspace > .account-main {
  #servers .workspace-intro > div:first-child { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
  #servers-actions { flex-direction: column; align-items: stretch; }
  .client-servers #servers-actions > button { width: 100%; margin: 0; }
- #server-add { order: -1; }
 }

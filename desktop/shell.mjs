@@ -27,7 +27,7 @@ import {SIGN_IN_TITLE,SIGN_IN_WAIT,createSignInOptions} from './vendor/account-u
 const $=id=>document.getElementById(id),bridge=window.eServerSetup;
 
 // THE BAR'S LEFT CONTROL IS HOME, AND HOME IS THIS SCREEN. Owen asked for it by name on 2026-12-07
-// ("[e-app home btn]"): from an add-server view, a create page, a rename page or a change-plan page,
+// ("[e-app home btn]"): from a create page, a rename page or a change-plan page,
 // pressing it comes back to the list the person actually starts from — the same view every "Back"
 // control in this document already returns to. Signed out there is no list to come back to, so it
 // reloads the account screen instead: the document a person sees on boot.
@@ -143,7 +143,7 @@ $('account-finish').onsubmit=event=>{
 // places is read by a person and by a screen reader, and "Remove" alone is a control with no
 // object. `data-origin` on the row is how focus follows an add back to the row it made.
 let drawn=null, workspaceView=null, returnControl=null;
-const workspaceSections={servers:'servers',add:'add-server-view',create:'create-instance-view',rename:'rename-instance-view',delete:'delete-instance-view','change-plan':'change-plan-view'};
+const workspaceSections={servers:'servers',create:'create-instance-view',rename:'rename-instance-view',delete:'delete-instance-view','change-plan':'change-plan-view'};
 // A LIST THAT NEVER ANSWERS IS A BROKEN SCREEN, NOT A WAIT.
 // Measured 2026-11-04, Owen's report: after signing out (or reopening the app) and signing back
 // in, the e-server selector is bare 60-70% of the time — no rows, no Add button, no sentence, and
@@ -187,36 +187,22 @@ function hostOf(origin){try{return new URL(origin).host}catch{return String(orig
 // What changed, said once, politely: the rows are rebuilt on a list change and a screen reader
 // has no way to notice that on its own.
 function say(sentence){$('servers-status').textContent=sentence||'';}
-// ONE MENU, TWO SOURCES, AND THE INSTANCE IS THE ROW. Owen, 2026-11-09: the instance menu is the
-// first screen after sign-in, and every instance carries a display name and a domain. The account
-// service owns the instances; the account's connections list still owns an address somebody typed.
-// A row is keyed by HOSTNAME, so one e-server is one row even when both sources know it, and a
-// service that has not shipped the instance plane degrades to today's list rather than a dead end.
 function hostnameOf(origin){try{return new URL(origin).hostname.toLowerCase()}catch{return String(origin||'').toLowerCase()}}
 function mergeRows(state){
- const rows=new Map();
- for(const row of (state.servers?.rows||[])){
-  const key=hostnameOf(row.origin);
-  rows.set(key,{connection:row,instance:null,origin:row.origin});
+ return (state.instances?.rows||[]).map(instance=>({instance,origin:instance.origin||''}));
+}
+function detail(parent,style,text){
+ const node=document.createElement('span');node.className=style;node.textContent=text;parent.append(node);return node;
+}
+function meter(parent,label,used,total,format){
+ const line=detail(parent,'server-meter','');
+ const value=n=>Number.isFinite(n)?format(n):'—';
+ detail(line,'server-meter-label',label);
+ detail(line,'server-meter-value',value(used)+' / '+value(total));
+ if(Number.isFinite(used)&&total>0){
+  const track=document.createElement('progress');track.max=total;track.value=Math.min(used,total);
+  track.setAttribute('aria-label',label);line.append(track);
  }
- for(const inst of (state.instances?.rows||[])){
-  // A legacy instance may have no domain. It is still its own row (keyed by its id), never
-  // merged into another instance that also has none.
-  const key=inst.domain?String(inst.domain).toLowerCase():'instance:'+inst.id;
-  const entry=rows.get(key)||{connection:null,instance:null,origin:inst.origin};
-  entry.instance=inst;entry.origin=inst.origin||entry.origin;rows.set(key,entry);
- }
- // TAILNET DISCOVERY, address-only until the person joins. The same origin already in the
- // account list is not drawn twice: discovery only adds places this account has not listed.
- for(const found of (state.tailnet?.rows||[])){
-  const key=found.origin?hostnameOf(found.origin):'';
-  if(!key||rows.has(key))continue;
-  rows.set(key,{connection:null,instance:null,origin:found.origin,discovered:true,label:found.label});
- }
- // OWNED FIRST, THEN MEMBERSHIPS, THEN ADDRESSES ONLY THIS MACHINE KNOWS. The sort is stable, so
- // within a group the service's own order (created soonest first) survives.
- const rank=entry=>entry.instance?(entry.instance.owned?0:1):entry.discovered?3:2;
- return [...rows.values()].sort((a,b)=>rank(a)-rank(b));
 }
 function instanceDay(value){
  if(!value)return '';
@@ -235,44 +221,51 @@ function billingLine(inst){
  if(inst.billing?.cancelAtPeriodEnd&&inst.billing.currentPeriodEnd)return 'Plan ends on '+instanceDay(inst.billing.currentPeriodEnd);
  if(inst.billing?.status==='pending')return 'Waiting for the plan payment';
  if(inst.billing?.status==='past_due')return 'Plan payment is past due';
- return inst.plan?.name?inst.plan.name:'';
+ return '';
 }
 function autoJoins(origin){return !!origin&&!!current.autoJoin&&hostnameOf(origin)===hostnameOf(current.autoJoin);}
 function rowNode(entry){
- const inst=entry.instance,conn=entry.connection;
- const label=inst?inst.displayName:(conn?.label||entry.label||hostOf(entry.origin));
- const where=inst?(inst.domain||'No domain yet'):hostOf(entry.origin);
+ const inst=entry.instance,label=inst.displayName,pending=inst.role==='pending';
  const item=document.createElement('li');item.className='server-row';item.dataset.origin=entry.origin;
- if(inst)item.dataset.instance=inst.id;
- const choose=document.createElement('button');choose.type='button';choose.className='server-connect';
- const name=document.createElement('span');name.className='server-name';name.textContent=label;
- choose.append(name);
- // THE DOMAIN IS ALWAYS THE SECOND LINE FOR AN INSTANCE (it is the identifier the requirement
- // names); for an address-only row it appears only when it is not already the name, exactly as
- // before.
- if(inst||name.textContent!==hostOf(entry.origin)){const line=document.createElement('span');line.className='server-origin';line.textContent=where;choose.append(line);}
- if(inst){const role=document.createElement('span');role.className='server-role';role.dataset.role=inst.role;role.textContent=inst.owned?'Owner':'Member';choose.append(role);}
- if(entry.discovered&&!inst&&!conn){const role=document.createElement('span');role.className='server-role';role.dataset.role='tailnet';role.textContent='Tailnet';choose.append(role);}
- const billing=billingLine(inst);
- if(billing){const line=document.createElement('span');line.className='server-billing';line.textContent=billing;choose.append(line);}
- // No address, no connection: a legacy instance with neither a domain nor an origin is a row
- // whose owner can still rename and delete it, and whose Connect cannot lie about a place.
- const join=async()=>{
-  // JOIN IS ACCOUNT-SCOPED WHERE POSSIBLE: the address is saved to this account first, then
-  // the server's PIN gate opens. If the account service cannot save it, the direct connection
-  // is still offered — discovery must not be gated on a list write.
-  if(!inst&&!conn){const saved=await bridge.addServer({origin:entry.origin,label:entry.label});if(saved&&saved.ok)say('Added '+label+' to your e-servers.');}
-  return bridge.connect(entry.origin);
- };
- const connectLabel=document.createElement('span');
- connectLabel.className='server-connect-label';
- connectLabel.textContent=entry.origin?(entry.discovered?'Join →':'Connect →'):'Address unavailable';
- choose.append(connectLabel);
- if(entry.origin)choose.onclick=()=>action(join);
- else{choose.disabled=true;choose.setAttribute('aria-disabled','true');choose.title='This instance has no domain yet.';}
-
+ item.dataset.instance=inst.id;
+ const choose=document.createElement(pending?'div':'button');choose.className='server-connect';
+ detail(choose,'server-name',label);
+ if(!pending)detail(choose,'server-origin',inst.domain||'No domain yet');
+ const badges=detail(choose,'server-badges','');
+ if(pending)detail(badges,'server-role','Invitation pending');
+ else{
+  const plan=detail(badges,'server-role server-tier',inst.plan?.name||'Plan unavailable');
+  if(inst.development){plan.dataset.development='true';detail(badges,'server-role','Development server');}
+  if(!inst.owned)detail(badges,'server-role',inst.rank==='admin'?'Admin':'User');
+ }
+ detail(choose,'server-owner','Owner · '+(inst.ownerName||'Unavailable')+(inst.owned?' (you)':''));
  const actions=document.createElement('div');actions.className='server-actions';
- if(inst&&inst.owned){
+ if(pending){
+  for(const decision of ['accept','decline']){
+   const button=document.createElement('button');button.type='button';
+   button.textContent=decision==='accept'?'Accept':'Decline';
+   button.onclick=()=>action(async()=>{
+    for(const control of actions.children)control.disabled=true;
+    try{
+     const result=await bridge.invitation(inst.id,inst.inviteId,decision);
+     if(!result?.ok)throw Error(result?.error||'The invitation could not be updated.');
+     say((decision==='accept'?'Joined ':'Declined invitation to ')+label+'.');
+    }finally{for(const control of actions.children)control.disabled=false;}
+   });
+   actions.append(button);
+  }
+  item.append(choose,actions);return item;
+ }
+ const usage=inst.usage||{};
+ meter(choose,'Weekly AI',usage.aiUsedNano,usage.aiTotalNano,n=>'$'+(n/1e9).toFixed(2));
+ meter(choose,'Storage',usage.storageUsed,usage.storageTotal,n=>(n/1e9).toLocaleString(undefined,{maximumFractionDigits:2})+' GB');
+ const billing=inst.development?'':billingLine(inst);
+ if(billing)detail(choose,'server-billing',billing);
+ choose.type='button';
+ detail(choose,'server-connect-label',entry.origin?'Connect →':'Address unavailable');
+ if(entry.origin)choose.onclick=()=>action(()=>bridge.connect(entry.origin));
+ else choose.disabled=true;
+ if(inst.owned){
   const plan=document.createElement('button');plan.type='button';plan.className='server-plan';
   plan.textContent='Plan';plan.setAttribute('aria-label','Change plan for '+label);
   plan.onclick=()=>{startPlanChange(inst);};
@@ -282,7 +275,8 @@ function rowNode(entry){
   const remove=document.createElement('button');remove.type='button';remove.className='server-delete';
   remove.textContent='Delete';remove.setAttribute('aria-label','Delete '+label);
   remove.onclick=()=>startDelete(inst);
-  actions.append(plan,rename,remove);
+  if(inst.development)actions.append(rename);
+  else actions.append(plan,rename,remove);
  }else if(inst){
   const leave=document.createElement('button');leave.type='button';leave.className='server-leave';
   leave.textContent='Leave';leave.setAttribute('aria-label','Leave '+label);
@@ -292,17 +286,8 @@ function rowNode(entry){
   });
   actions.append(leave);
  }
- // A connection row whose instance the account service does not know (or an instance-free list)
- // keeps the only action it has ever had: remove it from this account's address list.
- if(conn&&!inst){
-  const remove=document.createElement('button');remove.type='button';remove.className='server-remove';
-  remove.textContent='Remove';remove.setAttribute('aria-label','Remove '+label);
-  remove.onclick=()=>action(async()=>{await bridge.removeServer(conn.id,conn.label);say('Removed '+label+' from your e-servers.');});
-  actions.append(remove);
- }
- // Actions the account service must answer wait, disabled, while it cannot be reached.
- const offline=inst?current.instances?.state==='error':current.servers?.state==='error';
- for(const button of actions.children){button.disabled=offline;button.title=offline?'Not available until the connection to your account is back.':'';}
+ const offline=current.instances?.state==='error';
+ for(const button of actions.children)button.disabled=offline;
  // AUTO JOIN: one server per account and device. The main process skips this list for it, once, on
  // a launch that signed in by itself.
  if(actions.childElementCount&&entry.origin){
@@ -336,8 +321,7 @@ function drawServers(state,shown){
  $('client-servers').dataset.state=stateName;
  // The rows are rebuilt only when the list they came from changed, so a keystroke in a form or a
  // publish from the updater cannot move the person's focus out of a row.
- const key=JSON.stringify(rows.map(entry=>[entry.origin,entry.instance?.id||'',entry.instance?.displayName||'',entry.discovered?entry.label||'':'',
-  entry.instance?.role||'',entry.instance?.owned||false,billingLine(entry.instance),entry.connection?.label||'',autoJoins(entry.origin),entry.instance?instances.state==='error':servers.state==='error']));
+ const key=JSON.stringify([rows,instances.state,current.autoJoin]);
  if(key!==drawn){
   drawn=key;
   $('server-list').replaceChildren(...rows.map(rowNode));
@@ -356,7 +340,7 @@ function drawServers(state,shown){
   }
  }
  $('servers-empty').hidden=stateName!=='empty';
- $('servers-empty').textContent='No e-servers yet. Create a new one, or add the address of one you can reach.';
+ $('servers-empty').textContent='Create an e-server or ask an owner or admin to invite you.';
  $('servers-error').hidden=servers.state!=='error';
  $('servers-error-text').textContent=servers.state==='error'?(servers.error||'Your e-servers could not be loaded.'):'';
  $('servers-retry').hidden=servers.state!=='error';
@@ -392,7 +376,7 @@ function drawServers(state,shown){
  if(view==='change-plan')drawPlanChange(state);
  if(parkedFocus&&!loading){
   parkedFocus=false;
-  const target=servers.state==='error'?$('servers-retry'):(rows.length?$('server-list').querySelector('.server-connect'):($('instance-create').disabled?$('server-add'):$('instance-create')));
+  const target=servers.state==='error'?$('servers-retry'):(rows.length?$('server-list').querySelector('button'):$('instance-create'));
   if(target&&!target.hidden)target.focus();
  }
 }
@@ -400,7 +384,7 @@ function focusRow(origin){
  const row=origin&&[...$('server-list').children].find(item=>item.dataset.origin===origin);
  if(row)row.querySelector('.server-connect').focus();
  else if(!$('instance-create').disabled)$('instance-create').focus();
- else $('server-add').focus();
+ else $('instances-retry').focus();
 }
 // ── the create page ──────────────────────────────────────────────────────────────────────
 // THE PLAN LIST IS THE SERVICE'S. This file never invents a plan, a price or a currency: it draws
@@ -569,8 +553,6 @@ $('delete-instance-confirm').onclick=async event=>{
   button.disabled=false;
  }
 };
-$('server-add').onclick=()=>{problem('');$('add-problem').textContent='';void bridge.view('add');};
-$('add-cancel').onclick=()=>{void bridge.view('servers');};
 $('servers-retry').onclick=()=>action(()=>bridge.refresh());
 // THE REMEMBERED SERVER IS THE ERROR STATE'S WAY THROUGH. This handler was dropped once
 // during the instance-menu rewrite; the button kept its label and did nothing, and only a
@@ -624,30 +606,6 @@ $('rename-instance').onsubmit=event=>{
   if(answer&&answer.ok){const next=answer.instance?.displayName||displayName;renaming=null;void bridge.view('servers');say('Renamed to '+next+'.');return;}
   $('rename-problem').textContent=(answer&&answer.error)||'The name could not be saved.';
  }).catch(error=>{form.dataset.busy='false';submit.disabled=false;$('rename-problem').textContent=sentence(error);});
-};
-$('add-server').onsubmit=event=>{
- event.preventDefault();
- const origin=$('add-origin').value.trim(),label=$('add-name').value.trim();
- $('add-problem').textContent='';
- if(!origin){$('add-problem').textContent='Enter your e-server HTTPS address.';$('add-origin').focus();return;}
- $('add-server').dataset.busy='true';
- // A probe of a name that may not answer takes seconds: the button says what is happening rather
- // than dimming and leaving the person to guess.
- const submit=$('add-submit');if(submit)submit.textContent='Checking…';
- const settle=()=>{$('add-server').dataset.busy='false';if(submit)submit.textContent='Add e-server';};
- bridge.addServer({origin,label}).then(answer=>{
-  settle();
-  if(answer&&answer.ok){
-   $('add-origin').value='';$('add-name').value='';
-   void bridge.view('servers');
-   say('Added '+(answer.row&&answer.row.label?answer.row.label:origin)+' to your e-servers.');
-   // The new row is the one to land on: the person just made it, and the list is where it lives.
-   void bridge.state().then(next=>{current=next;drawServers(next,true);focusRow(answer.row&&answer.row.origin);});
-   return;
-  }
-  $('add-problem').textContent=(answer&&answer.error)||'That e-server could not be added.';
-  $('add-origin').focus();
- }).catch(error=>{settle();$('add-problem').textContent=sentence(error);});
 };
 
 $('cancel-signin').onclick=()=>bridge.cancelAccount();

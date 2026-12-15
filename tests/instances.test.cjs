@@ -51,7 +51,7 @@ test('the list is read from the account route, in the shape the menu renders',as
  assert.equal(calls[0].headers.Authorization,'Bearer '+TOKEN);
  assert.deepEqual(answer.instances[0],{
   id:'cy',displayName:'Cy',domain:'cy.instance.easter.company',origin:'https://cy.instance.easter.company',
-  role:'owner',owned:true,state:'active',
+  role:'owner',owned:true,ownerName:'',rank:'owner',development:false,inviteId:'',usage:{},state:'active',
   plan:{key:'family',name:'Family',includedTokensBillions:0},
   pendingPlan:null,
   billing:{status:'active',cancelAtPeriodEnd:false,currentPeriodEnd:'2026-12-01T00:00:00Z'},
@@ -68,6 +68,16 @@ test('a member is not an owner, and a row with no plan or billing says so with n
  assert.deepEqual(row.billing,{status:'none',cancelAtPeriodEnd:false,currentPeriodEnd:null});
  assert.deepEqual(row.deletion,{scheduledFor:null});
  assert.equal(row.pendingPlan,null);
+});
+
+test('an invitation is its own kind of row, answered by its id',async()=>{
+ const {instances,calls}=client([{body:{instances:[{id:'cy',displayName:'Cy',role:'pending',ownerName:'Ada',inviteId:'abc'}]}},{body:{ok:true}}]);
+ const {instances:[row]}=await instances.list();
+ assert.equal(row.role,'pending');assert.equal(row.owned,false);assert.equal(row.origin,'');assert.equal(row.ownerName,'Ada');
+ await instances.invitation('cy',row.inviteId,'accept');
+ assert.equal(calls[1].url,ORIGIN+'/v2/accounts/instances/cy/invitations');
+ assert.equal(calls[1].method,'POST');
+ await assert.rejects(()=>instances.invitation('cy','abc','invite'),/pending invitation/);
 });
 
 test('an unrouted list is a capability answer, not a failure sentence',async()=>{

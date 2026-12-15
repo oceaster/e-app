@@ -36,12 +36,15 @@ test('the renderer names the seven calls and draws every part of a row', () => {
     assert.ok(SHELL.includes(call), `shell.mjs must call ${call}`);
   }
   // One row carries the requirement's two identifiers and the role: display name, domain, role.
-  for (const part of ["className='server-name'", "className='server-origin'", "className='server-role'",
-    "className='server-actions'", "className='server-billing'"]) {
+  for (const part of ["'server-name'", "'server-origin'", "'server-role'", "'server-owner'",
+    "className='server-actions'", "'server-billing'", "'Weekly AI'", "'Storage'"]) {
     assert.ok(SHELL.includes(part), `a row must include ${part}`);
   }
   // OWNER AND MEMBER ARE THE SERVICE'S `role`, never a guess from who is signed in.
-  assert.match(SHELL, /inst\.owned\?'Owner':'Member'/, 'the role word comes from the instance');
+  assert.match(SHELL, /inst\.rank==='admin'\?'Admin':'User'/, 'the rank comes from the service');
+  assert.match(SHELL, /if\(inst\.development\)actions\.append\(rename\)/, 'the development server offers no Plan or Delete');
+  assert.match(SHELL, /bridge\.invitation\(inst\.id,inst\.inviteId,decision\)/, 'an invitation is answered from its card');
+  assert.equal(/add-server|server-add|addServer/.test(SHELL + CHROME), false, 'joining is by invitation only');
   // The plan list is the service's and the page never invents a price.
   assert.match(SHELL, /const ready=plans\.loaded&&plans\.configured/, 'the create action needs a configured catalogue');
   // The signed-out mood is one body attribute, set from the account the main process publishes.

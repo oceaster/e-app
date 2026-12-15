@@ -205,7 +205,7 @@ async function autoJoin(){
  await Promise.all([refreshServers(),refreshInstances()]);
  if(!company?.authorized()||company.key()!==account||win||setup)return false;
  const host=origin=>{try{return new URL(origin).hostname;}catch{return '';}};
- const row=[...state.servers.rows,...state.instances.rows].find(item=>item.origin&&host(item.origin)===host(wanted));
+ const row=state.instances.rows.find(item=>item.role!=='pending'&&item.origin&&host(item.origin)===host(wanted));
  if(!row)return false;
  void readAccountTheme({force:true});
  try{return (await connectTo(row.origin)).ok===true;}catch(error){boot('auto-join-failed');return false;}
@@ -1539,6 +1539,10 @@ ipcMain.handle('client:back-to-servers',async event=>{
  }));
  ipcMain.handle('client:instance-delete',answered(id=>deleteInstance(String(id||''))));
  ipcMain.handle('client:instance-leave',answered(id=>leaveInstance(String(id||''))));
+ ipcMain.handle('client:invitation',answered(async(id,inviteId,action)=>{
+  try{return await instancesClient().invitation(id,inviteId,action);}
+  finally{await refreshInstances();}
+ }));
  // THE PERMISSION SCREEN'S TWO CALLS (desktop/preload.cjs wires them, so Diana's document carries
  // no script of ours): its answer, and the state to paint. Both are guarded to that one file.
  ipcMain.handle('client:permission-state',event=>{permissionFrame(event);return {...state,permission:permissionState};});

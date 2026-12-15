@@ -92,7 +92,7 @@ function instance(row){
  const plan=row.plan&&typeof row.plan==='object'?row.plan:null;
  const billing=row.billing&&typeof row.billing==='object'?row.billing:null;
  const deletion=row.deletion&&typeof row.deletion==='object'?row.deletion:null;
- const role=row.role==='owner'?'owner':row.role==='member'?'member':'member';
+ const role=row.role==='owner'?'owner':row.role==='pending'?'pending':'member';
  return {
   id,
   displayName:text(row.displayName).trim()||domain.split('.')[0]||id,
@@ -100,6 +100,11 @@ function instance(row){
   origin,
   role,
   owned:role==='owner',
+  ownerName:text(row.ownerName),
+  rank:role==='owner'?'owner':row.rank==='admin'?'admin':'user',
+  development:row.development===true,
+  inviteId:text(row.inviteId),
+  usage:row.usage||{},
   state:text(row.state)||'active',
   plan:plan?{key:text(plan.key)||'',name:text(plan.name)||text(plan.key)||'',
    includedTokensBillions:number(plan.includedTokensBillions)}:null,
@@ -271,6 +276,12 @@ class Instances{
 
  /** Leave an instance somebody else owns: this account's membership and the per-instance records
   *  the service holds for it are removed, and the caller removes it from the local list too. */
+ async invitation(id,inviteId,action){
+  if(!id||!inviteId||!['accept','decline'].includes(action))throw new Error('Choose a pending invitation.');
+  return this.call(INSTANCES_PATH+'/'+encodeURIComponent(id)+'/invitations',
+   {method:'POST',body:{inviteId,action},timeout:WRITE_TIMEOUT_MS});
+ }
+
  async leave(id){
   if(!id)throw new InstanceError('not_found',MESSAGES.not_found);
   await this.call(INSTANCES_PATH+'/'+encodeURIComponent(String(id))+'/members/me',

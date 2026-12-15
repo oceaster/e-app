@@ -55,6 +55,7 @@ contextBridge.exposeInMainWorld('eServerSetup', {
   },
   deleteInstance: async (id) => { calls.push(['deleteInstance', id]); return { ok: true, deleted: false, deletion: { scheduledFor: '2026-12-15T12:00:00Z' } }; },
   leaveInstance: async (id) => { calls.push(['leaveInstance', id]); return { ok: true }; },
+  invitation: async (id, inviteId, action) => { calls.push(['invitation', id, inviteId, action]); return { ok: true }; },
 });
 
 // THE JOURNEY'S HANDLE. `executeJavaScript` runs in the main world and this object was bridged into

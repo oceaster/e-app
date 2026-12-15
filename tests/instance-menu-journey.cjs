@@ -25,24 +25,25 @@ const home = fs.mkdtempSync(path.join(os.tmpdir(), 'instance-menu-home-'));
 app.setPath('userData', home);
 
 const ACCOUNT = { id: 7, username: 'oceaster', name: 'Owen Easter', roles: ['owner'], providers: ['microsoft'], picture: null };
+const USAGE = { aiUsedNano: 371908187, aiTotalNano: 33870967741, storageUsed: 661311791104, storageTotal: 2000000000000 };
 const INSTANCES = [
   {
     id: 'cy', displayName: 'Cy', domain: 'cy.instance.easter.company', origin: 'https://cy.instance.easter.company',
-    role: 'owner', owned: true, state: 'active',
+    role: 'owner', owned: true, ownerName: 'Owen Easter', rank: 'owner', usage: USAGE, state: 'active',
     plan: { key: 'family', name: 'Family', includedTokensBillions: 0 },
     billing: { status: 'active', cancelAtPeriodEnd: false, currentPeriodEnd: '2026-12-01T00:00:00Z' },
     deletion: { scheduledFor: null },
   },
   {
     id: 'studio', displayName: 'Studio', domain: 'studio.instance.easter.company',
-    origin: 'https://studio.instance.easter.company', role: 'owner', owned: true, state: 'active',
+    origin: 'https://studio.instance.easter.company', role: 'owner', owned: true, ownerName: 'Owen Easter', rank: 'owner', usage: USAGE, state: 'active',
     plan: { key: 'professional', name: 'Professional', includedTokensBillions: 10 },
     billing: { status: 'pending', cancelAtPeriodEnd: false, currentPeriodEnd: null },
     deletion: { scheduledFor: null },
   },
   {
     id: 'workshop', displayName: 'Workshop', domain: 'workshop.instance.easter.company',
-    origin: 'https://workshop.instance.easter.company', role: 'member', owned: false, state: 'active',
+    origin: 'https://workshop.instance.easter.company', role: 'member', owned: false, ownerName: 'Ada', rank: 'admin', usage: {}, state: 'active',
     plan: { key: 'personal', name: 'Personal', includedTokensBillions: 1 },
     billing: { status: 'active', cancelAtPeriodEnd: false, currentPeriodEnd: null },
     deletion: { scheduledFor: null },
@@ -50,8 +51,20 @@ const INSTANCES = [
   // AN INSTANCE THAT PREDATES DOMAINS: the service publishes null rather than inventing one.
   {
     id: 'legacy', displayName: 'Legacy', domain: null, origin: null, role: 'member', owned: false,
-    state: 'active', plan: null, billing: { status: 'none', cancelAtPeriodEnd: false, currentPeriodEnd: null },
+    ownerName: 'Ada', rank: 'user', usage: {}, state: 'active', plan: null, billing: { status: 'none', cancelAtPeriodEnd: false, currentPeriodEnd: null },
     deletion: { scheduledFor: null },
+  },
+  {
+    id: 'easter-server', displayName: 'Easter Local', domain: 'local.example', origin: 'https://local.example',
+    role: 'owner', owned: true, ownerName: 'Owen Easter', rank: 'owner', development: true, usage: USAGE, state: 'active',
+    plan: { key: 'development', name: 'Easter Development' },
+    billing: { status: 'pending', cancelAtPeriodEnd: false, currentPeriodEnd: null },
+    deletion: { scheduledFor: null },
+  },
+  {
+    id: 'invited', displayName: 'Guild', domain: '', origin: '', role: 'pending', owned: false,
+    ownerName: 'Ada', rank: '', inviteId: 'invite-1', usage: {}, state: 'active', plan: null,
+    billing: { status: 'none' }, deletion: { scheduledFor: null },
   },
 ];
 const SERVERS = {
@@ -133,14 +146,16 @@ async function main() {
     const rows = [...document.querySelectorAll('#server-list .server-row')].map(row => ({
       name: row.querySelector('.server-name')?.textContent || '',
       domain: row.querySelector('.server-origin')?.textContent || '',
-      role: row.querySelector('.server-role')?.textContent || '',
+      badges: [...row.querySelectorAll('.server-badges .server-role')].map(b => b.textContent),
+      owner: row.querySelector('.server-owner')?.textContent || '',
+      meters: [...row.querySelectorAll('.server-meter-value')].map(m => m.textContent),
       actions: [...row.querySelectorAll('.server-actions button:not(.server-auto-join)')].map(b => b.textContent),
-      connect: !!row.querySelector('.server-connect'),
+      connect: !!row.querySelector('button.server-connect'),
     }));
     return {
       rows,
       create: document.getElementById('instance-create')?.textContent || '',
-      add: document.getElementById('server-add')?.textContent || '',
+      add: !!document.getElementById('server-add'),
       state: document.getElementById('client-servers')?.dataset.state,
       heading: document.getElementById('title')?.textContent || '',
     };
@@ -148,15 +163,27 @@ async function main() {
   report.menu = menu;
   assert.equal(menu.state, 'ready', 'the menu is a ready list');
   assert.equal(menu.heading, 'Your e-servers.', 'the first screen is the account’s e-servers');
-  assert.equal(menu.rows.length, 5, `four instances and one address-only row, measured ${JSON.stringify(menu.rows.map(r => r.name))}`);
-  assert.deepEqual(menu.rows[0], { name: 'Cy', domain: 'cy.instance.easter.company', role: 'Owner', actions: ['Plan', 'Rename', 'Delete'], connect: true }, 'the owned instance: display name, domain, and the owner actions');
-  assert.deepEqual(menu.rows[1], { name: 'Studio', domain: 'studio.instance.easter.company', role: 'Owner', actions: ['Plan', 'Rename', 'Delete'], connect: true }, 'a SECOND owned instance is a normal row with the owner actions (no cap)');
-  assert.deepEqual(menu.rows[2], { name: 'Workshop', domain: 'workshop.instance.easter.company', role: 'Member', actions: ['Leave'], connect: true }, 'the member instance offers Leave and no owner action');
-  assert.deepEqual(menu.rows[3], { name: 'Legacy', domain: 'No domain yet', role: 'Member', actions: ['Leave'], connect: true }, 'an instance that predates domains says so, rather than inventing an address');
-  assert.equal(await run(`document.querySelectorAll('#server-list .server-row')[3].querySelector('.server-connect').disabled`), true, 'and its Connect is disabled: there is nowhere to go');
-  assert.deepEqual(menu.rows[4], { name: 'legacy', domain: 'legacy.example:8443', role: '', actions: ['Remove'], connect: true }, 'an address the instance service does not know keeps Remove');
+  const meters = ['$0.37 / $33.87', '661.31 GB / 2,000 GB'], unread = ['— / —', '— / —'];
+  assert.deepEqual(menu.rows, [
+    { name: 'Cy', domain: 'cy.instance.easter.company', badges: ['Family'], owner: 'Owner · Owen Easter (you)', meters, actions: ['Plan', 'Rename', 'Delete'], connect: true },
+    { name: 'Studio', domain: 'studio.instance.easter.company', badges: ['Professional'], owner: 'Owner · Owen Easter (you)', meters, actions: ['Plan', 'Rename', 'Delete'], connect: true },
+    { name: 'Workshop', domain: 'workshop.instance.easter.company', badges: ['Personal', 'Admin'], owner: 'Owner · Ada', meters: unread, actions: ['Leave'], connect: true },
+    { name: 'Legacy', domain: 'No domain yet', badges: ['Plan unavailable', 'User'], owner: 'Owner · Ada', meters: unread, actions: ['Leave'], connect: true },
+    // THE DEVELOPMENT SERVER has its own badges and neither Plan nor Delete.
+    { name: 'Easter Local', domain: 'local.example', badges: ['Easter Development', 'Development server'], owner: 'Owner · Owen Easter (you)', meters, actions: ['Rename'], connect: true },
+    { name: 'Guild', domain: '', badges: ['Invitation pending'], owner: 'Owner · Ada', meters: [], actions: ['Accept', 'Decline'], connect: false },
+  ]);
+  assert.equal(await run(`document.querySelectorAll('#server-list .server-row')[3].querySelector('.server-connect').disabled`), true, 'Connect is disabled when there is nowhere to go');
   assert.match(menu.create, /Create a new e-server/i, 'the create action is on the menu');
-  assert.match(menu.add, /Add an existing e-server/i, 'so is the existing add action');
+  assert.equal(menu.add, false, 'joining is by invitation only');
+  if (process.env.INSTANCE_MENU_SHOT) {
+    win.setContentSize(1100, 900); await pause(400);
+    fs.writeFileSync(process.env.INSTANCE_MENU_SHOT, (await win.webContents.capturePage()).toPNG());
+    win.setContentSize(680, 900);
+  }
+  await run(`document.querySelector('[data-instance=invited] .server-actions button').click()`);
+  await until('joined sentence', "document.querySelector('#servers-status').textContent === 'Joined Guild.'");
+  assert.deepEqual((await calls()).find(call => call[0] === 'invitation'), ['invitation', 'invited', 'invite-1', 'accept']);
 
   // ── the list error state's fallback still connects: the button that was silently dropped ──
   await push({ ...BASE, servers: { state: 'error', rows: [], error: 'Your e-servers did not load.', fallback: 'https://remembered.example' } });
@@ -293,7 +320,7 @@ async function main() {
   report.unavailable = unavailable;
   assert.equal(unavailable.note, true, 'the capability sentence is shown');
   assert.equal(unavailable.create, true, 'and the create action is disabled, not removed');
-  assert.equal(unavailable.rows, 1, 'the address-only row still connects');
+  assert.equal(unavailable.rows, 0, 'a saved address alone is not a membership');
 
   // ── the signed-out bar is glass ────────────────────────────────────────────────────────────
   await push({ phase: 'auth', account: null, accountReady: false, view: 'servers', servers: { state: 'idle', rows: [] }, instances: { state: 'idle', rows: [] } });

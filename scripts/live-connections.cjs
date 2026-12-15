@@ -85,16 +85,8 @@ async function attach(target){
   assert.equal(view.heading,'Your e-servers.');
   console.log('after sign-in:',JSON.stringify(view));
 
-  // 4. add the instance by its address, on the account
-  await setup.evaluate(`(()=>{document.querySelector('#server-add').click();return true})()`);
-  await until('the add view',`document.querySelector('#add-server-view').hidden===false`);
-  await setup.evaluate(`(()=>{const input=document.querySelector('#add-origin');input.value=${JSON.stringify(ORIGIN)};
-   input.dispatchEvent(new Event('input',{bubbles:true}));document.querySelector('#add-server').requestSubmit();return true})()`);
-  const added=await until('the add to settle',`(()=>{const problem=document.querySelector('#add-problem').textContent;
-   const rows=[...document.querySelectorAll('.server-row')].map(row=>row.dataset.origin);
-   return problem||(rows.includes(${JSON.stringify(ORIGIN)})?'row':'')})()`);
-  assert.equal(added,'row','the address must be added, not refused: '+added);
-  console.log('added:',ORIGIN);
+  // 4. the account must already be a member: joining is by invitation, never by address
+  assert.ok(view.rows.includes(ORIGIN),'the account must own or have joined '+ORIGIN);
 
   // 5. choose it: the app goes to that origin, and the INSTANCE asks for its PIN
   const clicked=await setup.evaluate(`(()=>{const row=[...document.querySelectorAll('.server-row')].find(r=>r.dataset.origin===${JSON.stringify(ORIGIN)});

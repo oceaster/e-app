@@ -20,7 +20,7 @@ The Electron journeys use local fixtures and need a display:
 | Command | Coverage |
 | --- | --- |
 | `npm run test:instances` | Responsive workspace, server management, and plan and delete confirmations |
-| `npm run test:servers` | Server list recovery, add and connect flows, and build notices |
+| `npm run test:servers` | Server list recovery, connect and leave flows, and build notices |
 | `npm run test:account-ui` | Account menu bounds, dialogs, profile, settings, and avatar precedence |
 | `npm run test:navigation` | Startup redirects in Electron |
 
