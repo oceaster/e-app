@@ -164,7 +164,9 @@ test('the controller is the app’s OWN — the destinations and her copy live h
   assert.ok(table, 'the controller declares the destination table');
   const rows = JSON.parse(table[1]);
   const home = fs.readFileSync(path.join(ROOT, 'desktop', 'home.js'), 'utf8');
-  assert.equal(rows.length, 8, `eight destinations, one per row: ${JSON.stringify(rows.map(r => r[0]))}`);
+  // desktop/home.js owns the tile list; every tile must have exactly one destination.
+  const tiles = [...home.matchAll(/^ \["([^"]+)","([^"]+)","([^"]+)",/gm)];
+  assert.equal(rows.length, tiles.length, 'one destination for each Home tile');
   for (const [key, label, href] of rows) {
     assert.ok(home.includes(`["${key}","${label}","${href}",`),
       `Home still carries ${key} → ${href}`);
