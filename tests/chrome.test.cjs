@@ -194,3 +194,14 @@ test('the controller is the app’s OWN — the destinations and her copy live h
     }
   }
 });
+
+test('the bar shows a conversation’s initials as the inbox does', () => {
+  const start = HOST.indexOf('function initialsOf(title){');
+  assert.ok(start >= 0, 'initialsOf is missing from chrome-host.js');
+  const source = HOST.slice(start, HOST.indexOf('function paintViewAvatar(', start));
+  const initialsOf = vm.runInNewContext(source + ';initialsOf');
+  assert.equal(initialsOf('Family Chat'), 'FC');
+  assert.equal(initialsOf('  family   group chat '), 'FC');
+  assert.equal(initialsOf('Delta'), 'D');
+  assert.equal(initialsOf(''), '');
+});

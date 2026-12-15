@@ -108,9 +108,18 @@ function paintDrawerButton(button,drawer){
  button.dataset.icon=drawer[1];
  button.innerHTML=viewIcon(drawer[1]);
 }
+// The letters the inbox shows for the same name (e-server's PeoplePanel `initials`): one word
+// gives its first letter, more give the first letters of the first and last ("Family Chat" -> FC).
+function initialsOf(title){
+ const words=title.trim().split(/\s+/).filter(Boolean);
+ if(!words.length)return "";
+ const first=Array.from(words[0])[0]||"";
+ const last=words.length>1?Array.from(words[words.length-1])[0]||"":"";
+ return (first+last).toLocaleUpperCase();
+}
 function paintViewAvatar(route,title,avatar){
  if(route==="swarm"||route==="processes"||route==="storage")avatarGlyph.innerHTML=viewIcon(route);
- else avatarGlyph.textContent=Array.from(title.trim())[0]?.toLocaleUpperCase()||"";
+ else avatarGlyph.textContent=initialsOf(title);
  if(avatar===(avatarImage.getAttribute("src")||""))return;
  avatarImage.hidden=true;
  if(avatar)avatarImage.src=avatar;
