@@ -52,6 +52,21 @@ const VERSION=require('../package.json').version,RUNTIME=process.versions.electr
 if(process.platform==='linux')app.commandLine.appendSwitch('disable-gpu-sandbox');
 const HOME=path.join(app.getPath('appData'),'Easter Company','e-server-client'),UPDATES=path.join(HOME,'updates');
 app.setPath('userData',HOME);app.setAppUserModelId('ltd.easter.eserver');
+// HEALTH AND DIAGNOSTICS (desktop/diagnostics.cjs): crashes and failures, scrubbed, kept in a file
+// until the person is signed in, then sent to the Easter Company accounts service under the same
+// session it already uses, while their "Send error reports" setting is on. Made this early so a
+// failure during start-up is kept too; both calls wait for the account (desktop/company.cjs).
+const diagnostics=new (require('./diagnostics.cjs').Diagnostics)({
+ file:path.join(HOME,'diagnostics.json'),
+ facts:{version:require('../package.json').version,os:`${process.platform} ${require('node:os').release()}`,arch:process.arch,gpu:''},
+ allowed:async()=>company?company.errorReportsAllowed():null,
+ send:async reports=>company?company.sendDiagnostics(reports):false,
+});
+// A monitor, not a handler: Electron's own answer to an uncaught exception is unchanged.
+process.on('uncaughtExceptionMonitor',error=>diagnostics.captureError(error,'crash'));
+app.on('render-process-gone',(_event,_contents,details)=>{if(details.reason!=='clean-exit')diagnostics.capture('crash','RendererGone',details.reason,[],{context:{exitCode:String(details.exitCode)}});});
+app.on('child-process-gone',(_event,details)=>{if(details.reason!=='clean-exit')diagnostics.capture('crash',(details.type||'Child')+'ProcessGone',details.reason,[],{context:{exitCode:String(details.exitCode),service:String(details.serviceName||details.name||'')}});});
+setInterval(()=>{void diagnostics.flush();},60_000).unref?.();
 const development=!app.isPackaged,fixture=development?process.env.E_SERVER_CLIENT_TEST_ORIGIN:null;
 const icon=path.join(__dirname,'icon.png'),trayIcon=path.join(__dirname,'tray.png'),shellFile=path.join(__dirname,'shell.html'),permissionFile=path.join(__dirname,'permission','permission.html');
 // THE GROUND THE WINDOW WEARS BEFORE THE PAGE PAINTS. It is the account page's own colour in
@@ -1670,6 +1685,9 @@ ipcMain.handle('client:back-to-servers',async event=>{
   });
  }
  if(dexterModel) dexter=createDexterLink({
+  // Dexter's failures are reported as the engine's: its error lines name a stage and an
+  // error's NAME only (desktop/dexter.cjs), never a prompt or an answer.
+  log:{...console,error:(...parts)=>{console.error(...parts);diagnostics.capture('failure','DexterEngine',parts.map(String).join(' '),[],{surface:'dexter-engine'});}},
   engine:localAI,models:qwenEngines,server:()=>config.server,
   deviceId:(await device()).id,
   deviceName:label(),

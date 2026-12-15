@@ -141,13 +141,14 @@ const isObject = value => Boolean(value) && typeof value === 'object' && !Array.
 const clone = value => ({version: value.version, language: value.language, theme: value.theme,
   navigationStyle: value.navigationStyle === 'list' ? 'list' : 'grid',
   sharedAiCompute: value.sharedAiCompute !== false,
+  errorReports: value.errorReports !== false,
   chat: {enter: value.chat.enter, shiftEnter: value.chat.shiftEnter, ctrlEnter: value.chat.ctrlEnter},
   editor: {vim: value.editor.vim === true}});
 const same = (left, right) => JSON.stringify(left) === JSON.stringify(right);
 // A default document for the moments before the first answer arrives: the same defaults the
 // service writes (api/settings_document.py), so the panel never shows a shape the cloud cannot
 // produce. It is replaced by the real document the moment a read answers.
-const freshDocument = () => ({version: 1, language: 'auto', theme: 'system', navigationStyle: 'grid', sharedAiCompute: true, chat: {enter: 'submit', shiftEnter: 'newline', ctrlEnter: 'interrupt'}, editor: {vim: false}});
+const freshDocument = () => ({version: 1, language: 'auto', theme: 'system', navigationStyle: 'grid', sharedAiCompute: true, errorReports: true, chat: {enter: 'submit', shiftEnter: 'newline', ctrlEnter: 'interrupt'}, editor: {vim: false}});
 
 // Search matching for the language picker: case and diacritics folded, and the hyphenated BCP-47
 // spelling of a code accepted as an alias for Minecraft's underscore form (`en-US` finds `en_us`).
@@ -366,13 +367,29 @@ function createPanel({seam, doc, win, host}) {
   computeSwitch.setAttribute('aria-describedby', computeHelp.id);
   computeRow.append(computeText, computeSwitch);
   computeSection.append(computeRow);
+  // Health and diagnostics (e-server core/diagnostics.py, e-cloud api/diagnostics.py): on by
+  // default, and off here for every server this account owns and every app it signs in to.
+  const reportsSection = el('section');
+  reportsSection.id = 'error-reports';
+  const reportsRow = el('div', 'es-editor');
+  const reportsText = el('div');
+  const reportsLabel = 'Send error reports to Easter Company';
+  const reportsHelp = el('p', 'es-help', 'When something breaks, your apps and the servers you own send what failed and where in the code, with the app version and system type, so it can be fixed. Names, addresses, messages and files are removed first.');
+  reportsHelp.id = 'es-reports-help';
+  reportsText.append(el('h3', null, 'Error reports'), el('p', 'es-help', reportsLabel), reportsHelp);
+  const reportsSwitch = button('es-switch');
+  reportsSwitch.setAttribute('role', 'switch');
+  reportsSwitch.setAttribute('aria-label', reportsLabel);
+  reportsSwitch.setAttribute('aria-describedby', reportsHelp.id);
+  reportsRow.append(reportsText, reportsSwitch);
+  reportsSection.append(reportsRow);
 
   // THE INSTANCE ROW TAKES THE THEME ROW'S PLACE, and nothing else moves: with no instance group
   // this is Diana's order exactly (Language, Theme, Chat, Editor), which the launcher's own suite
   // asserts word for word.
   body.append(...(instanceSection
-    ? [instanceSection, languageSection, navigationSection, chatSection, editorSection, computeSection]
-    : [languageSection, themeSection, navigationSection, chatSection, editorSection, computeSection]));
+    ? [instanceSection, languageSection, navigationSection, chatSection, editorSection, computeSection, reportsSection]
+    : [languageSection, themeSection, navigationSection, chatSection, editorSection, computeSection, reportsSection]));
 
   // The footer: status and the two conditional actions, pinned outside the scrolling body. -----
   foot.classList.add('es-foot');foot.hidden=false;
@@ -455,6 +472,7 @@ function createPanel({seam, doc, win, host}) {
   const paintEditor = () => {
     editorSwitch.setAttribute('aria-checked', draft.editor.vim === true ? 'true' : 'false');
     computeSwitch.setAttribute('aria-checked', String(draft.sharedAiCompute));
+    reportsSwitch.setAttribute('aria-checked', String(draft.errorReports));
   };
   const paintChat = () => {
     navigationSelect.value = draft.navigationStyle;
@@ -593,6 +611,7 @@ function createPanel({seam, doc, win, host}) {
   };
   navigationSelect.onchange = () => { draft.navigationStyle = navigationSelect.value; edited(); };
   computeSwitch.onclick = () => { draft.sharedAiCompute = !draft.sharedAiCompute; edited(); };
+  reportsSwitch.onclick = () => { draft.errorReports = !draft.errorReports; edited(); };
   for (const [key, select] of chatSelects) select.onchange = () => { draft.chat[key] = select.value; edited(); };
   try {
     win.matchMedia?.('(prefers-color-scheme: light)')?.addEventListener('change', () => { if (open && draft.theme === 'system') applyTheme('system'); });
@@ -713,9 +732,9 @@ function createPanel({seam, doc, win, host}) {
     body.inert = true;
     paintActions();
     let sent = clone(draft);
-    const preferences = ['navigationStyle', 'sharedAiCompute'];
+    const preferences = ['navigationStyle', 'sharedAiCompute', 'errorReports'];
     const patch = Object.fromEntries(preferences.filter(key => draft[key] !== stored[key]).map(key => [key, draft[key]]));
-    if (same({...draft, navigationStyle: stored.navigationStyle, sharedAiCompute: stored.sharedAiCompute}, stored)) sent = patch;
+    if (same({...draft, ...Object.fromEntries(preferences.map(key => [key, stored[key]]))}, stored)) sent = patch;
     else for (const key of preferences) if (!(key in patch)) delete sent[key];
     let answer;
     try { answer = await seam.settingsSave(sent, revision); }

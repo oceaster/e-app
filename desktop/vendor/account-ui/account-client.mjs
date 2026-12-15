@@ -598,7 +598,7 @@ class AccountClient{
  }
  async saveSettings(token,document,revision,signal,onWait){
   const keys=Object.keys(document);
-  const preferencePatch=keys.length>0&&keys.every(key=>key==='navigationStyle'||key==='sharedAiCompute');
+  const preferencePatch=keys.length>0&&keys.every(key=>key==='navigationStyle'||key==='sharedAiCompute'||key==='errorReports');
   const settings=preferencePatch?document:sanitizeSettings(document);
   // `null` and `0` both mean "only if this account has no document yet", which is what makes the
   // very first save from a fresh account work without inventing a revision (this module never
@@ -662,6 +662,7 @@ function sanitizeSettings(value){
  const document={version:SETTINGS_VERSION,language,theme,chat:{},editor:{vim:editor.vim===true}};
  if(value.navigationStyle==='grid'||value.navigationStyle==='list')document.navigationStyle=value.navigationStyle;
  if(typeof value.sharedAiCompute==='boolean')document.sharedAiCompute=value.sharedAiCompute;
+ if(typeof value.errorReports==='boolean')document.errorReports=value.errorReports;
  for(const [key,fallback] of SETTINGS_CHAT_DEFAULTS)document.chat[key]=SETTINGS_CHAT_ACTIONS.includes(chat[key])?chat[key]:fallback;
  return document;
 }

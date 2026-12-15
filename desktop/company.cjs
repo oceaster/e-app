@@ -69,6 +69,19 @@ class CompanyAccount{
    return this.client.setPassword(token,password,false,named);
   });
  }
+ // HEALTH AND DIAGNOSTICS (desktop/diagnostics.cjs). Both go to the ACCOUNTS SERVICE, the same
+ // service `restore()` already proves the token to; neither hands the token to anyone else.
+ // The person's "Send error reports" setting: true, false, or null while it cannot be read.
+ async errorReportsAllowed(){
+  if(!this.authorized())return null;
+  const answer=await this.client.settings(this.session.token);
+  return answer?.settings?.errorReports!==false;
+ }
+ async sendDiagnostics(reports){
+  if(!this.authorized())return false;
+  await this.client.attempt('/v2/accounts/diagnostics',{method:'POST',token:this.session.token,body:{reports},timeout:15000});
+  return true;
+ }
  cancel(){this.generation++;this.controller?.abort();}
  async signOut(){const previous=this.session;this.cancel();clearTimeout(this.timer);this.session=null;this.error='';this.notice='';await this.vault.remove(this.file);this.emit();if(previous)void this.client.logout(previous.token).catch(()=>{});}
 }
