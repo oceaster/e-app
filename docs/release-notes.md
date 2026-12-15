@@ -1,4 +1,5 @@
-Problems with the app now reach Easter Company, so they can be fixed even when nobody reports them.
+Media now has its own place on your e-server’s Home screen and application menu.
 
-- When the app or Dexter's engine fails, a short report goes to Easter Company. Reports leave out names, addresses, files and conversations.
-- Turn reports off in Settings with Send error reports.
+- Open Photos & short videos, Movies, and Music shared with your instance.
+- Leave Media to use another application and return to the same player and library.
+- Storage and streaming use your instance’s existing usage billing.
