@@ -93,7 +93,10 @@ body.server-workspace > .account-main {
  cursor: pointer;
 }
 .client-servers .server-row .server-connect:hover:not(:disabled) { background: var(--ec-panel-soft); }
-.client-servers .server-row .server-connect:disabled { cursor: default; }
+.client-servers .server-row .server-connect:disabled { cursor: default; opacity: 1; }
+/* What is about to be lost, and the way to keep it, are the two things to see on this card. */
+.server-billing[data-going] { color: var(--ec-danger); font-weight: 600; }
+.client-servers .server-actions .server-undo { color: var(--ec-ink); font-weight: 700; border: 1px solid var(--ec-accent-action); }
 .server-name { font-size: 19px; font-weight: 650; line-height: 1.25; }
 .server-name,.server-origin,.server-billing { overflow-wrap: anywhere; }
 .server-origin,.server-billing { color: var(--ec-muted-panel); font-size: 13px; }

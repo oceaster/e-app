@@ -32,7 +32,7 @@ test('the document carries the menu, the create page and the rename page', () =>
 
 test('the renderer names the seven calls and draws every part of a row', () => {
   for (const call of ['bridge.instances()', 'bridge.plans()', 'bridge.createInstance(',
-    'bridge.renameInstance(', 'bridge.changePlan(', 'bridge.paymentMethod(', 'bridge.deleteInstance(', 'bridge.leaveInstance(']) {
+    'bridge.renameInstance(', 'bridge.changePlan(', 'bridge.paymentMethod(', 'bridge.deleteInstance(', 'bridge.undoDeleteInstance(', 'bridge.leaveInstance(']) {
     assert.ok(SHELL.includes(call), `shell.mjs must call ${call}`);
   }
   // One row carries the requirement's two identifiers and the role: display name, domain, role.
@@ -82,7 +82,7 @@ test('the main process registers all seven behind the setup window door', () => 
     assert.ok(line.includes('answered('), `every instance handler goes through the answered door: ${line.trim()}`);
   }
   // The owner's delete confirmation names the paid period, because the instance is NOT gone yet.
-  assert.match(MAIN, /stays active until the paid period ends/, 'the delete confirmation says what actually happens');
+  assert.match(MAIN, /keeps running until the period you paid for ends/, 'the delete confirmation says what actually happens');
 });
 
 test('auto join is the one exception to the menu, and only the launch path can take it', () => {

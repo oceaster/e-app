@@ -228,7 +228,7 @@ async function main() {
   await run(deleteButton + '.focus(); ' + deleteButton + '.click()');
   assert.equal(await run("document.querySelector('#delete-instance-view').hidden"), false);
   assert.match(await run("document.querySelector('#delete-instance-copy').textContent"), /Cy/);
-  assert.match(await run("document.querySelector('#delete-instance-billing').textContent"), /paid period/);
+  assert.match(await run("document.querySelector('#delete-instance-billing').textContent"), /period you paid for ends.*undo.*24 hours.*Media.*for good/);
   assert.equal((await calls()).filter(([method]) => method === 'deleteInstance').length, 0);
   await run("document.querySelector('#delete-instance-cancel').click()");
   assert.equal(await run("document.activeElement === " + deleteButton), true, 'Cancel restores focus to Delete');
@@ -237,6 +237,32 @@ async function main() {
   await until('scheduled deletion', "document.querySelector('#servers-status').textContent.includes('Deletion scheduled')");
   assert.deepEqual((await calls()).filter(([method]) => method === 'deleteInstance'), [['deleteInstance', 'cy']]);
   assert.match(await run("document.querySelector('#servers-status').textContent"), /Deletion scheduled for Cy on .+2026/, 'the sentence names the deadline');
+
+  // ── undo: first while it still runs, then after it has switched off ────────────────────────
+  const going = (billing, deletion) => push({ ...BASE, instances: { ...BASE.instances,
+    rows: [{ ...INSTANCES[0], billing: { ...INSTANCES[0].billing, ...billing }, deletion }, ...INSTANCES.slice(1)] } });
+  const goingRow = () => run(`(() => { const row = document.querySelector('[data-instance=cy]'); return {
+    line: row.querySelector('.server-billing').textContent, connect: !row.querySelector('.server-connect').disabled,
+    live: [...row.querySelectorAll('.server-actions button')].filter(b => !b.disabled).map(b => b.textContent),
+    shown: [...row.querySelectorAll('.server-actions button')].map(b => b.textContent) }; })()`);
+  await going({ status: 'canceling', cancelAtPeriodEnd: true }, { switchesOffAt: '2026-12-30T12:00:00Z', scheduledFor: '2026-12-31T12:00:00Z' });
+  const leaving = await goingRow();
+  assert.match(leaving.line, /^Switches off on .*30.* deleted a day later/);
+  assert.equal(leaving.connect, true, 'it still runs');
+  assert.deepEqual(leaving.live.slice(0, 3), ['Undo', 'Payment method', 'Rename']);
+  assert.deepEqual(leaving.shown.slice(0, 5), ['Undo', 'Plan', 'Payment method', 'Rename', 'Delete'], 'disabled, not hidden');
+  await going({ status: 'none' }, { switchesOffAt: null, scheduledFor: '2026-12-31T12:00:00Z' });
+  if (process.env.SHOT_UNDO) {
+    await new Promise(resolve => setTimeout(resolve, 400));
+    fs.writeFileSync(process.env.SHOT_UNDO, (await win.webContents.capturePage()).toPNG());
+  }
+  const off = await goingRow();
+  assert.match(off.line, /^Switched off\. Everything on it is deleted for good on .*31.* at /);
+  assert.equal(off.connect, false, 'a server that is off cannot be opened');
+  assert.deepEqual(off.live.slice(0, 2), ['Undo', 'Rename']);
+  await run("document.querySelector('[data-instance=cy] .server-undo').click()");
+  await until('undo', "document.querySelector('#servers-status').textContent.includes('comes back as soon as it is paid')");
+  assert.deepEqual((await calls()).filter(([method]) => method === 'undoDeleteInstance'), [['undoDeleteInstance', 'cy']]);
 
   // ── leave: the member's one action ─────────────────────────────────────────────────────────
   await push(BASE);

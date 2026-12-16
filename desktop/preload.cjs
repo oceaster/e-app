@@ -19,6 +19,7 @@ if(location.protocol==='file:'||chromeDocument){
   // The shared account dialogs name operations; authentication stays in the main process.
   checkUsername:username=>ipcRenderer.invoke('company:username-available',username),
   accountRequest:(method,...args)=>ipcRenderer.invoke('client:account-request',method,...args),
+  undoDeleteInstance:id=>ipcRenderer.invoke('client:instance-undo',id),
   deleteInstance:id=>ipcRenderer.invoke('client:instance-delete',id),
   leaveInstance:id=>ipcRenderer.invoke('client:instance-leave',id),
   invitation:(id,inviteId,action)=>ipcRenderer.invoke('client:invitation',id,inviteId,action),

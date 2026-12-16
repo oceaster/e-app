@@ -48,7 +48,9 @@ const MESSAGES={
  invalid_domain:'That is not a usable instance domain.',
  invalid_plan:'Choose one of the plans offered.',
  checkout_not_configured:'Plans are not available on this service yet, so a new instance cannot be paid for.',
- deletion_already_scheduled:'This instance is already scheduled for deletion.',
+ deletion_already_scheduled:'This e-server is already going to be deleted.',
+ nothing_to_undo:'This e-server is not going to be deleted.',
+ deletion_started:'This e-server has been deleted. It cannot be brought back.',
  owner_cannot_leave:'You own this instance, so you delete it rather than leave it.',
  rate_limited:'Too many changes at once. Wait a moment and try again.',
  database_unavailable:'Your instances could not be read. Try again in a moment.',
@@ -112,7 +114,7 @@ function instance(row){
    key:text(row.pendingPlan.key),effectiveAt:iso(row.pendingPlan.effectiveAt)}:null,
   billing:billing?{status:text(billing.status)||'none',cancelAtPeriodEnd:billing.cancelAtPeriodEnd===true,
    currentPeriodEnd:iso(billing.currentPeriodEnd)}:{status:'none',cancelAtPeriodEnd:false,currentPeriodEnd:null},
-  deletion:{scheduledFor:deletion?iso(deletion.scheduledFor):null},
+  deletion:{scheduledFor:deletion?iso(deletion.scheduledFor):null,switchesOffAt:deletion?iso(deletion.switchesOffAt):null},
   createdAt:iso(row.createdAt),
   updatedAt:iso(row.updatedAt)
  };
@@ -269,6 +271,15 @@ class Instances{
    {method:'POST',timeout:WRITE_TIMEOUT_MS});
   if(!document||typeof document.url!=='string')throw new InstanceError('invalid_response',MESSAGES.invalid_response);
   return document.url;
+ }
+
+ /** Keep an owned instance that is going to be deleted. Null when it is kept; the address of
+  *  the plan's payment page when it has already switched off and the plan must be paid again. */
+ async undo(id){
+  if(!id)throw new InstanceError('not_found',MESSAGES.not_found);
+  const document=await this.call(INSTANCES_PATH+'/'+encodeURIComponent(String(id))+'/undo',
+   {method:'POST',timeout:WRITE_TIMEOUT_MS});
+  return document&&typeof document.url==='string'?document.url:null;
  }
 
  /** Delete an owned instance. The plan is cancelled at the end of the paid period, so the

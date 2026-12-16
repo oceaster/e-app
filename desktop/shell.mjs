@@ -226,10 +226,15 @@ function planNameOf(key){
  const row=(current.plans?.rows||[]).find(plan=>plan.key===key);
  return row?row.name:(key?key.charAt(0).toUpperCase()+key.slice(1):'Plan');
 }
+function instanceTime(value){return new Date(value).toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit'});}
+/** Its plan is over: it cannot be opened until its owner undoes the deletion. */
+function switchedOff(inst){return !!inst?.deletion?.scheduledFor&&!inst.deletion.switchesOffAt&&inst.billing?.status==='none';}
 function billingLine(inst){
  if(!inst)return '';
+ const {scheduledFor,switchesOffAt}=inst.deletion||{};
+ if(switchesOffAt)return 'Switches off on '+instanceDay(switchesOffAt)+' and is deleted a day later.';
+ if(scheduledFor)return 'Switched off. Everything on it is deleted for good on '+instanceDay(scheduledFor)+' at '+instanceTime(scheduledFor)+'.';
  if(inst.pendingPlan?.effectiveAt)return planNameOf(inst.pendingPlan.key)+' starts on '+instanceDay(inst.pendingPlan.effectiveAt);
- if(inst.deletion?.scheduledFor)return 'Deletes when the paid period ends on '+instanceDay(inst.deletion.scheduledFor);
  if(inst.billing?.cancelAtPeriodEnd&&inst.billing.currentPeriodEnd)return 'Plan ends on '+instanceDay(inst.billing.currentPeriodEnd);
  if(inst.billing?.status==='pending')return 'Waiting for the plan payment';
  if(inst.billing?.status==='past_due')return 'Payment failed. Update your payment method to keep this e-server.';
@@ -275,10 +280,10 @@ function rowNode(entry){
  meter(choose,'Weekly AI',usage.aiUsedNano,usage.aiTotalNano,n=>'$'+(n/1e9).toFixed(2));
  meter(choose,'Storage',usage.storageUsed,usage.storageTotal,n=>(n/1e9).toLocaleString(undefined,{maximumFractionDigits:2})+' GB');
  const billing=inst.development?'':billingLine(inst);
- if(billing)detail(choose,'server-billing',billing);
+ if(billing){const line=detail(choose,'server-billing',billing);if(inst.deletion?.scheduledFor)line.dataset.going='';}
  choose.type='button';
- detail(choose,'server-connect-label',entry.origin?'Connect →':'Address unavailable');
- if(entry.origin)choose.onclick=()=>action(()=>bridge.connect(entry.origin));
+ detail(choose,'server-connect-label',switchedOff(inst)?'Switched off':entry.origin?'Connect →':'Address unavailable');
+ if(entry.origin&&!switchedOff(inst))choose.onclick=()=>action(()=>bridge.connect(entry.origin));
  else choose.disabled=true;
  if(inst.owned){
   const plan=document.createElement('button');plan.type='button';plan.className='server-plan';
@@ -297,7 +302,15 @@ function rowNode(entry){
   const remove=document.createElement('button');remove.type='button';remove.className='server-delete';
   remove.textContent='Delete';remove.setAttribute('aria-label','Delete '+label);
   remove.onclick=()=>startDelete(inst);
+  const undo=document.createElement('button');undo.type='button';undo.className='server-undo';
+  undo.textContent='Undo';undo.setAttribute('aria-label','Keep '+label);
+  undo.onclick=()=>action(async()=>{
+   const answer=await bridge.undoDeleteInstance(inst.id);
+   if(answer&&answer.ok===false)throw Error(answer.error);
+   say(answer?.payment?'Pay for the plan in your browser. '+label+' comes back as soon as it is paid.':label+' is staying. Nothing was charged.');
+  });
   if(inst.development)actions.append(rename);
+  else if(inst.deletion?.scheduledFor)actions.append(undo,plan,card,rename,remove);
   else actions.append(plan,card,rename,remove);
  }else if(inst){
   const leave=document.createElement('button');leave.type='button';leave.className='server-leave';
@@ -309,6 +322,10 @@ function rowNode(entry){
   actions.append(leave);
  }
  for(const button of actions.children){button.disabled=!confirmed();if(button.disabled)button.title='Available once your list is up to date.';}
+ if(inst.owned&&inst.deletion?.scheduledFor)for(const button of actions.children){
+  const off=switchedOff(inst)?['server-plan','server-card','server-delete']:['server-plan','server-delete'];
+  if(off.includes(button.className)){button.disabled=true;button.title='This e-server is going to be deleted. Choose Undo to keep it.';}
+ }
  // AUTO JOIN: one server per account and device. The main process skips this list for it, once, on
  // a launch that signed in by itself.
  if(actions.childElementCount&&entry.origin){
@@ -550,8 +567,9 @@ function drawDelete(){
  const periodEnd=instanceDay(deleting.billing?.currentPeriodEnd);
  $('delete-instance-billing').textContent=scheduled
   ?'Deletion is scheduled for '+scheduled+'.'
-  :periodEnd?'The server stays active until the paid period ends on '+periodEnd+'.'
-   :'If a paid period remains, the server stays active until it ends.';
+  :(periodEnd?'It keeps running until the period you paid for ends on '+periodEnd+', then switches off.'
+   :'If a paid period remains, it keeps running until that ends, then switches off. Without one it is deleted straight away.')
+   +' You can undo this until 24 hours after it switches off. Then the server and everything on it, including its Media, is deleted for good. No backup is kept.';
 }
 $('delete-instance-cancel').onclick=()=>{deleting=null;void bridge.view('servers');};
 $('delete-instance-confirm').onclick=async event=>{

@@ -417,6 +417,13 @@ async function paymentMethodInstance(id){
  if(!(await openExternal(await instancesClient().paymentMethod(id))))return {ok:false,error:'The payment page could not be opened. Try again.'};
  return {ok:true};
 }
+/** Keep a server that is going to be deleted. One already switched off needs its plan paid again. */
+async function undoDeleteInstance(id){
+ const page=await instancesClient().undo(id);
+ if(page&&!(await openExternal(page)))return {ok:false,error:'The payment page could not be opened. Try again.'};
+ await refreshInstances();
+ return {ok:true,payment:!!page};
+}
 async function renameInstance(id,displayName){
  const row=await instancesClient().rename(id,displayName);
  await refreshInstances();
@@ -426,12 +433,12 @@ async function deleteInstance(id){
  const row=(state.instances.rows||[]).find(item=>item.id===id);
  const name=row?row.displayName:'this instance';
  const ends=row&&row.billing&&row.billing.currentPeriodEnd?new Date(row.billing.currentPeriodEnd):null;
- const choice=await dialog.showMessageBox(setup||win||undefined,{type:'warning',buttons:['Cancel','Delete instance'],
+ const choice=await dialog.showMessageBox(setup||win||undefined,{type:'warning',buttons:['Cancel','Delete e-server'],
   defaultId:0,cancelId:0,message:'Delete '+name+'?',
   detail:(ends&&Number.isFinite(ends.getTime())
-   ?'Its plan is cancelled now and the instance stays active until the paid period ends on '+ends.toLocaleDateString()+'.'
-   :'Its plan is cancelled at the end of the paid period, and the instance stays active until then.')+
-   ' This cannot be undone.'});
+   ?'It keeps running until the period you paid for ends on '+ends.toLocaleDateString()+', then switches off.'
+   :'If a paid period remains, it keeps running until that ends, then switches off. Without one it is deleted straight away.')+
+   ' You can undo this until 24 hours after it switches off. Then everything on it, including its Media, is deleted for good.'});
  if(choice.response!==1)return {ok:false,cancelled:true};
  const answer=await instancesClient().remove(id);
  // A deleted instance is no longer a place to connect to either: drop the local row too.
@@ -1570,6 +1577,7 @@ ipcMain.handle('client:back-to-servers',async event=>{
     : providerSignIn(client,provider,{token,signal,openExternal:url=>shell.openExternal(externalURL(url))})
   },method,...args);
  }));
+ ipcMain.handle('client:instance-undo',answered(id=>undoDeleteInstance(String(id||''))));
  ipcMain.handle('client:instance-delete',answered(id=>deleteInstance(String(id||''))));
  ipcMain.handle('client:instance-leave',answered(id=>leaveInstance(String(id||''))));
  ipcMain.handle('client:invitation',answered(async(id,inviteId,action)=>{

@@ -55,7 +55,7 @@ test('the list is read from the account route, in the shape the menu renders',as
   plan:{key:'family',name:'Family',includedTokensBillions:0},
   pendingPlan:null,
   billing:{status:'active',cancelAtPeriodEnd:false,currentPeriodEnd:'2026-12-01T00:00:00Z'},
-  deletion:{scheduledFor:null},createdAt:'2026-11-01T00:00:00Z',updatedAt:'2026-11-01T00:00:00Z'
+  deletion:{scheduledFor:null,switchesOffAt:null},createdAt:'2026-11-01T00:00:00Z',updatedAt:'2026-11-01T00:00:00Z'
  });
 });
 
@@ -66,7 +66,7 @@ test('a member is not an owner, and a row with no plan or billing says so with n
  assert.equal(row.role,'member');
  assert.equal(row.plan,null);
  assert.deepEqual(row.billing,{status:'none',cancelAtPeriodEnd:false,currentPeriodEnd:null});
- assert.deepEqual(row.deletion,{scheduledFor:null});
+ assert.deepEqual(row.deletion,{scheduledFor:null,switchesOffAt:null});
  assert.equal(row.pendingPlan,null);
 });
 
@@ -150,6 +150,13 @@ test('delete answers the deadline rather than claiming the instance is gone',asy
  assert.equal(calls[0].method,'DELETE');
  assert.equal(answer.deleted,false);
  assert.equal(answer.deletion.scheduledFor,'2026-12-01T00:00:00Z');
+});
+
+test('undo keeps a running server, and gives the payment page of one that switched off',async()=>{
+ const {instances,calls}=client([{body:{instance:ROW,url:null}},{body:{instance:ROW,url:'https://checkout.stripe.com/c/x'}}]);
+ assert.equal(await instances.undo('cy'),null);
+ assert.equal(await instances.undo('cy'),'https://checkout.stripe.com/c/x');
+ assert.ok(calls.every(call=>call.url===ORIGIN+'/v2/accounts/instances/cy/undo'&&call.method==='POST'));
 });
 
 test('delete with no plan is gone now, and says so',async()=>{
