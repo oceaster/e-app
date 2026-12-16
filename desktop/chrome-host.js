@@ -622,7 +622,9 @@ window.addEventListener("message",function(event){
  }
  var candidates=[pending&&pending.entry,warming&&warming.entry,active].concat(Array.from(resident.values()));
  var entry=candidates.find(function(candidate){
-  return candidate&&event.source===candidate.node.contentWindow&&
+  /* File Storage's browser is a frame inside its app's frame, and says so for itself. */
+  return candidate&&(event.source===candidate.node.contentWindow||
+    data.type==="shell:open"&&event.source?.parent===candidate.node.contentWindow)&&
    String(data.navigationId||"")===String(candidate.id)&&data.token===candidate.token;
  });
  if(!entry)return;
@@ -682,6 +684,8 @@ window.addEventListener("message",function(event){
   }
  }
  if(entry!==active)return;
+ /* File Storage hands what was chosen for Media to the Media app, and asks for it to be shown. */
+ if(data.type==="shell:open"){if(data.route==="media")navigate("media");return;}
  if(data.type==="shell:ready"&&entry.route==="system")void refreshInstanceLabel();
  if(data.type==="shell:ready"&&workspaceRoutes.has(entry.route)){
   mobileCommand(entry,"sync");
