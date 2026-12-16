@@ -114,7 +114,7 @@ test('main.cjs wires the module that was proved, in the three places that exist'
   assert.match(source, /activeSession\.cookies\.on\('changed',shellCookieListener\);/);
   assert.match(source, /await attachShell\(current\);\n(?:  .*\n){0,3}  await startFeed\(current\);/, 'did-finish-load attaches before it starts the feed');
   // and the policy
-  assert.match(source, /if\(shellAttach\.topLevelAllowed\(\{window:current,origin:config\.server,url\}\)\)return;/);
+  assert.match(source, /if\(shellAttach\.topLevelAllowed\(\{window:current,origin:config\.server,url,pinGateURL\}\)\)return;/);
   assert.match(source, /current\.webContents\.on\('will-attach-webview',event=>event\.preventDefault\(\)\);/,
     'the webview denial is untouched: the shell is an iframe, not a webview');
   // a server without the shell is answered by its own root, ONCE
@@ -183,4 +183,14 @@ test('the gate may still hand over after an idle lock emptied the window', async
   assert.equal(attach.topLevelAllowed({ window: win, origin: ORIGIN, url: attach.shellURL(ORIGIN) }), true);
   // a foreign origin is never allowed, gate or no gate
   assert.equal(attach.topLevelAllowed({ window: win, origin: ORIGIN, url: 'https://elsewhere.example/login' }), false);
+});
+
+test('the PIN form can submit when e-server serves it at the chrome URL', () => {
+  const pinGateURL = attach.shellURL(ORIGIN);
+  const window = fakeWindow(pinGateURL);
+  const allowed = (url, gate = pinGateURL) => attach.topLevelAllowed({ window, origin: ORIGIN, url, pinGateURL: gate });
+  assert.equal(allowed(ORIGIN + '/auth'), true);
+  assert.equal(allowed(ORIGIN + '/auth', ''), false);
+  assert.equal(allowed(ORIGIN + '/messages'), false);
+  assert.equal(allowed('https://elsewhere.example/auth'), false);
 });

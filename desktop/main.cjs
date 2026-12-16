@@ -1220,21 +1220,13 @@ async function connect(){
  startBuildWatch(current,activeSession,config.server);
  current.webContents.setWindowOpenHandler(({url})=>{void openExternal(url);return {action:'deny'};});
  current.webContents.on('will-attach-webview',event=>event.preventDefault());
- // THE CONNECTED WINDOW KEEPS ONE DOCUMENT (ticket 2ce8df20). Before the shell is attached a
- // same-origin top-level navigation is the server's own business (its PIN gate handing over to its
- // app); after it, the shell is the only top-level document and every destination is the frame's.
- // A foreign origin was always refused here and opened in the OS browser - that is unchanged, so an
- // authentication-expiry redirect can never silently frame somebody else's login page.
- current.webContents.on('will-navigate',(event,url)=>{
-  if(shellAttach.topLevelAllowed({window:current,origin:config.server,url}))return;
+ // The connected shell keeps navigation inside its frame. A 401 at the shell URL is the
+ // server's full-page PIN form, which submits to /auth in the main frame.
+ let pinGateURL='';
+ current.webContents.on('will-navigate',(event)=>{
+  const {url}=event;
+  if(shellAttach.topLevelAllowed({window:current,origin:config.server,url,pinGateURL}))return;
   try{ if(new URL(String(url)).origin===config.server){
-   // NEVER CANCELLED IN SILENCE. A refused same-origin navigation is the server's own page asking
-   // to be the window's document, and the person sees nothing at all when it is dropped: measured
-   // 2026-12-09, the PIN gate's form POST was answered with preventDefault and its button stayed on
-   // "Unlocking..." for ever, with no request on the server and no word in any log. The policy
-   // itself is narrowed now (shell-attach.cjs topLevelAllowed judges the document the window is
-   // showing), so this line should not fire for a handover at all; it stays as the record that it
-   // happened.
    console.log('[navigate] refused a same-origin top-level navigation while this window hosts the shell: '+String(url));
    event.preventDefault();return;
   } }catch{}
@@ -1246,6 +1238,7 @@ async function connect(){
  // window, so a 404 loop is impossible - and the shell path stays the normal one.
  const shellFallbackTried=new WeakSet();
  current.webContents.on('did-navigate',(event,url,httpResponseCode)=>{
+  pinGateURL=httpResponseCode===401&&shellAttach.isShell(url,config.server)?url:'';
   if(httpResponseCode!==404||win!==current||current.isDestroyed())return;
   if(!shellAttach.isShell(url,config.server))return;
   if(shellFallbackTried.has(current))return;
@@ -1279,8 +1272,12 @@ async function connect(){
  // THE PIN ARRIVING IS THE HANDOVER. The server's own gate sets `sec_session` when the person
  // answers it, and that cookie is the one fact this client needs to know it may open the shell. One
  // listener per connection, removed with the window.
+ let connectedPin='';
  shellCookieListener=(_event,cookie,_cause,removed)=>{
   if(removed||!cookie||cookie.name!=='sec_session'||!cookie.value)return;
+  // Activity and idle unlock renew the same session. Keep the connected document in place.
+  if(cookie.value===connectedPin)return;
+  connectedPin=cookie.value;
   if(activeSession){
    // THE PIN CAN LAND WHILE AN EARLIER SHELL LOAD IS IN FLIGHT. That load may have reached
    // the server before the cookie committed and been answered with the gate; the one-shot
@@ -1294,25 +1291,6 @@ async function connect(){
   }
  };
  activeSession.cookies.on('changed',shellCookieListener);
- // THE PIN COOKIE MUST SURVIVE THE FRAME. The server sets `sec_session` SameSite=Lax; the chrome
- // is a file:// document, so the framed server pages are cross-site and Chromium refuses to send a
- // Lax cookie they set (measured 2026-11-09: the cookie existed, the server logged
- // `session_cookie=False` for every /system request, and the PIN was asked again for ever). A
- // desktop client's session cookie is deliberately third-party; store it as such, on the way in,
- // so the page's own handoff/reload already sends it.
- const normalizeSessionCookie=cookie=>{
-  if(!cookie||cookie.name!=='sec_session'||!cookie.value)return;
-  if(cookie.sameSite==='no_restriction'&&cookie.secure)return;
-  const ses=activeSession;if(!ses)return;
-  void (async()=>{
-   try{
-    // Electron ignores a set over an existing cookie with the same value; remove it first.
-    await ses.cookies.remove(config.server,'sec_session');
-    await ses.cookies.set({url:config.server,name:'sec_session',value:cookie.value,secure:true,httpOnly:true,sameSite:'no_restriction',expirationDate:cookie.expirationDate});
-   }catch{}
-  })();
- };
- activeSession.cookies.on('changed',(_event,cookie,_cause,removed)=>{if(!removed)normalizeSessionCookie(cookie);});
  current.once('closed',()=>{if(shellCookieListener&&activeSession)activeSession.cookies.removeListener('changed',shellCookieListener);shellCookieListener=null;});
  current.webContents.on('did-finish-load',async()=>{
   if(win!==current)return;

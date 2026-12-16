@@ -121,9 +121,9 @@ async function startURL({ origin, cookie, window }) {
 
 /**
  * May the CONNECTED window's main frame navigate to `url`? Before the attach the answer is the
- * existing policy's (same origin, yes). After it, only the shell itself and `about:blank`.
+ * existing policy's (same origin, yes). The shell URL can also return the server's PIN form.
  */
-function topLevelAllowed({ window, origin, url }) {
+function topLevelAllowed({ window, origin, url, pinGateURL }) {
   if (url === 'about:blank') return true;
   let target;
   try {
@@ -140,19 +140,10 @@ function topLevelAllowed({ window, origin, url }) {
   if (target.origin !== at) return false;
   if (isShell(target.href, origin)) return true;
   const contents = window && !window.isDestroyed() ? window.webContents : null;
-  // THE QUESTION IS WHAT THE WINDOW IS SHOWING, NOT WHAT IT ONCE SHOWED. `tried` answers "has this
-  // window already loaded the shell", and using it here refused EVERY same-origin top-level
-  // navigation for the rest of the connection — including the server's PIN gate handing over to its
-  // app. The idle lock (desktop/main.cjs startIdleLock) blanks the window, drops the PIN cookie and
-  // puts the gate back as the top-level document, so the record still held the window and the gate's
-  // own form POST was cancelled with no word to the person: measured 2026-12-09, "entering the pin
-  // hangs forever" after an inactivity lock, with no request ever reaching the server.
-  //
-  // While the window IS the chrome, the chrome is the only top-level document (unchanged). While it
-  // is anything else — the gate, a 401, about:blank — a same-origin navigation is that gate handing
-  // over, which is exactly the case this policy exists to protect. `tried` keeps its one job in
-  // `attach()`: never load the shell twice for one window.
-  return !(contents && isShell(safeURL(contents), origin));
+  const current = contents ? safeURL(contents) : '';
+  if (!isShell(current, origin)) return true;
+  // A 401 document at the shell address contains the same form as the root PIN gate.
+  return current === pinGateURL && target.href === at + '/auth';
 }
 
 function safeURL(contents) {
