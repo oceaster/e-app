@@ -967,30 +967,31 @@ function paintMarkName(node,label){
 })();
 
 /* ── BACKGROUND WORK: what the server is doing, over every app ──────────────────────────
-   Owen, 2026-12-15: conversions and downloads belong in the corner pill, still there after leaving
-   Media. The window asks the server itself, so no page has to stay open. The pill names new work,
-   then shrinks to its percentage; pressing it lists everything. Nobody is asked while hidden.
+   Owen, 2026-12-15: conversions and downloads are still there after leaving Media. The window asks
+   the server itself, so no page has to stay open. In a large window this is an island in the middle
+   of the top bar; pressing it lists everything. Nobody is asked while hidden.
    On a small screen it is a bar below the page that stays while there is work and expands in place;
    "Loading…" takes the same row while it lasts (chrome-adapter.css). */
 (function watchActivity(){
  var pill=document.getElementById("shell-activity"),list=document.getElementById("shell-activity-list");
  if(!pill||!list)return;
  var label=pill.querySelector(".sf-activity-label"),share=pill.querySelector(".sf-activity-progress");
- var rows=list.querySelector("ul"),timer=null,small=null,pending=false,known="",misses=0;
+ var rows=list.querySelector("ul"),timer=null,pending=false,misses=0;
  function percent(one){return typeof one.progress==="number"?Math.round(one.progress)+"%":"";}
  var narrow=window.matchMedia("(max-width: 899px), (max-height: 500px)");
- function open(on){list.hidden=!on;pill.setAttribute("aria-expanded",String(on));}
+ var first=null;
+ /* Open, the island is the heading of its list, whose first row already says the rest. */
+ function name(){
+  var heading=!narrow.matches&&!list.hidden;
+  label.textContent=heading?"Background work":first?first.title:"";
+  share.textContent=heading||!first?"":percent(first);
+ }
+ function open(on){list.hidden=!on;pill.setAttribute("aria-expanded",String(on));name();}
+ narrow.addEventListener("change",name);
  function paint(work){
-  if(!work.length){pill.hidden=true;open(false);known="";return;}
-  var first=work[0];
-  label.textContent=first.title;share.textContent=percent(first);
+  if(!work.length){pill.hidden=true;open(false);return;}
+  first=work[0];name();
   pill.setAttribute("aria-label","Background work: "+first.title+(percent(first)?", "+percent(first):""));
-  var now=work.filter(function(one){return percent(one);}).map(function(one){return one.id;}).join();
-  if(pill.hidden||now!==known){
-   known=now;pill.classList.remove("is-small");clearTimeout(small);
-   /* With no percentage there is nothing to shrink to but the spinner, which still says it. */
-   small=setTimeout(function(){pill.classList.add("is-small");},8000);
-  }
   pill.hidden=false;
   rows.replaceChildren.apply(rows,work.map(function(one){
    var row=document.createElement("li"),name=document.createElement("span");

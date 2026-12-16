@@ -322,10 +322,6 @@ body.shell-frame { height: 100dvh; }
 .sf-activity-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sf-activity-progress { font-variant-numeric: tabular-nums; }
 .sf-activity-progress:empty { display: none; }
-/* Small once it has been read, so it does not sit on what the page has in this corner. */
-@media not ((max-width: 899px) or (max-height: 500px)) {
-  .sf-activity.is-small:not(:hover, :focus-visible, [aria-expanded="true"]) .sf-activity-label { display: none; }
-}
 .sf-activity-list {
   pointer-events: auto;
   box-sizing: border-box;
@@ -347,6 +343,28 @@ body.shell-frame { height: 100dvh; }
 .sf-activity-list progress { grid-column: 1 / -1; width: 100%; height: 4px; border: 0; border-radius: 2px; overflow: hidden; appearance: none; background: var(--sf-line); }
 .sf-activity-list progress::-webkit-progress-bar { background: var(--sf-line); }
 .sf-activity-list progress::-webkit-progress-value { background: var(--sf-accent); }
+/* A large window has an empty middle in its top bar, so the work is an island there, over nothing.
+   Pressed, it widens and its list grows out of it as one shape. "Loading…" keeps the corner. */
+@media not ((max-width: 899px) or (max-height: 500px)) {
+  .sf-activity, .sf-activity-list { position: fixed; left: 50%; translate: -50% 0; --island: 420px; }
+  .sf-activity {
+    top: calc((var(--sf-bar) - 32px) / 2); height: 32px; padding: 0 14px;
+    min-width: 0; max-width: min(var(--island), 100vw - 680px);
+    border-radius: 16px; background: var(--ec-panel-soft, var(--sf-panel)); box-shadow: none;
+    transition: min-width .22s cubic-bezier(.3, 1.2, .5, 1), border-radius .16s;
+  }
+  .sf-activity-progress { margin-left: auto; color: var(--sf-accent); }
+  .sf-activity[aria-expanded="true"] {
+    min-width: var(--island); max-width: var(--island); z-index: 1;
+    border-bottom-color: transparent; border-radius: 16px 16px 0 0;
+  }
+  .sf-activity-list {
+    top: calc((var(--sf-bar) + 32px) / 2 - 1px); width: var(--island); padding: 10px 16px 16px;
+    border-top: 0; border-radius: 0 0 16px 16px; background: var(--ec-panel-soft, var(--sf-panel));
+    animation: sf-island-open .22s cubic-bezier(.3, 1.2, .5, 1);
+  }
+}
+@keyframes sf-island-open { from { opacity: 0; clip-path: inset(0 12% 100%); } to { opacity: 1; clip-path: inset(0 -40px -40px); } }
 /* A phone's composer and its Send button are in this corner, so a small screen floats nothing there.
    "Loading…" and background work are one bar along the bottom edge and the page ends above it. One
    shows at a time: loading first, then the work under it. The work's list opens between the page and
@@ -370,7 +388,7 @@ body.shell-frame { height: 100dvh; }
   .sf-activity-list { order: 1; width: 100%; max-height: 40dvh; border-width: 1px 0 0; border-radius: 0; box-shadow: none; }
 }
 @keyframes sf-loading-spin { to { transform: rotate(360deg); } }
-@media (prefers-reduced-motion: reduce) { .sf-loading-spinner { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .sf-loading-spinner, .sf-activity-list { animation: none; } .sf-activity { transition: none; } }
 
 /* ── THE SITE'S DIALOG TOKENS ─────────────────────────────────────────────────────────────
    dialog.css, account-control.css and profile.css are the website's own sheets; they read

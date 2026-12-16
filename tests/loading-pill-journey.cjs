@@ -74,6 +74,7 @@ async function main() {
   if (process.env.SHOT) fs.writeFileSync(process.env.SHOT + '-pill.png', (await win.webContents.capturePage()).toPNG());
   await run("document.getElementById('shell-activity').click()");
   assert.equal(await run("document.querySelectorAll('#shell-activity-list:not([hidden]) li').length"), 2);
+  assert.equal(await work(), 'Background work', 'open, it heads its list');
   await run("new Promise(r=>setTimeout(r,300))");
   if (process.env.SHOT) fs.writeFileSync(process.env.SHOT + '-list.png', (await win.webContents.capturePage()).toPNG());
   await frame({ source: 'easter-harness', type: 'busy', busy: true });
@@ -81,10 +82,19 @@ async function main() {
   assert.notEqual(await work(), null, 'loading stands above background work and does not replace it');
   await run("document.getElementById('nav-home')?.click()");
   assert.notEqual(await work(), null, 'it stays when the page is left');
-  await run("document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));new Promise(r=>setTimeout(r,8500))");
-  await run("document.activeElement.blur()");
-  assert.equal(await run("getComputedStyle(document.querySelector('.sf-activity-label')).display"), 'none', 'small once read');
-  if (process.env.SHOT) fs.writeFileSync(process.env.SHOT + '-small.png', (await win.webContents.capturePage()).toPNG());
+  await run("document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));new Promise(r=>setTimeout(r,400))");
+  assert.equal(await run("document.getElementById('shell-activity-list').hidden"), true);
+  // In a large window it is an island in the middle of the top bar, clear of every control there.
+  const island = () => run(`(()=>{const box=n=>n.getBoundingClientRect(),i=box(document.getElementById('shell-activity')),b=box(document.getElementById('shell-bar'));
+    const hit=[...document.querySelectorAll('.sf-left,.sf-right')].map(box).some(r=>r.width&&r.right>i.left&&r.left<i.right);
+    return {inside:i.top>=b.top&&i.bottom<=b.bottom,off:Math.abs((i.left+i.right)/2-innerWidth/2),hit}})()`);
+  await run(`document.querySelector('.sf-left').style.width='330px'`); // a long name beside the three marks
+  for (const width of [1100, 900]) {
+    win.setContentSize(width, 760);
+    await run("new Promise(r=>setTimeout(r,400))");
+    const seen = await island();
+    assert.ok(seen.inside && seen.off <= 1 && !seen.hit, `an island at ${width}: ${JSON.stringify(seen)}`);
+  }
 
   // A small screen: one bar below the page, which stays, expands in place, and gives way to loading.
   const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
@@ -133,7 +143,8 @@ async function main() {
   activity = [{ id: 'a', title: 'Converting', progress: 94 }];
   await look();
   await size(1100, 760);
-  assert.ok((await bars()).work[0] > 600, 'a large window has its corner pill again');
+  const last = await island();
+  assert.ok(last.inside && last.off <= 1, 'a large window has its island again');
   activity = [];
   await look();
   assert.equal(await work(), null, 'gone when the work is done');
