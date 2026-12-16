@@ -39,6 +39,9 @@ var resident=new Map();
 var scrollPositions=new Map();
 var active=null,pending=null,sequence=0,lastRoute=null;
 var loadingIndicator=document.getElementById("shell-loading");
+var musicIsland=document.getElementById("shell-music");
+var musicToggle=musicIsland?.querySelector(".sf-music-toggle");
+var musicOpen=musicIsland?.querySelector(".sf-music-open");
 var PARENT_HINT=/^[a-z][a-z0-9+.-]*:\/\/[^\/?#\s]+$/i.test(location.origin)?location.origin:"null";
 var phone=window.matchMedia("(max-width: 599px)");
 var home=document.getElementById("shell-home");
@@ -273,7 +276,38 @@ function paintLoading(){
  loadingIndicator.querySelector("#shell-loading-label").textContent=
   downloading?"Downloading ("+Math.round(downloadProgress*100)+"%)…":"Loading…";
  loadingIndicator.hidden=!(downloading||opening||Boolean(active&&active.busy&&!active.node.hidden));
+ paintMusic();
 }
+function musicEntry(){
+ var entry=resident.get("media");
+ return entry?.node.isConnected?entry:null;
+}
+function musicTime(seconds){
+ return Math.floor(seconds/60)+":"+String(seconds%60).padStart(2,"0");
+}
+function paintMusic(){
+ if(!musicIsland)return;
+ var entry=musicEntry(),music=entry?.music;
+ musicIsland.hidden=!music||Boolean(entry===active&&!entry.node.hidden&&music.expanded);
+ if(musicIsland.hidden)return;
+ musicIsland.toggleAttribute("data-paused",music.paused);
+ var toggle=music.paused?"Play music":"Pause music";
+ musicToggle.setAttribute("aria-label",toggle);musicToggle.title=toggle;
+ musicOpen.title=music.title;
+ musicOpen.querySelector("span").textContent=music.title;
+ musicOpen.querySelector(".sf-music-time").textContent=musicTime(music.elapsed)+(music.duration!==null?" / "+musicTime(music.duration):"");
+}
+function musicCommand(entry,control){
+ entry.node.contentWindow?.postMessage({type:"shell:music-command",navigationId:String(entry.id),
+  token:entry.token,control:control},SERVER_ORIGIN);
+}
+musicToggle?.addEventListener("click",function(){
+ var entry=musicEntry();if(entry?.music)musicCommand(entry,"toggle");
+});
+musicOpen?.addEventListener("click",function(){
+ var entry=musicEntry();if(!entry?.music)return;
+ navigate("media");musicCommand(entry,"open");
+});
 function setLoading(on){
  opening=on;
  paintLoading();
@@ -400,6 +434,7 @@ function fail(route,statusCode,timedOut){
   if(active)active.node.remove();
   active=null;
  }else if(active){active.node.hidden=true;active.node.inert=true;}
+ paintMusic();
  currentMark(null);
  var key=timedOut?"timeout":statusCode===403?"403":statusCode===404?"404":statusCode===401?"signin":
   statusCode===502?"502":"network";
@@ -588,6 +623,17 @@ window.addEventListener("message",function(event){
    String(data.navigationId||"")===String(candidate.id)&&data.token===candidate.token;
  });
  if(!entry)return;
+ if(data.type==="shell:music-state"&&entry.key==="media"&&entry.route==="media"){
+  var music=data.music;
+  var elapsed=music?.elapsed,duration=music?.duration;
+  var validTime=function(value){return Number.isSafeInteger(value)&&value>=0;};
+  entry.music=music&&typeof music.title==="string"&&validTime(elapsed)?{
+   title:music.title.slice(0,200),paused:music.paused===true,expanded:music.expanded===true,
+   elapsed:elapsed,duration:validTime(duration)?duration:null
+  }:null;
+  paintMusic();
+  return;
+ }
  if(data.type==="shell:surface-capability"&&entry.key==="harness"){
   entry.switchable=true;
   return;
