@@ -102,4 +102,6 @@ Company-first sign-in, account isolation, tray controls and the HTTPS address co
 are described in [docs/COMPANY_LOGIN.md](docs/COMPANY_LOGIN.md).
 
 After 30 minutes without interaction, e-server locks the connected window. Its PIN pad
-opens over the current view. Unlocking keeps the current server and account.
+opens over the current view. Advancing video keeps the session active, including muted
+video. Music playback alone allows the window to lock, and the lock screen offers play and
+pause for the current Music track. Unlocking keeps the current server and account.

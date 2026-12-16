@@ -332,9 +332,15 @@ body.shell-frame { height: 100dvh; }
 .sf-music .sf-music-toggle { flex: none; justify-content: center; width: 30px; padding: 0; }
 .sf-music-toggle svg { width: 15px; height: 15px; fill: currentColor; }
 .sf-music:not([data-paused]) .sf-music-play, .sf-music[data-paused] .sf-music-pause { display: none; }
-.sf-music-open { padding: 0 7px; }
-.sf-music-open span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.sf-music-open .sf-music-time { flex: none; color: var(--sf-muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.sf-music-open, .sf-music-locked-track { padding: 0 7px; }
+:is(.sf-music-open,.sf-music-locked-track) span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.sf-music .sf-music-time { flex: none; color: var(--sf-muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.sf-music :is(.sf-music-open,.sf-music-locked-track)[hidden] { display: none; }
+.sf-music-locked-track { display: flex; gap: 8px; align-items: center; min-width: 0; }
+#pin-music-controls .sf-music {
+  position: static; translate: none; min-height: 44px; height: auto; max-width: 100%; margin-top: 16px;
+}
+#pin-music-controls .sf-music-toggle { width: 44px; min-height: 40px; }
 #shell-loading:not([hidden]) ~ .sf-music,
 .sf-corner:has(.sf-music:not([hidden])) :is(.sf-activity,.sf-activity-list) { display: none; }
 .sf-activity-list {

@@ -157,6 +157,7 @@ if(location.protocol==='file:'||chromeDocument){
   profile:()=>window.postMessage({type:'e-app:chrome-row',surface:'profile'},'*'),
   accounts:()=>window.postMessage({type:'e-app:chrome-row',surface:'accounts'},'*'),
   settings:()=>window.postMessage({type:'e-app:chrome-row',surface:'settings'},'*'),
+  hasPlayingEmbeddedVideo:()=>ipcRenderer.invoke('client:embedded-video-playing'),
   signOut:()=>ipcRenderer.invoke('company:signout')
  });
 

@@ -161,6 +161,8 @@ test('the bridge hands a renderer no token, and the server page',async()=>{
  // The server-window bridge is the second exposeInMainWorld block, and it is the one the page
  // calls: both actions are there, take a destination and nothing else, and return a promise.
  const server=preload.slice(preload.indexOf("exposeInMainWorld('eServerClient'"));
+ const chrome=preload.slice(preload.indexOf("exposeInMainWorld('eServerChrome'"),preload.indexOf("exposeInMainWorld('eServerClient'"));
+ assert.match(chrome,/hasPlayingEmbeddedVideo:\(\)=>ipcRenderer\.invoke\('client:embedded-video-playing'\)/);
  assert.match(server,/bindSession:next=>ipcRenderer\.invoke\('client:handoff',next\)/);
  assert.match(server,/signOut:\(\)=>ipcRenderer\.invoke\('client:signout'\)/);
  assert.doesNotMatch(server,/company:signout/);

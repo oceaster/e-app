@@ -1,1 +1,1 @@
-Fixed the desktop e-server PIN lock. The full-screen keypad can submit after a session expires, and unlocking after inactivity keeps the current view open.
+Playing video keeps the connected e-server window active, including muted video in embedded players. The idle PIN screen has a Music island with play and pause for the current track.

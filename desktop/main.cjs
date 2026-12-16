@@ -14,6 +14,7 @@ const tailnet=require('./tailnet.cjs');
 const {LiveFeed}=require('./live-feed.cjs');
 const {BuildWatch}=require('./build-rev.cjs');
 const mediaPermission=require('./media-permission.cjs');
+const hasPlayingVideo=require('./video-playback.js');
 const {MediaBridge}=require('./media-bridge.cjs');
 const {createDexterLink,isHarnessFrame}=require('./dexter.cjs');
 const {hydratePicture}=require('./vendor/account-ui/profile.cjs');
@@ -1005,6 +1006,27 @@ function chromeFrame(event){
  if(!win||event.sender!==win.webContents||!event.senderFrame||event.senderFrame!==event.sender.mainFrame)return false;
  return shellAttach.isShell(event.senderFrame.url,config.server);
 }
+const videoProbe=`(${hasPlayingVideo.toString()})(document, false)`;
+const videoFrameChecks=new WeakMap();
+async function hasPlayingEmbeddedVideo(event){
+ if(!chromeFrame(event))return false;
+ const frames=event.senderFrame.framesInSubtree.filter(frame=>frame!==event.senderFrame);
+ if(!frames.length)return false;
+ const checks=frames.map(frame=>{
+  let check=videoFrameChecks.get(frame);
+  if(!check){
+   check=Promise.resolve().then(()=>frame.executeJavaScript(videoProbe)).finally(()=>videoFrameChecks.delete(frame));
+   videoFrameChecks.set(frame,check);
+  }
+  return check.then(playing=>{if(playing===true)return true;throw Error('No playing video');});
+ });
+ let timeout;
+ try{
+  return await Promise.race([Promise.any(checks).catch(()=>false),new Promise(resolve=>{
+   timeout=setTimeout(()=>resolve(false),1000);
+  })]);
+ }finally{clearTimeout(timeout);}
+}
 function remote(event){company?.require();if(!config.server||!win||event.sender!==win.webContents||!trusted(event,config.server))throw Error('This request did not come from your e-server.');}
 /** THE CONNECTED SERVER'S PAGE, framed or not. The Company handoff and sign-out are the two page
  *  actions that MUST work from the shell's frame now that the chrome is ours; `remote` deliberately
@@ -1604,6 +1626,7 @@ ipcMain.handle('client:back-to-servers',async event=>{
  ipcMain.handle('client:theme-refresh',event=>{local(event);void readAccountTheme();publish({});return {ok:true,theme:themePreference||''};});
  ipcMain.handle('client:installer',event=>{local(event);return shell.openExternal(installer);});
  ipcMain.handle('client:external',(event,value)=>{remote(event);return openExternal(value);});
+ ipcMain.handle('client:embedded-video-playing',hasPlayingEmbeddedVideo);
  ipcMain.handle('client:provider',(event,value)=>{remote(event);externalAuth=true;return openExternal(value);});
  ipcMain.handle('client:microsoft',event=>{remote(event);return microsoft();});
  ipcMain.handle('client:cancel-signin',event=>{remote(event);return cancelSignIn();});
