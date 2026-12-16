@@ -283,7 +283,8 @@ function musicEntry(){
  return entry?.node.isConnected?entry:null;
 }
 function musicTime(seconds){
- return Math.floor(seconds/60)+":"+String(seconds%60).padStart(2,"0");
+ var hours=Math.floor(seconds/3600),minutes=Math.floor(seconds%3600/60);
+ return (hours?hours+":"+String(minutes).padStart(2,"0"):minutes)+":"+String(seconds%60).padStart(2,"0");
 }
 function paintMusic(){
  if(!musicIsland)return;
@@ -291,7 +292,9 @@ function paintMusic(){
  musicIsland.hidden=!music||Boolean(entry===active&&!entry.node.hidden&&music.expanded);
  if(musicIsland.hidden)return;
  musicIsland.toggleAttribute("data-paused",music.paused);
- var toggle=music.paused?"Play music":"Pause music";
+ /* A film left behind is in the same island; it is not called music. */
+ var toggle=(music.paused?"Play ":"Pause ")+(music.video?"video":"music");
+ musicOpen.setAttribute("aria-label",music.video?"Open video player":"Open Music player");
  musicToggle.setAttribute("aria-label",toggle);musicToggle.title=toggle;
  musicOpen.title=music.title;
  musicOpen.querySelector("span").textContent=music.title;
@@ -628,7 +631,7 @@ window.addEventListener("message",function(event){
   var elapsed=music?.elapsed,duration=music?.duration;
   var validTime=function(value){return Number.isSafeInteger(value)&&value>=0;};
   entry.music=music&&typeof music.title==="string"&&validTime(elapsed)?{
-   title:music.title.slice(0,200),paused:music.paused===true,expanded:music.expanded===true,
+   title:music.title.slice(0,200),paused:music.paused===true,expanded:music.expanded===true,video:music.video===true,
    elapsed:elapsed,duration:validTime(duration)?duration:null
   }:null;
   paintMusic();
