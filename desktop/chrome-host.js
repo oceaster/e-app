@@ -311,6 +311,7 @@ async function refreshInstanceLabel(){
 }
 
 function currentMark(routeKey){
+ window.dispatchEvent(new CustomEvent("shell:page",{detail:routeKey}));
  var links=Array.from(destinations());
  var current=links.find(function(link){return (link.dataset.destination||link.dataset.homeDestination)===routeKey;});
  for(var i=0;i<links.length;i++){
@@ -904,26 +905,43 @@ function paintMarkName(node,label){
 /* ── BACKGROUND WORK: what the server is doing, over every app ──────────────────────────
    Owen, 2026-12-15: conversions and downloads belong in the corner pill, still there after leaving
    Media. The window asks the server itself, so no page has to stay open. The pill names new work,
-   then shrinks to its percentage; pressing it lists everything. Nobody is asked while hidden. */
+   then shrinks to its percentage; pressing it lists everything. Nobody is asked while hidden.
+   On a small screen it would sit on the page for hours, so there it leaves altogether once read
+   (chrome-adapter.css). It returns when new work starts, not for each file of a batch, and when
+   Media is opened. */
 (function watchActivity(){
  var pill=document.getElementById("shell-activity"),list=document.getElementById("shell-activity-list");
  if(!pill||!list)return;
  var label=pill.querySelector(".sf-activity-label"),share=pill.querySelector(".sf-activity-progress");
  var rows=list.querySelector("ul"),timer=null,small=null,pending=false,known="",misses=0;
  function percent(one){return typeof one.progress==="number"?Math.round(one.progress)+"%":"";}
- function open(on){list.hidden=!on;pill.setAttribute("aria-expanded",String(on));}
+ var narrow=window.matchMedia("(max-width: 899px), (max-height: 500px)"),kinds=[];
+ function rest(){
+  clearTimeout(small);
+  if(!list.hidden)return; /* Someone is reading it. */
+  /* With no percentage there is nothing to shrink to but the spinner, which still says it. */
+  small=setTimeout(function(){
+   if(narrow.matches&&document.activeElement===pill)pill.blur();
+   pill.classList.add("is-small");
+  },narrow.matches?5000:8000);
+ }
+ function reveal(){pill.classList.remove("is-small");rest();}
+ function open(on){
+  if(list.hidden===!on)return;
+  list.hidden=!on;pill.setAttribute("aria-expanded",String(on));reveal();
+ }
  function paint(work){
-  if(!work.length){pill.hidden=true;open(false);known="";return;}
+  if(!work.length){open(false);pill.hidden=true;known="";kinds=[];return;}
   var first=work[0];
   label.textContent=first.title;share.textContent=percent(first);
   pill.setAttribute("aria-label","Background work: "+first.title+(percent(first)?", "+percent(first):""));
   var now=work.filter(function(one){return percent(one);}).map(function(one){return one.id;}).join();
-  if(pill.hidden||now!==known){
-   known=now;pill.classList.remove("is-small");clearTimeout(small);
-   /* With no percentage there is nothing to shrink to but the spinner, which still says it. */
-   small=setTimeout(function(){pill.classList.add("is-small");},8000);
-  }
-  pill.hidden=false;
+  /* A batch of conversions is one piece of work; each download is its own. */
+  var before=kinds;
+  kinds=work.map(function(one){return String(one.id).replace(/^convert\/.*/,"convert");});
+  var started=kinds.some(function(kind){return before.indexOf(kind)<0;});
+  if(pill.hidden||(narrow.matches?started:now!==known))reveal();
+  known=now;pill.hidden=false;
   rows.replaceChildren.apply(rows,work.map(function(one){
    var row=document.createElement("li"),name=document.createElement("span");
    name.textContent=one.title;row.append(name);
@@ -953,6 +971,7 @@ function paintMarkName(node,label){
   finally{pending=false;clearTimeout(timer);if(!document.hidden)timer=setTimeout(ask,delay);}
  }
  pill.addEventListener("click",function(){open(list.hidden);});
+ window.addEventListener("shell:page",function(event){if(event.detail==="media"&&!pill.hidden)reveal();});
  document.addEventListener("keydown",function(event){if(event.key==="Escape"&&!list.hidden){open(false);pill.focus();}});
  document.addEventListener("pointerdown",function(event){if(!event.target.closest(".sf-corner"))open(false);});
  window.addEventListener("blur",function(){open(false);}); /* A press inside the framed page. */

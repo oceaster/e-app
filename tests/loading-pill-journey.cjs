@@ -1,7 +1,7 @@
 'use strict';
 // The bottom-right pill in a real window: the page on screen can ask for "Loading…", a Dexter model
 // download says "Downloading (n%)…" and outranks it, and a framed page cannot fake a download.
-//   xvfb-run -a npx electron --no-sandbox tests/loading-pill-journey.cjs
+//   xvfb-run -a -s "-screen 0 1280x900x24" npx electron --no-sandbox tests/loading-pill-journey.cjs
 const assert = require('node:assert');
 const fs = require('node:fs');
 const http = require('node:http');
@@ -85,6 +85,35 @@ async function main() {
   await run("document.activeElement.blur()");
   assert.equal(await run("getComputedStyle(document.querySelector('.sf-activity-label')).display"), 'none', 'small once read');
   if (process.env.SHOT) fs.writeFileSync(process.env.SHOT + '-small.png', (await win.webContents.capturePage()).toPNG());
+
+  // A small screen: read once, then out of the way, until there is something new to say.
+  const shown = () => run("new Promise(r=>setTimeout(()=>{const s=getComputedStyle(document.getElementById('shell-activity'));r(s.visibility==='visible'&&s.opacity==='1')},600))");
+  const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+  const size = async (width, height) => { win.setContentSize(width, height); await wait(400); };
+  assert.equal(await shown(), true, 'a large window keeps its percentage');
+  await size(390, 760);
+  assert.equal(await shown(), false, 'a small screen does not keep it');
+  activity = [{ id: 'convert/b', title: 'Converting the next one', progress: 1 }, { id: 'convert', title: '4 more', progress: null }];
+  await look();
+  assert.equal(await shown(), false, 'the next file of the same batch is not news');
+  activity = [{ id: 'download/1', title: 'Downloading Black Bird', progress: 5 }, ...activity];
+  await look();
+  assert.equal(await shown(), true, 'new work is');
+  await run("document.getElementById('shell-activity').focus();document.getElementById('shell-activity').click()");
+  await wait(6500);
+  assert.equal(await shown(), true, 'it waits while its list is being read');
+  if (process.env.SHOT) fs.writeFileSync(process.env.SHOT + '-phone.png', (await win.webContents.capturePage()).toPNG());
+  await run("document.getElementById('shell-activity').click()");
+  await wait(5500);
+  assert.equal(await shown(), false, 'then goes, even though it was the last thing pressed');
+  assert.notEqual(await run("(()=>{const r=document.getElementById('shell-activity').getBoundingClientRect();return document.elementFromPoint(r.x+r.width/2,r.y+r.height/2).id})()"), 'shell-activity', 'and takes no presses');
+  if (process.env.SHOT) fs.writeFileSync(process.env.SHOT + '-phone-gone.png', (await win.webContents.capturePage()).toPNG());
+  await run(`document.querySelector('[data-destination="media"],[data-home-destination="media"]').click()`);
+  assert.equal(await shown(), true, 'opening Media brings it back');
+  await wait(5500);
+  assert.equal(await shown(), false);
+  await size(1100, 760);
+  assert.equal(await shown(), true, 'a window made large has it again');
   activity = [];
   await look();
   assert.equal(await work(), null, 'gone when the work is done');
