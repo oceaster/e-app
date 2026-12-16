@@ -32,7 +32,7 @@ test('the document carries the menu, the create page and the rename page', () =>
 
 test('the renderer names the seven calls and draws every part of a row', () => {
   for (const call of ['bridge.instances()', 'bridge.plans()', 'bridge.createInstance(',
-    'bridge.renameInstance(', 'bridge.changePlan(', 'bridge.deleteInstance(', 'bridge.leaveInstance(']) {
+    'bridge.renameInstance(', 'bridge.changePlan(', 'bridge.paymentMethod(', 'bridge.deleteInstance(', 'bridge.leaveInstance(']) {
     assert.ok(SHELL.includes(call), `shell.mjs must call ${call}`);
   }
   // One row carries the requirement's two identifiers and the role: display name, domain, role.
@@ -73,7 +73,7 @@ test('the preload exposes the instance calls and nothing secret', () => {
 
 test('the main process registers all seven behind the setup window door', () => {
   for (const channel of ['client:instances-refresh', 'client:instance-plans', 'client:instance-create',
-    'client:instance-rename', 'client:instance-plan', 'client:instance-delete', 'client:instance-leave']) {
+    'client:instance-rename', 'client:instance-plan', 'client:instance-payment-method', 'client:instance-delete', 'client:instance-leave']) {
     assert.ok(MAIN.includes(`ipcMain.handle('${channel}'`), `main.cjs must handle ${channel}`);
   }
   // EVERY handler is wrapped in `answered`, which is `local(event)` + a sentence-shaped refusal.

@@ -1,4 +1,5 @@
-Settings keeps the name of your saved language while the language list is being fetched.
+You can now change the card that pays for a server.
 
-- Before, it could say Automatic until the list arrived.
-- The list now says when it is being fetched, instead of looking almost empty.
+- Choose Payment method beside your server in the list. It opens a secure Stripe page in your browser.
+- The new card pays for that server only. If a payment had failed, it is tried again straight away.
+- This works even when the server itself is switched off.

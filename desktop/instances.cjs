@@ -262,6 +262,15 @@ class Instances{
   return instance(document&&document.instance);
  }
 
+ /** Stripe's page for the card that pays for this one server. Works while the server is off. */
+ async paymentMethod(id){
+  if(!id)throw new InstanceError('not_found',MESSAGES.not_found);
+  const document=await this.call(INSTANCES_PATH+'/'+encodeURIComponent(String(id))+'/payment-method',
+   {method:'POST',timeout:WRITE_TIMEOUT_MS});
+  if(!document||typeof document.url!=='string')throw new InstanceError('invalid_response',MESSAGES.invalid_response);
+  return document.url;
+ }
+
  /** Delete an owned instance. The plan is cancelled at the end of the paid period, so the
   *  answer carries the deadline rather than claiming the instance is already gone. */
  async remove(id){

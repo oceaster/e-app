@@ -412,6 +412,11 @@ async function changePlanInstance(id,planKey){
  await refreshInstances();
  return {ok:true,instance:row};
 }
+/** The card is typed on Stripe's page in the person's own browser, never in this app. */
+async function paymentMethodInstance(id){
+ if(!(await openExternal(await instancesClient().paymentMethod(id))))return {ok:false,error:'The payment page could not be opened. Try again.'};
+ return {ok:true};
+}
 async function renameInstance(id,displayName){
  const row=await instancesClient().rename(id,displayName);
  await refreshInstances();
@@ -1552,6 +1557,7 @@ ipcMain.handle('client:back-to-servers',async event=>{
  ipcMain.handle('client:instance-plans',answered(()=>refreshPlans()));
  ipcMain.handle('client:instance-create',answered(payload=>createInstance(payload||{})));
  ipcMain.handle('client:instance-rename',answered((id,name)=>renameInstance(String(id||''),String(name||''))));
+ ipcMain.handle('client:instance-payment-method',answered(id=>paymentMethodInstance(String(id||''))));
  ipcMain.handle('client:instance-plan',answered((id,plan)=>changePlanInstance(String(id||''),String(plan||''))));
  // Shared account dialogs use a bounded set of operations; the Company session stays here.
  ipcMain.handle('client:account-request',answered(async(method,...args)=>{

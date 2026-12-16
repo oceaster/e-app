@@ -53,6 +53,7 @@ contextBridge.exposeInMainWorld('eServerSetup', {
     calls.push(['changePlan', id, plan]);
     return planAnswer;
   },
+  paymentMethod: async (id) => { calls.push(['paymentMethod', id]); return { ok: true }; },
   deleteInstance: async (id) => { calls.push(['deleteInstance', id]); return { ok: true, deleted: false, deletion: { scheduledFor: '2026-12-15T12:00:00Z' } }; },
   leaveInstance: async (id) => { calls.push(['leaveInstance', id]); return { ok: true }; },
   invitation: async (id, inviteId, action) => { calls.push(['invitation', id, inviteId, action]); return { ok: true }; },

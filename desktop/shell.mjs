@@ -232,7 +232,7 @@ function billingLine(inst){
  if(inst.deletion?.scheduledFor)return 'Deletes when the paid period ends on '+instanceDay(inst.deletion.scheduledFor);
  if(inst.billing?.cancelAtPeriodEnd&&inst.billing.currentPeriodEnd)return 'Plan ends on '+instanceDay(inst.billing.currentPeriodEnd);
  if(inst.billing?.status==='pending')return 'Waiting for the plan payment';
- if(inst.billing?.status==='past_due')return 'Plan payment is past due';
+ if(inst.billing?.status==='past_due')return 'Payment failed. Update your payment method to keep this e-server.';
  return '';
 }
 // A server may be opened from the saved list. Changing one needs the service's own word first.
@@ -284,6 +284,13 @@ function rowNode(entry){
   const plan=document.createElement('button');plan.type='button';plan.className='server-plan';
   plan.textContent='Plan';plan.setAttribute('aria-label','Change plan for '+label);
   plan.onclick=()=>{startPlanChange(inst);};
+  const card=document.createElement('button');card.type='button';card.className='server-card';
+  card.textContent='Payment method';card.setAttribute('aria-label','Update payment method for '+label);
+  card.onclick=()=>action(async()=>{
+   const answer=await bridge.paymentMethod(inst.id);
+   if(answer&&answer.ok===false)throw Error(answer.error);
+   say('Enter your new card in your browser. It replaces the one that pays for '+label+'.');
+  });
   const rename=document.createElement('button');rename.type='button';rename.className='server-rename';
   rename.textContent='Rename';rename.setAttribute('aria-label','Rename '+label);
   rename.onclick=()=>{startRename(inst);};
@@ -291,7 +298,7 @@ function rowNode(entry){
   remove.textContent='Delete';remove.setAttribute('aria-label','Delete '+label);
   remove.onclick=()=>startDelete(inst);
   if(inst.development)actions.append(rename);
-  else actions.append(plan,rename,remove);
+  else actions.append(plan,card,rename,remove);
  }else if(inst){
   const leave=document.createElement('button');leave.type='button';leave.className='server-leave';
   leave.textContent='Leave';leave.setAttribute('aria-label','Leave '+label);

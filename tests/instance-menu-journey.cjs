@@ -165,8 +165,8 @@ async function main() {
   assert.equal(menu.heading, 'Your e-servers.', 'the first screen is the account’s e-servers');
   const meters = ['$0.37 / $33.87', '661.31 GB / 2,000 GB'], unread = ['— / —', '— / —'];
   assert.deepEqual(menu.rows, [
-    { name: 'Cy', domain: 'cy.instance.easter.company', badges: ['Family'], owner: 'Owner · Owen Easter (you)', meters, actions: ['Plan', 'Rename', 'Delete'], connect: true },
-    { name: 'Studio', domain: 'studio.instance.easter.company', badges: ['Professional'], owner: 'Owner · Owen Easter (you)', meters, actions: ['Plan', 'Rename', 'Delete'], connect: true },
+    { name: 'Cy', domain: 'cy.instance.easter.company', badges: ['Family'], owner: 'Owner · Owen Easter (you)', meters, actions: ['Plan', 'Payment method', 'Rename', 'Delete'], connect: true },
+    { name: 'Studio', domain: 'studio.instance.easter.company', badges: ['Professional'], owner: 'Owner · Owen Easter (you)', meters, actions: ['Plan', 'Payment method', 'Rename', 'Delete'], connect: true },
     { name: 'Workshop', domain: 'workshop.instance.easter.company', badges: ['Personal', 'Admin'], owner: 'Owner · Ada', meters: unread, actions: ['Leave'], connect: true },
     { name: 'Legacy', domain: 'No domain yet', badges: ['Plan unavailable', 'User'], owner: 'Owner · Ada', meters: unread, actions: ['Leave'], connect: true },
     // THE DEVELOPMENT SERVER has its own badges and neither Plan nor Delete.
@@ -273,6 +273,11 @@ async function main() {
   await until('successful plan change', "!document.querySelector('#servers').hidden");
   assert.deepEqual((await calls()).filter(([method]) => method === 'changePlan'),
     [['changePlan', 'cy', 'personal'], ['changePlan', 'cy', 'personal']]);
+  if (process.env.SHOT) { await new Promise((done) => setTimeout(done, 400)); require('node:fs').writeFileSync(process.env.SHOT, (await win.webContents.capturePage()).toPNG()); }
+  // A lost card is replaced here, because a server switched off over it has no Billing page.
+  await run("document.querySelector('[data-instance=cy] .server-card').click()");
+  await until('the card page was asked for', "/new card in your browser/.test(document.querySelector('#servers-status').textContent)");
+  assert.deepEqual((await calls()).filter(([method]) => method === 'paymentMethod'), [['paymentMethod', 'cy']]);
 
   // ── create: a full page, the service's plans, and one request that names all three fields ───
   await push({ ...BASE, view: 'servers', plans: PLANS });
