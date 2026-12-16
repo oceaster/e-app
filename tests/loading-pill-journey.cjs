@@ -99,6 +99,11 @@ async function main() {
   activity = [{ id: 'download/1', title: 'Downloading Black Bird', progress: 5 }, ...activity];
   await look();
   assert.equal(await shown(), true, 'new work is');
+  const edges = () => run("(()=>{const r=id=>document.getElementById(id).getBoundingClientRect(),b=r('shell-activity'),c=r('shell-content');return {page:c.bottom,top:b.top,bottom:b.bottom,left:b.left,right:b.right,height:innerHeight,width:innerWidth}})()");
+  let at = await edges();
+  assert.deepEqual([at.page, at.bottom, at.left, at.right], [at.top, at.height, 0, at.width], 'a bar along the bottom, with the page ending where it starts');
+  assert.ok(at.bottom - at.top >= 36);
+  if (process.env.SHOT) fs.writeFileSync(process.env.SHOT + '-phone-bar.png', (await win.webContents.capturePage()).toPNG());
   await run("document.getElementById('shell-activity').focus();document.getElementById('shell-activity').click()");
   await wait(6500);
   assert.equal(await shown(), true, 'it waits while its list is being read');
@@ -106,7 +111,8 @@ async function main() {
   await run("document.getElementById('shell-activity').click()");
   await wait(5500);
   assert.equal(await shown(), false, 'then goes, even though it was the last thing pressed');
-  assert.notEqual(await run("(()=>{const r=document.getElementById('shell-activity').getBoundingClientRect();return document.elementFromPoint(r.x+r.width/2,r.y+r.height/2).id})()"), 'shell-activity', 'and takes no presses');
+  at = await edges();
+  assert.equal(at.page, at.height, 'and the page has the whole screen again');
   if (process.env.SHOT) fs.writeFileSync(process.env.SHOT + '-phone-gone.png', (await win.webContents.capturePage()).toPNG());
   await run(`document.querySelector('[data-destination="media"],[data-home-destination="media"]').click()`);
   assert.equal(await shown(), true, 'opening Media brings it back');

@@ -906,7 +906,7 @@ function paintMarkName(node,label){
    Owen, 2026-12-15: conversions and downloads belong in the corner pill, still there after leaving
    Media. The window asks the server itself, so no page has to stay open. The pill names new work,
    then shrinks to its percentage; pressing it lists everything. Nobody is asked while hidden.
-   On a small screen it would sit on the page for hours, so there it leaves altogether once read
+   On a small screen it is a bar below the page, never over it, and leaves altogether once read
    (chrome-adapter.css). It returns when new work starts, not for each file of a batch, and when
    Media is opened. */
 (function watchActivity(){

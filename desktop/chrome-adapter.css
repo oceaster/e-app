@@ -321,7 +321,9 @@ body.shell-frame { height: 100dvh; }
 .sf-activity-progress { font-variant-numeric: tabular-nums; }
 .sf-activity-progress:empty { display: none; }
 /* Small once it has been read, so it does not sit on what the page has in this corner. */
-.sf-activity.is-small:not(:hover, :focus-visible, [aria-expanded="true"]) .sf-activity-label { display: none; }
+@media not ((max-width: 899px) or (max-height: 500px)) {
+  .sf-activity.is-small:not(:hover, :focus-visible, [aria-expanded="true"]) .sf-activity-label { display: none; }
+}
 .sf-activity-list {
   pointer-events: auto;
   box-sizing: border-box;
@@ -343,17 +345,26 @@ body.shell-frame { height: 100dvh; }
 .sf-activity-list progress { grid-column: 1 / -1; width: 100%; height: 4px; border: 0; border-radius: 2px; overflow: hidden; appearance: none; background: var(--sf-line); }
 .sf-activity-list progress::-webkit-progress-bar { background: var(--sf-line); }
 .sf-activity-list progress::-webkit-progress-value { background: var(--sf-accent); }
-/* A small screen has no corner to spare, so there it fades out instead and takes no presses. The
-   same sizes are in chrome-host.js (watchActivity). */
+/* A phone's composer and its Send button are in this corner, so a small screen does not float the
+   pill: it is a bar along the bottom edge, the window's third row, and the page ends above it. Once
+   read it fades and gives the row back. The same sizes are in chrome-host.js (watchActivity). */
 @media (max-width: 899px), (max-height: 500px) {
-  .sf-activity { transition: opacity .4s ease, visibility 0s; }
+  .sf-corner { display: contents; }
+  .sf-corner > .sf-loading:not(.sf-activity) { position: fixed; right: 12px; bottom: calc(84px + env(safe-area-inset-bottom)); z-index: calc(var(--sf-layer) + 4); }
+  .sf-activity-list { position: fixed; left: 12px; right: 12px; bottom: calc(48px + env(safe-area-inset-bottom)); width: auto; z-index: calc(var(--sf-layer) + 4); }
+  .sf-activity {
+    --row: calc(40px + env(safe-area-inset-bottom));
+    grid-column: 1 / -1; width: 100%; max-width: none; min-width: 0; height: var(--row); overflow: hidden;
+    padding: 0 14px env(safe-area-inset-bottom); border-width: 1px 0 0; border-radius: 0; box-shadow: none;
+    transition: opacity .4s ease;
+  }
+  .sf-activity:focus-visible { outline-offset: -3px; }
+  .sf-activity-progress { margin-left: auto; }
   .sf-activity.is-small:not([aria-expanded="true"]) {
-    opacity: 0; visibility: hidden; pointer-events: none;
-    transition: opacity .4s ease, visibility 0s .4s;
+    height: 0; padding-block: 0; border-width: 0; opacity: 0; visibility: hidden; pointer-events: none;
+    transition: opacity .4s ease, height 0s .4s, padding 0s .4s, border-width 0s .4s, visibility 0s .4s;
   }
 }
-/* A phone's composer and its Send button are in this corner. */
-@media (max-width: 720px) { .sf-corner { right: 12px; bottom: calc(84px + env(safe-area-inset-bottom)); } }
 @keyframes sf-loading-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .sf-loading-spinner { animation: none; } }
 
