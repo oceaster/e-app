@@ -83,6 +83,8 @@ export const COPY = {
     // rewritten by a failed read, and the sentence says so.
     unavailable: 'The language list could not be loaded. Your saved language is kept.',
     empty: 'No matches. Try a name or code.',
+    fetching: 'Fetching languages…',
+    saved: 'Your saved language',
     matching: count => `${count} matching languages`,
     always: ' · Automatic always available.'
   },
@@ -458,9 +460,18 @@ function createPanel({seam, doc, win, host}) {
   };
   const paintLanguage = () => {
     const entry = (catalogue || []).find(row => row.code === draft.language);
-    if (draft.language === 'auto' || !entry) {
+    if (draft.language === 'auto' || (!entry && catalogueState === 'ready')) {
       languageName.textContent = COPY.language.automatic;
       languageDetail.textContent = COPY.language.automaticDetail;
+      return;
+    }
+    if (!entry) {
+      // A saved language whose list has not arrived is still that language, never "Automatic".
+      const tag = draft.language.replace('_', '-');
+      let known = '';
+      try { known = new Intl.DisplayNames([tag], {type: 'language'}).of(tag); } catch { /* a game-only code */ }
+      languageName.textContent = known || draft.language;
+      languageDetail.textContent = COPY.language.saved;
       return;
     }
     languageName.textContent = entry.native;
@@ -542,7 +553,7 @@ function createPanel({seam, doc, win, host}) {
         count.textContent = host.said('catalogueUnavailable') || COPY.language.unavailable;
         return;
       }
-      if (catalogueState === 'loading') { count.textContent = ''; return; }
+      if (catalogueState !== 'ready') { count.textContent = COPY.language.fetching; return; }
       const matches = rows.length - 1;
       count.textContent = matches > 0 ? COPY.language.matching(matches) + COPY.language.always : COPY.language.empty;
     }, SEARCH_ANNOUNCE_MS);
@@ -550,10 +561,12 @@ function createPanel({seam, doc, win, host}) {
   const loadCatalogue = async () => {
     if (catalogueState === 'ready' || catalogueState === 'loading') return;
     catalogueState = 'loading';
+    count.textContent = COPY.language.fetching;
     try {
       const answer = await seam.settingsLanguages();
       catalogue = answer.languages;
       catalogueState = 'ready';
+      paintLanguage();
       renderLanguages();
     } catch {
       // The stored language is kept and shown; only the choice list is missing, and the count line
