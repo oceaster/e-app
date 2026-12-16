@@ -468,7 +468,8 @@ function hostingCost(plan, cfg, inv) {
   const kv = kvBytes(cfg, plan);
   const cpu = plan.backend === 'cpu';
   const split = plan.expertSplit;
-  const ram = GiB + (split ? weights : cpu || (plan.sharedMemory ?? plan.unified) ? weights + kv : plan.nkvo ? kv : 0);
+  // Pictures are read in system memory (index.cjs), so seeing never takes room from the cards.
+  const ram = GiB + (inv[plan.quant]?.visionBytes || 0) + (split ? weights : cpu || (plan.sharedMemory ?? plan.unified) ? weights + kv : plan.nkvo ? kv : 0);
   const deviceBytes = (split ? split.deviceBytes : weights) + (plan.nkvo ? 0 : kv) + cfg.gpu.overheadBytes;
   const shares = plan.tensorSplit || [1];
   const total = shares.reduce((sum, share) => sum + share, 0);

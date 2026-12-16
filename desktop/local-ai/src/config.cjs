@@ -145,6 +145,7 @@ module.exports = {
     startTimeoutMs: 300000,
     healthIntervalMs: 500,
     parallel: 2, // -np: a long agent turn must not block the person's chat
+    imageTokens: 1024, // the most one picture may take of the conversation (the server counts on it)
     swaFull: false, // true = full-size sliding caches (better prefix reuse, ~4x KV): measure first
     baseArgs: ['--jinja', '--reasoning', 'on', '--temp', '1.0', '--top-p', '0.95', '--top-k', '0', '--min-p', '0', '--repeat-penalty', '1'],
   },

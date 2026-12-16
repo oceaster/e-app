@@ -296,7 +296,7 @@ test('the model is ALWAYS a local path: -m, never -hf, anywhere in the module', 
     const live = source.replace(/^\s*\*.*$/gm, '').replace(/^\s*\/\/.*$/gm, '');
     assert.ok(!/'(-hf|--hf)'/.test(live), `${name} can pass -hf to the engine`);
   }
-  assert.match(read('desktop/local-ai/src/index.cjs'), /modelArgs: \['-m', storeNow\.modelPath\(plan\.quant\)\]/);
+  assert.match(read('desktop/local-ai/src/index.cjs'), /modelArgs: \['-m', storeNow\.modelPath\(plan\.quant\), \.\.\.modelArgs\]/);
 });
 
 test('the app test entry reaches these suites', () => {

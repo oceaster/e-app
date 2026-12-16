@@ -157,6 +157,7 @@ function createLocalAI({ app, ipcMain, BrowserWindow, config = {}, manifest, man
   let lastHw = null;
   let abort = null;
   let owner = null;
+  let sees = false, visionFailed = false;
   let trustOverride = null;
   let chain = Promise.resolve();
   const serial = (fn) => { const r = chain.then(fn); chain = r.catch(() => {}); return r; };
@@ -375,7 +376,21 @@ function createLocalAI({ app, ipcMain, BrowserWindow, config = {}, manifest, man
         // back to a hard-coded family or an empty --override-kv.
         const meta = storeNow.launchData();
         // The model is ALWAYS a local path: `-m <file>` and never `-hf`, because a launch is not a download.
-        return runtime.start(plan, { binaryPath: engine.exe, modelArgs: ['-m', storeNow.modelPath(plan.quant)], cfg, overrides: meta.overrides, family: meta.family, signal: installSignal });
+        const launch = modelArgs => runtime.start(plan, { binaryPath: engine.exe, modelArgs: ['-m', storeNow.modelPath(plan.quant), ...modelArgs], cfg, overrides: meta.overrides, family: meta.family, signal: installSignal });
+        const vision = visionFailed ? null : storeNow.visionPath(plan.quant);
+        sees = false;
+        if (!vision) return launch([]);
+        try {
+          const started = await launch(['--mmproj', vision, '--no-mmproj-offload', '--image-max-tokens', String(cfg.server.imageTokens)]);
+          sees = runtime.state === 'ready';
+          return started;
+        } catch (e) {
+          if (installSignal.aborted) throw e;
+          // A model that cannot see here still answers.
+          visionFailed = true;
+          runtime.note(`vision passed over for this launch: ${detailFor(e, debug)}`);
+          return launch([]);
+        }
       });
     },
 
@@ -397,6 +412,11 @@ function createLocalAI({ app, ipcMain, BrowserWindow, config = {}, manifest, man
       try { await storeNow.verifyEngine(plan.backend); } catch (e) { runtime.note(`engine refused: ${detailFor(e, debug)}`); throw e; }
       return { tier: plan.tier, backend: plan.backend, placement: plain(plan.placement) };
     },
+    /** Whether the running engine reads pictures. */
+    sees: () => sees && runtime.state === 'ready',
+    /** Bytes to fetch before this model can see pictures; null when it cannot on this computer. */
+    async visionMissing(quant) { return visionFailed ? null : (await getStore()).visionMissing(quant); },
+    async installVision(quant, { signal } = {}) { return !!await (await getStore()).ensureVision(quant, { signal }); },
     /** Delete one model from disk, after the engine that may hold its file open has exited. */
     removeModel(quant) {
       return serial(async () => {

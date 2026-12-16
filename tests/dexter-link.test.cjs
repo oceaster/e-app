@@ -549,3 +549,46 @@ test('a card that is no longer allowed is released once the reply ends, and the 
     local.server.close();
   }
 });
+
+const photo = { type: 'image_url', image_url: { url: 'data:image/jpeg;base64,' + 'A'.repeat(90_000) } };
+
+test('a picture a tool returned stays with its turn and counts as a picture, not as its bytes', () => {
+  const messages = [
+    { role: 'system', content: 'You are Dexter.' },
+    { role: 'user', content: 'What is at the gate?' },
+    { role: 'assistant', content: '', tool_calls: [{ id: '1', type: 'function', function: { name: 'feed_view', arguments: '{}' } }] },
+    { role: 'tool', tool_call_id: '1', content: 'Front' },
+    { role: 'user', content: [{ type: 'text', text: 'Attached image(s) from tool result:' }, photo] },
+  ];
+  const kept = promptMessages(messages, 8192);
+  assert.deepEqual(kept.map(message => message.role), ['system', 'user', 'assistant', 'tool', 'user']);
+  assert.deepEqual(kept.at(-1).content[1], photo);
+  // Eight do not fit 8192 tokens: the oldest go, the newest stays.
+  messages.at(-1).content = [messages.at(-1).content[0], ...Array(8).fill(photo)];
+  const parts = promptMessages(messages, 8192).at(-1).content;
+  assert.equal(parts[1].type, 'text');
+  assert.deepEqual(parts.at(-1), photo);
+});
+
+test('the file that lets a model see arrives in the background, and an idle engine makes way for it', async () => {
+  const endpoint = await localEngine(['[DONE]']);
+  const ws = fakeSocket();
+  const lite = engineWith({ installed: true });
+  const pro = engineWith({ installed: true, baseUrl: endpoint.baseUrl });
+  let here = false, sees = false;
+  pro.running = 1;
+  Object.assign(pro, { visionMissing: async () => here ? 0 : 900, sees: () => sees,
+    installVision: async quant => { assert.equal(quant, 'q4'); await new Promise(r => setTimeout(r, 60)); here = true; return true; } });
+  const link = createDexterLink({ engine: lite, models: { pro }, server: () => 'https://example.test', socket: () => ws,
+    log: { error() {} } });
+  const reported = () => ws.sent.filter(message => message.type === 'state').at(-1)?.models.pro;
+  try {
+    link.start('cookie');
+    ws.emit('open');
+    await until(() => here);
+    await until(() => reported()?.images);
+    assert.equal(pro.stopped >= 1, true);
+    assert.ok(!ws.sent.some(message => message.models?.pro?.loaded && message.models.pro.images), 'an engine that started blind does not claim to see');
+    assert.equal(reported().images, true);
+  } finally { link.stop(); endpoint.server.close(); }
+});

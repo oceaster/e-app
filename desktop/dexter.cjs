@@ -8,7 +8,7 @@
 // local engine and streaming its `data:` payloads back. No transcript is kept on this device.
 //
 // Protocol (the server's core/dexter_devices.py owns it):
-//   device -> server  {type:'state', model:{state, progress?}} | {type:'chunk', id, data}
+//   device -> server  {type:'state', model:{state, progress?, images?}} | {type:'chunk', id, data}
 //                     | {type:'done', id} | {type:'error', id, message}
 //   server -> device  {type:'complete', id, body, modelId, effort} | {type:'cancel', id}
 //                     | {type:'expect', modelId}  (that model is wanted next: load it early)
@@ -43,9 +43,13 @@ function promptMessages(messages, contextTokens, tools) {
   const list = (Array.isArray(messages) ? messages : []).map(localMessage).filter(Boolean);
   const system = list[0]?.role === 'system' ? list.shift() : null;
   const turns = [];
+  let previous = null;
   for (const message of list) {
     if (message.role === 'system') message.role = 'user';
-    if (message.role === 'user' || !turns.length) turns.push([]);
+    // The pictures a tool returned follow its result as a user message of their own.
+    const returned = previous?.role === 'tool' && Array.isArray(message.content);
+    previous = message;
+    if ((message.role === 'user' && !returned) || !turns.length) turns.push([]);
     const turn = turns.at(-1);
     // A result whose call is gone would break the model's chat template.
     if (message.role === 'tool' && !turn.some(m => m.tool_calls?.some(call => call.id === message.tool_call_id))) continue;
@@ -55,7 +59,7 @@ function promptMessages(messages, contextTokens, tools) {
   const latest = turns.at(-1) || [];
   let head = null;
   if (system) {
-    const room = Math.max(0, budget - tokens(latest[0]?.content ?? ''));
+    const room = Math.max(0, budget - weight(latest[0]?.content ?? ''));
     head = { role: 'system', content: tokens(system.content) <= room ? system.content : system.content.slice(0, room * 3) };
     budget -= tokens(head.content);
   }
@@ -65,6 +69,15 @@ function promptMessages(messages, contextTokens, tools) {
     if (over <= 0) break;
     const left = Math.max(0, tokens(result.content) - over - CUT_TOKENS);
     result.content = cut(result.content, left * 3) + CUT_NOTE;
+  }
+  // Then the oldest pictures of the latest turn, when those are what does not fit.
+  for (const message of latest) {
+    if (typeof message.content === 'string') continue;
+    message.content = message.content.map(part => {
+      if (!isPicture(part) || size(latest) <= budget) return part;
+      budget += IMAGE_TOKENS;
+      return { type: 'text', text: '[An older picture was left out to make room.]' };
+    });
   }
   const kept = [];
   for (const turn of turns.reverse()) {
@@ -79,8 +92,17 @@ const CUT_NOTE = '\n[shortened]';
 const CUT_TOKENS = tokens(CUT_NOTE);
 
 /** The estimated tokens of some messages, their tool calls included. */
-const size = messages => messages.reduce((sum, message) => sum + 8 + tokens(message.content)
+const size = messages => messages.reduce((sum, message) => sum + 8 + weight(message.content)
   + (message.tool_calls ? tokens(JSON.stringify(message.tool_calls)) : 0), 0);
+
+/** What one picture takes of a conversation at most (local-ai config `imageTokens`, and its markers). */
+const IMAGE_TOKENS = 1100;
+const isPicture = part => part?.type === 'image_url' && /^data:image\//.test(part.image_url?.url ?? '');
+const wordsOf = content => typeof content === 'string' ? content
+  : content.filter(part => part.type === 'text').map(part => part.text).join('\n');
+/** The estimated tokens of one message's words and pictures. */
+const weight = content => typeof content === 'string' ? tokens(content)
+  : tokens(wordsOf(content)) + IMAGE_TOKENS * content.filter(isPicture).length;
 
 /** The start of a text in at most this many UTF-8 bytes, never half a character. */
 const cut = (text, bytes) => Buffer.from(text).subarray(0, bytes).toString('utf8').replace(/�$/, '');
@@ -89,6 +111,12 @@ const cut = (text, bytes) => Buffer.from(text).subarray(0, bytes).toString('utf8
 function localMessage(message) {
   if (!message || typeof message !== 'object') return null;
   const content = typeof message.content === 'string' ? message.content : null;
+  // The server sends pictures only to a desktop whose model said it can see them.
+  if (message.role === 'user' && Array.isArray(message.content)) {
+    const parts = message.content.filter(part => isPicture(part) || (part?.type === 'text' && typeof part.text === 'string'))
+      .map(part => part.type === 'text' ? { type: 'text', text: part.text } : { type: 'image_url', image_url: { url: part.image_url.url } });
+    return parts.length ? { role: 'user', content: parts } : null;
+  }
   if (message.role === 'assistant' && Array.isArray(message.tool_calls) && message.tool_calls.length)
     return { role: 'assistant', content: content ?? '', tool_calls: message.tool_calls };
   if (content === null) return null;
@@ -142,6 +170,8 @@ function createDexterLink({ engine, models = {}, server, socket, deviceId, devic
   const states = new Map([...engines.keys()].map(id => [id, { state: 'missing' }]));
   // What each model's best installed placement can hold, in tokens.
   const windows = new Map();
+  // Which models hold the part that reads pictures.
+  const vision = new Map();
   const modelState = id => states.get(id) || { state: 'unsupported' };
   let ws = null;
   let retry = null;
@@ -223,7 +253,8 @@ function createDexterLink({ engine, models = {}, server, socket, deviceId, devic
     const loaded = !!local.endpoint();
     const contextTokens = (loaded && local.status().contextTokens)
       || (mode() !== ON_DEMAND && capability.cohort?.get(id)?.plan.ctx) || windows.get(id);
-    return { ...state, ...(loaded ? { loaded } : {}), ...(contextTokens ? { contextTokens } : {}) };
+    const images = loaded ? !!local.sees?.() : vision.get(id) === true;
+    return { ...state, ...(loaded ? { loaded } : {}), ...(images ? { images } : {}), ...(contextTokens ? { contextTokens } : {}) };
   }
   function report() {
     const offered = Object.fromEntries([...states].map(([id, state]) => [
@@ -274,6 +305,7 @@ function createDexterLink({ engine, models = {}, server, socket, deviceId, devic
               : offered.length ? 'missing' : 'unsupported',
           });
           if (offered.length && bytes === 0) void upgrade(modelId, snapshot);
+          if (installed.length && bytes === 0) await see(modelId);
         } catch (error) {
           log.error('[Dexter] model check:', modelId, error.name);
           if (modelId !== downloadingModel) states.set(modelId, { state: 'missing' });
@@ -286,6 +318,36 @@ function createDexterLink({ engine, models = {}, server, socket, deviceId, devic
       reconcileIdleModels();
     })().catch(error => log.error('[Dexter] hardware check:', error.name)).finally(() => { refreshing = null; });
     return refreshing;
+  }
+
+  /**
+   * A model that can read pictures needs one more file. It arrives in the background, one model at
+   * a time, and an idle engine that started without it makes way so the next turn can see.
+   */
+  let seeing = null;
+  const seeAfter = new Map();
+  async function see(modelId) {
+    const local = engines.get(modelId);
+    const missing = await local.visionMissing?.(quant(modelId)) ?? null;
+    vision.set(modelId, missing === 0);
+    if (missing === 0) {
+      if (local.endpoint() && !local.sees() && !running.size && !leases.has(modelId)) {
+        void allocate(async () => {
+          if (!leases.has(modelId) && local.endpoint() && !local.sees()) await stopIdle(modelId);
+        }).catch(error => log.error('[Dexter] vision restart:', modelId, error.name));
+      }
+      return;
+    }
+    if (!missing || !enabled(modelId) || seeing || downloading || removing.has(modelId) || Date.now() < (seeAfter.get(modelId) || 0)) return;
+    const abort = new AbortController();
+    seeing = { modelId, abort, done: local.installVision(quant(modelId), {
+      signal: AbortSignal.any([abort.signal, lifecycle.signal, AbortSignal.timeout(2 * 60 * 60_000)]) }).then(() => {
+      local.note?.('dexter: ' + modelId + ' can read pictures from its next start');
+    }).catch(error => {
+      if (abort.signal.aborted || lifecycle.signal.aborted) return;
+      seeAfter.set(modelId, Date.now() + WARM_RETRY_MS);
+      log.error('[Dexter] vision download:', modelId, error.name);
+    }).finally(() => { seeing = null; if (!closed) void refresh(); }) };
   }
 
   /** Bring the best offered tier onto disk, in the background; turns keep using what is installed. */
@@ -661,6 +723,7 @@ function createDexterLink({ engine, models = {}, server, socket, deviceId, devic
       try {
         // A background engine upgrade would download the model again after it is deleted.
         upgradeAborts.get(modelId)?.abort();
+        if (seeing?.modelId === modelId) { seeing.abort.abort(); await seeing.done; }
         if (warmingModel === modelId) warmAbort?.abort();
         await upgrading.get(modelId);
         await allocate(async () => {
@@ -669,6 +732,7 @@ function createDexterLink({ engine, models = {}, server, socket, deviceId, devic
           states.set(modelId, { state: 'missing' });
           report();
           await local.removeModel(quant(modelId));
+          vision.delete(modelId);
           warmAfter.delete(modelId);
           lastUsed.delete(modelId);
           placements.delete(modelId);

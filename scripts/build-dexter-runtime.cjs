@@ -30,12 +30,25 @@ const qwenModels = {
     url: 'https://huggingface.co/bartowski/Qwen_Qwen3.5-9B-GGUF/resolve/182be2fd6c7bc44887d88a91cb03ff009cc9f549/Qwen_Qwen3.5-9B-Q4_K_M.gguf',
     sha256: 'd784ce9eda1a5a7b51e8f705a9e6310844bf4f173654d115823c775fdea56d43',
     size: 6169341984,
+    // What lets a model see pictures (desktop/local-ai/src/store.cjs, `ensureVision`).
+    vision: {
+      name: 'm2-v.bin',
+      url: 'https://huggingface.co/bartowski/Qwen_Qwen3.5-9B-GGUF/resolve/182be2fd6c7bc44887d88a91cb03ff009cc9f549/mmproj-Qwen_Qwen3.5-9B-f16.gguf',
+      sha256: '97f420245a85ce129bb764e86a5e21e27d782fe6d6056c6839b9c5fdb8f38289',
+      size: 918165952,
+    },
   },
   'm3-q4': {
     name: 'm3-q4.bin',
     url: 'https://huggingface.co/bartowski/Qwen_Qwen3.5-27B-GGUF/resolve/d7b113c40283f4d99f4eb0ec20d126ad653cc736/Qwen_Qwen3.5-27B-Q4_K_M.gguf',
     sha256: '81657841d62f1821c748d0fea6c260b7d3508844fe4e9250253ef81c4e4d9edf',
     size: 17984872928,
+    vision: {
+      name: 'm3-v.bin',
+      url: 'https://huggingface.co/bartowski/Qwen_Qwen3.5-27B-GGUF/resolve/d7b113c40283f4d99f4eb0ec20d126ad653cc736/mmproj-Qwen_Qwen3.5-27B-f16.gguf',
+      sha256: 'd59ae1044af4290e8bfa5e65cd96c39f0acc04e269d5fbfeacf55bf93bb0ae62',
+      size: 927607104,
+    },
   },
   'm4-q4': {
     name: 'm4-q4-00001-of-00002.gguf',
@@ -48,6 +61,12 @@ const qwenModels = {
       sha256: '419b93856e79a6f2338160d98d3b6b75042c57786af92c3010405b7b808dc4b4',
       size: 11520258240,
     }],
+    vision: {
+      name: 'm4-v.bin',
+      url: ultraMaxSource + 'mmproj-Qwen4-35B-A3B-BF16.gguf',
+      sha256: 'db3ccef727493272bd338ca87a3e186caaf5fe442118de1c561f7e07ac15a70e',
+      size: 902822144,
+    },
   },
 };
 const output = path.join(__dirname, '..', 'desktop', 'local-ai', 'dist', 'runtime');

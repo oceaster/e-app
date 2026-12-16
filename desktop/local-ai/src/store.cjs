@@ -63,6 +63,7 @@ function validateManifest(m, { allowInsecure = false, bundledRoot } = {}) {
     if (new Set([f, ...(f.companions || [])].map(shard => shard.name)).size !== 1 + (f.companions || []).length) {
       bad(`model ${q}: repeated shard`);
     }
+    if (f.vision !== undefined) file(f.vision, `model ${q} vision`);
   }
   return m;
 }
@@ -225,23 +226,46 @@ class Store extends EventEmitter {
     let received = 0;
     for (const shard of shards) {
       if (!this.modelShardInstalled(shard)) {
-        const dest = path.join(this.dir, 'm', shard.name);
-        await downloadVerified({ url: shard.url, dest, sha256: shard.sha256, size: shard.size,
-          allowInsecure: this.allowInsecure, signal,
+        await this.fetchShard(shard, { signal,
           onProgress: (x) => this.emit('progress', { kind: 'model', name: f.name, received: received + x.received, total }) });
-        const st = fs.statSync(dest);
-        fs.writeFileSync(`${dest}.ok`, JSON.stringify({ size: st.size, mtimeMs: st.mtimeMs, sha256: shard.sha256.toLowerCase() }));
       }
       received += shard.size;
     }
     return p;
   }
 
+  /** The part that lets a model see pictures: its path once it is here, else null. */
+  visionPath(quant) {
+    const vision = this.manifest.models[this.modelKey(quant)]?.vision;
+    return vision && this.modelShardInstalled(vision) ? path.join(this.dir, 'm', vision.name) : null;
+  }
+
+  /** Bytes still to download before this model can see; null when it never can. */
+  visionMissing(quant) {
+    const vision = this.manifest.models[this.modelKey(quant)]?.vision;
+    return !vision ? null : this.modelShardInstalled(vision) ? 0 : vision.size;
+  }
+
+  async ensureVision(quant, { signal } = {}) {
+    const vision = this.manifest.models[this.modelKey(quant)]?.vision;
+    if (!vision) return null;
+    if (!this.modelShardInstalled(vision)) await this.fetchShard(vision, { signal });
+    return this.visionPath(quant);
+  }
+
+  async fetchShard(shard, { signal, onProgress }) {
+    const dest = path.join(this.dir, 'm', shard.name);
+    await downloadVerified({ url: shard.url, dest, sha256: shard.sha256, size: shard.size,
+      allowInsecure: this.allowInsecure, signal, onProgress });
+    const st = fs.statSync(dest);
+    fs.writeFileSync(`${dest}.ok`, JSON.stringify({ size: st.size, mtimeMs: st.mtimeMs, sha256: shard.sha256.toLowerCase() }));
+  }
+
   /** Delete one model's files. Engine packs stay: every model shares them. */
   async removeModel(quant) {
     const f = this.manifest.models[this.modelKey(quant)];
     if (!f) throw new Error('E_MODEL: this build has no model for that setting');
-    const paths = [f, ...(f.companions || [])].map(shard => path.join(this.dir, 'm', shard.name));
+    const paths = [f, ...(f.companions || []), ...(f.vision ? [f.vision] : [])].map(shard => path.join(this.dir, 'm', shard.name));
     // Markers go first, so an interrupted removal reads as not installed. Windows can hold a file
     // briefly after its engine exits; `recursive` is what makes Node honour the retries.
     for (const suffix of ['.ok', '.part', '']) {
@@ -260,7 +284,7 @@ class Store extends EventEmitter {
       // `m1-q2` -> the build id `q2`; anything that is not ours is left alone.
       const quant = key.startsWith(`${this.ids.model}-`) ? key.slice(this.ids.model.length + 1) : key;
       const bytes = (f.companions || []).reduce((n, shard) => n + shard.size, f.size);
-      inv[quant] = { bytes, name: f.name, installed: this.modelInstalled(quant), path: path.join(this.dir, 'm', f.name) };
+      inv[quant] = { bytes, visionBytes: this.visionPath(quant) ? f.vision.size : 0, name: f.name, installed: this.modelInstalled(quant), path: path.join(this.dir, 'm', f.name) };
     }
     return inv;
   }
