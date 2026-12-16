@@ -182,6 +182,7 @@ function showHome(){
  document.title="Home — e-server";
  paintMobileView();
  document.getElementById("shell-home-title").focus();
+ warmSoon();
 }
 function openNavigation(){
  if(navigationStyle==="list"){
@@ -367,6 +368,9 @@ function show(entry,route,source,title,storageFragment){
  setMobileView(route,label);
  if(fromHome)animateSurface(frame,"scale(.975)",origin);
  mobileCommand(entry,storageFragment?"open":"start",storageFragment);
+ /* A kept page may have been out of sight for hours: it looks again now. */
+ if(entry.key&&entry.key!=="harness"&&entry.node.contentDocument)entry.node.contentDocument.dispatchEvent(new Event("easter:shown"));
+ warmSoon();
  document.title=label.endsWith(" — e-server")?label:label+" — e-server";
  if(!entry.key&&scrollPositions.has(route)){
   try{frame.contentWindow.scrollTo(0,scrollPositions.get(route));}
@@ -391,6 +395,7 @@ function fail(route,statusCode,timedOut){
  if(statusCode===401){
   for(var entry of resident.values())entry.node.remove();
   resident.clear();
+  stopWarming();
   scrollPositions.clear();
   if(active)active.node.remove();
   active=null;
@@ -454,21 +459,76 @@ function bindMobileFrameLinks(entry){
   }
  });
 }
-function loadDestination(route,label,href,source,storageFragment){
- if(source!=="home")setMobileView(route,label);
+function makeEntry(route,label,className){
  var node=document.createElement("iframe");
- node.className="sf-staging";
+ node.className=className;
  node.inert=true;
  node.title=label;
  node.referrerPolicy="same-origin";
- var key=cacheKey(route);
- var entry={node:node,id:++sequence,token:randomToken(),route:route,key:key,label:label,switchable:false};
+ var entry={node:node,id:++sequence,token:randomToken(),route:route,key:cacheKey(route),label:label,switchable:false};
+ node.addEventListener("load",function(){entry.busy=false;paintLoading();bindMobileFrameLinks(entry);});
+ return entry;
+}
+/* ── READY BEFORE IT IS ASKED FOR ───────────────────────────────────────────────────────
+   Owen, 2026-12-15: "when someone connects to the e-server before they even open the apps we want
+   both their client and the server to make sure things are warm and ready ahead of time". The three
+   apps this window keeps once opened are loaded as soon as it is idle, one at a time, so opening
+   one only shows it. They load beside the window, at its real size, where a page counts as not on
+   screen: nothing in it is marked read. One that fails is dropped without a word; opening it then
+   loads it as before. The server's half is e-server's api/media_warm.py. */
+var WARM=["media","agents","storage"],warming=null,warmTimer=null;
+function warmSoon(){
+ clearTimeout(warmTimer);
+ if(warming||!WARM.length||navigator.connection&&navigator.connection.saveData)return;
+ warmTimer=setTimeout(warmNext,1000);
+}
+function warmNext(){
+ /* What the person asked for goes first; show() comes back here when it is on screen. */
+ if(warming||pending||document.hidden)return;
+ var route=WARM.shift();
+ while(route&&resident.has(cacheKey(route)))route=WARM.shift();
+ if(!route)return;
+ var destination=byKey(route),entry=makeEntry(route,destination[1],"sf-warming");
+ warming={entry:entry,timer:setTimeout(stopWarming,TIMEOUT_MS*2)};
+ entry.node.src=frameAddress(entry,destination[2]).href;
+ content.append(entry.node);
+}
+function stopWarming(){
+ if(!warming)return;
+ clearTimeout(warming.timer);
+ warming.entry.node.remove();
+ warming=null;
+ warmSoon();
+}
+function warmed(){
+ var entry=warming.entry;
+ clearTimeout(warming.timer);
+ warming=null;
+ resident.set(entry.key,entry);
+ entry.node.hidden=true;
+ entry.node.className="";
+ warmSoon();
+}
+/* Opened while it was still on its way: the same page goes on loading, now as the one waited for. */
+function adoptWarming(route){
+ if(!warming||warming.entry.key!==cacheKey(route))return null;
+ if(warming.entry.route!==route){stopWarming();return null;}
+ var entry=warming.entry;
+ clearTimeout(warming.timer);
+ warming=null;
+ entry.node.className="sf-staging";
+ return entry;
+}
+document.addEventListener("visibilitychange",function(){if(!document.hidden)warmSoon();});
+function loadDestination(route,label,href,source,storageFragment){
+ if(source!=="home")setMobileView(route,label);
+ var adopted=adoptWarming(route);
+ var entry=adopted||makeEntry(route,label,"sf-staging"),node=entry.node;
  var request={kind:"load",entry:entry,route:route,source:source,storageFragment:storageFragment};
  pending=request;
- node.addEventListener("load",function(){entry.busy=false;paintLoading();bindMobileFrameLinks(entry);});
- node.src=frameAddress(entry,href).href;
+ if(!adopted)node.src=frameAddress(entry,href).href;
  request.timer=setTimeout(function(){if(pending===request)fail(route,0,true);},TIMEOUT_MS);
- content.append(node);
+ if(!adopted)content.append(node);
 }
 function navigate(route,options){
  options=options||{};
@@ -516,13 +576,13 @@ window.addEventListener("message",function(event){
  var data=event.data;
  if(!data||typeof data!=="object")return;
  if(data.source==="easter-harness"&&data.type==="busy"){
-  var sender=[active].concat(Array.from(resident.values())).find(function(candidate){
+  var sender=[active,warming&&warming.entry].concat(Array.from(resident.values())).find(function(candidate){
    return candidate&&event.source===candidate.node.contentWindow;
   });
   if(sender){sender.busy=data.busy===true;paintLoading();}
   return;
  }
- var candidates=[pending&&pending.entry,active].concat(Array.from(resident.values()));
+ var candidates=[pending&&pending.entry,warming&&warming.entry,active].concat(Array.from(resident.values()));
  var entry=candidates.find(function(candidate){
   return candidate&&event.source===candidate.node.contentWindow&&
    String(data.navigationId||"")===String(candidate.id)&&data.token===candidate.token;
@@ -539,6 +599,11 @@ window.addEventListener("message",function(event){
    view:data.view==="detail"?"detail":"list",railOpen:data.railOpen===true,railAvailable:data.railAvailable===true
   };
   if(entry===active)paintMobileView();
+  return;
+ }
+ if(warming&&entry===warming.entry){
+  if(data.type==="shell:ready"&&data.routeKey===entry.route)warmed();
+  else if(data.type==="shell:error")stopWarming();
   return;
  }
  if(pending&&entry===pending.entry){
