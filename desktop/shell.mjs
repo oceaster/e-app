@@ -118,7 +118,8 @@ function render(state){
  // AN UPDATE THAT IS WAITING SAYS SO. Without this line a downloaded, verified update was invisible:
  // the client installs it at the next start, and a window people keep open never restarts.
  const updateReady=$('update-ready');if(updateReady)updateReady.hidden=state.update!=='ready';
- $('apply-update')?.addEventListener('click',()=>{void bridge.applyUpdate?.().catch(()=>{});});
+ // Set, not added: this runs on every state, and one press must ask once.
+ const apply=$('apply-update');if(apply)apply.onclick=()=>{void bridge.applyUpdate?.().catch(()=>{});};
  options.lock(busy);
  for(const item of $('account-finish').elements)item.disabled=busy;
  if(finish&&state.account.username){$('username').value=state.account.username;$('username').readOnly=true;}else $('username').readOnly=false;
