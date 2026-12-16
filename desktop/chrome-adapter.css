@@ -390,6 +390,22 @@ body.shell-frame { height: 100dvh; }
 @keyframes sf-loading-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .sf-loading-spinner, .sf-activity-list { animation: none; } .sf-activity { transition: none; } }
 
+/* The server is going to be switched off or deleted: a row of its own between the bar and the page,
+   on every screen size, so it covers nothing. */
+body.shell-frame:has(> .sf-notice:not([hidden])) { grid-template-rows: var(--sf-bar) auto minmax(0, 1fr); }
+.sf-notice {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; min-width: 0;
+  padding: 10px 16px; border-bottom: 1px solid var(--sf-line);
+  background: var(--ec-danger-bg, var(--sf-panel)); color: var(--ec-danger, var(--sf-text)); font: 500 14px/1.45 var(--sf-font);
+}
+.sf-notice[hidden] { display: none; }
+.sf-notice p { flex: 1 1 260px; margin: 0; max-width: 110ch; overflow-wrap: anywhere; }
+.sf-notice button {
+  flex: none; min-height: 36px; padding: 0 14px; border: 1px solid currentColor; border-radius: 10px;
+  background: transparent; color: inherit; font: inherit; font-weight: 650; cursor: pointer;
+}
+.sf-notice button:focus-visible { outline: 2px solid var(--sf-accent); outline-offset: 2px; }
+
 /* ── THE SITE'S DIALOG TOKENS ─────────────────────────────────────────────────────────────
    dialog.css, account-control.css and profile.css are the website's own sheets; they read
    --card/--text/--border/--muted/--purple and the --modal-scrim/--modal-blur pair. The chrome

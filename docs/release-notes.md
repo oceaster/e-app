@@ -1,5 +1,5 @@
-Deleting a server can now be undone.
+When a payment fails, the app now says so and counts down.
 
-- A deleted server keeps running until the period you paid for ends, then switches off. Choose Undo beside it at any time until 24 hours after that.
-- After those 24 hours the server and everything on it, including its Media, is deleted for good. No backup is kept.
-- The list shows when a server switches off and exactly when it is deleted.
+- A notice at the top of the server, and the server's row in the list, say when it switches off and exactly when everything on it is deleted. Paying or changing the payment method before then brings everything back.
+- The same notice shows when a server's plan was cancelled.
+- Pressing Install now on an update starts it once.

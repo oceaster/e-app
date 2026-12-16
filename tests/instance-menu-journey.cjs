@@ -264,6 +264,25 @@ async function main() {
   await until('undo', "document.querySelector('#servers-status').textContent.includes('comes back as soon as it is paid')");
   assert.deepEqual((await calls()).filter(([method]) => method === 'undoDeleteInstance'), [['undoDeleteInstance', 'cy']]);
 
+  // ── a payment failed: it says what happens and when, and the payment method is the way out ─────
+  const unpaid = strike => push({ ...BASE, instances: { ...BASE.instances, rows: [{ ...INSTANCES[0],
+    billing: { ...INSTANCES[0].billing, status: 'past_due' },
+    payment: { strike, switchesOffAt: '2026-12-30T12:00:00Z', deletesAt: '2027-01-01T12:00:00Z' } }, ...INSTANCES.slice(1)] } });
+  await unpaid(1);
+  const failed = await goingRow();
+  assert.match(failed.line, /^A payment failed\. It switches off on .*30.* at .* deleted for good on .* Update your payment method to keep it\.$/);
+  assert.equal(failed.connect, true, 'it still runs for the first day');
+  assert.ok(failed.live.includes('Payment method'));
+  await unpaid(2);
+  if (process.env.SHOT_UNPAID) {
+    await new Promise(resolve => setTimeout(resolve, 400));
+    fs.writeFileSync(process.env.SHOT_UNPAID, (await win.webContents.capturePage()).toPNG());
+  }
+  const shut = await goingRow();
+  assert.match(shut.line, /^Switched off because a payment failed\. Everything on it is deleted for good on /);
+  assert.equal(shut.connect, false);
+  assert.ok(shut.live.includes('Payment method'), 'a server that is off can still be paid for');
+
   // ── leave: the member's one action ─────────────────────────────────────────────────────────
   await push(BASE);
   await run(`document.querySelectorAll('#server-list .server-row')[2].querySelector('.server-leave').click()`);

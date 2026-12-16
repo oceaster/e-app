@@ -94,6 +94,8 @@ function instance(row){
  const plan=row.plan&&typeof row.plan==='object'?row.plan:null;
  const billing=row.billing&&typeof row.billing==='object'?row.billing:null;
  const deletion=row.deletion&&typeof row.deletion==='object'?row.deletion:null;
+ // Present only while a charge is unpaid: the strike, and when each thing happens if it stays so.
+ const payment=row.payment&&typeof row.payment==='object'?row.payment:null;
  const role=row.role==='owner'?'owner':row.role==='pending'?'pending':'member';
  return {
   id,
@@ -115,6 +117,7 @@ function instance(row){
   billing:billing?{status:text(billing.status)||'none',cancelAtPeriodEnd:billing.cancelAtPeriodEnd===true,
    currentPeriodEnd:iso(billing.currentPeriodEnd)}:{status:'none',cancelAtPeriodEnd:false,currentPeriodEnd:null},
   deletion:{scheduledFor:deletion?iso(deletion.scheduledFor):null,switchesOffAt:deletion?iso(deletion.switchesOffAt):null},
+  payment:payment?{strike:number(payment.strike)||1,switchesOffAt:iso(payment.switchesOffAt),deletesAt:iso(payment.deletesAt)}:null,
   createdAt:iso(row.createdAt),
   updatedAt:iso(row.updatedAt)
  };

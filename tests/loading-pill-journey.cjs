@@ -15,16 +15,16 @@ const PAGE = `<!doctype html><title>Agents</title><h1>Agents</h1><script>
  parent.postMessage({type:'shell:ready',navigationId:p.get('nav'),token:p.get('tok'),routeKey:p.get('route'),title:'Agents'},'*');
 </script>`;
 app.setPath('userData', fs.mkdtempSync(path.join(os.tmpdir(), 'loading-pill-')));
-const deadline = setTimeout(() => { console.error('timed out'); app.exit(1); }, 60000);
+const deadline = setTimeout(() => { console.error('timed out'); app.exit(1); }, 90000);
 
 async function main() {
   await app.whenReady();
-  let activity = [];
+  let activity = [], notice = null;
   const server = http.createServer((request, response) => {
     const { pathname } = new URL(request.url, 'http://x');
     if (pathname === '/api/activity') {
       response.writeHead(200, { 'Content-Type': 'application/json' });
-      return response.end(JSON.stringify({ ok: true, activity }));
+      return response.end(JSON.stringify({ ok: true, activity, notice }));
     }
     const asset = pathname.startsWith('/desktop/chrome/') ? pathname.slice(16) || 'chrome.html' : null;
     const file = asset && path.join(DESKTOP, asset);
@@ -148,6 +148,30 @@ async function main() {
   activity = [];
   await look();
   assert.equal(await work(), null, 'gone when the work is done');
+
+  // What is going to happen to the server stands between the bar and the page, and covers neither.
+  const told = () => run("(()=>{const n=document.getElementById('shell-notice');if(n.hidden)return null;const b=n.getBoundingClientRect(),p=document.getElementById('shell-content').getBoundingClientRect(),t=document.getElementById('shell-bar').getBoundingClientRect();return {text:n.querySelector('p').textContent,pay:!n.querySelector('button').hidden,stacked:Math.abs(t.bottom-b.top)<1&&Math.abs(b.bottom-p.top)<1&&Math.abs(p.bottom-innerHeight)<1,wide:document.documentElement.scrollWidth>innerWidth}})()");
+  assert.equal(await told(), null);
+  const payment = { strike: 1, switchesOffAt: '2026-12-17T09:00:00Z', deletesAt: '2026-12-19T09:00:00Z' };
+  for (const [width, name] of [[1100, 'wide'], [390, 'phone']]) {
+    notice = { payment, deletion: { scheduledFor: null, switchesOffAt: null }, owner: true };
+    await size(width, 760); await look();
+    let seen = await told();
+    assert.match(seen.text, /^A payment failed\. This server switches off on .*17.* Everything on it is deleted for good on .*19.*unless you pay/);
+    assert.deepEqual([seen.pay, seen.stacked, seen.wide], [true, true, false], JSON.stringify(seen));
+    await picture('notice-' + name);
+    notice = { payment: null, deletion: { scheduledFor: '2026-12-19T09:00:00Z', switchesOffAt: '2026-12-18T09:00:00Z' }, owner: false };
+    await look(); seen = await told();
+    assert.match(seen.text, /cancelled\. It switches off on .*18.*unless its owner undoes it/);
+    assert.equal(seen.pay, false);
+  }
+  notice = { payment, owner: true };
+  await look();
+  await run("document.querySelector('#shell-notice button').click();new Promise(r=>setTimeout(r,800))");
+  assert.match(await run("[...document.querySelectorAll('iframe')].map(f=>f.contentWindow.location.pathname).join(' ')"), /\/system\/billing/);
+  notice = null;
+  await look();
+  assert.equal(await told(), null, 'gone when it is paid');
   console.log('LOADING_PILL_PASS');
 }
 main().then(() => { clearTimeout(deadline); app.exit(0); }, error => { console.error(error); app.exit(1); });

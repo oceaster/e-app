@@ -55,8 +55,15 @@ test('the list is read from the account route, in the shape the menu renders',as
   plan:{key:'family',name:'Family',includedTokensBillions:0},
   pendingPlan:null,
   billing:{status:'active',cancelAtPeriodEnd:false,currentPeriodEnd:'2026-12-01T00:00:00Z'},
-  deletion:{scheduledFor:null,switchesOffAt:null},createdAt:'2026-11-01T00:00:00Z',updatedAt:'2026-11-01T00:00:00Z'
+  deletion:{scheduledFor:null,switchesOffAt:null},createdAt:'2026-11-01T00:00:00Z',updatedAt:'2026-11-01T00:00:00Z',payment:null
  });
+});
+
+test('a failed payment keeps its strike and its times',async()=>{
+ const payment={strike:2,failedAt:'2026-12-16T00:00:00Z',switchesOffAt:'2026-12-17T00:00:00Z',endsAt:'2026-12-18T00:00:00Z',deletesAt:'2026-12-19T00:00:00Z'};
+ const {instances}=client([{body:{instances:[{...ROW,payment}]}}]);
+ const {instances:[row]}=await instances.list();
+ assert.deepEqual(row.payment,{strike:2,switchesOffAt:'2026-12-17T00:00:00Z',deletesAt:'2026-12-19T00:00:00Z'});
 });
 
 test('a member is not an owner, and a row with no plan or billing says so with nulls',async()=>{

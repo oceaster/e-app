@@ -972,6 +972,38 @@ function paintMarkName(node,label){
    of the top bar; pressing it lists everything. Nobody is asked while hidden.
    On a small screen it is a bar below the page that stays while there is work and expands in place;
    "Loading…" takes the same row while it lasts (chrome-adapter.css). */
+/* What is going to happen to this server, above every app, until it no longer is: an unpaid charge
+   (it is switched off, then deleted) or a plan that was cancelled. The server sends the times and who
+   is asking; they are written here, in this device's own clock and language. */
+function paintNotice(notice){
+ var box=document.getElementById("shell-notice");
+ if(!box)return;
+ var text=noticeText(notice),line=box.querySelector("p"),billing=box.querySelector("button");
+ if(line.textContent!==text)line.textContent=text;
+ billing.hidden=!text||notice.owner!==true;
+ box.hidden=!text;
+}
+function noticeText(notice){
+ var payment=notice&&notice.payment,deletion=notice&&notice.deletion;
+ function at(value){
+  var when=new Date(value);
+  return value&&Number.isFinite(when.getTime())?when.toLocaleDateString(undefined,{weekday:"long",day:"numeric",month:"long"})+" at "+when.toLocaleTimeString(undefined,{hour:"numeric",minute:"2-digit"}):"";
+ }
+ if(payment&&at(payment.deletesAt)){
+  var off=payment.strike<2?" This server switches off on "+at(payment.switchesOffAt)+".":" This server is switching off.";
+  return "A payment failed."+off+" Everything on it is deleted for good on "+at(payment.deletesAt)+
+   (notice.owner===true?", unless you pay or change your payment method.":", unless its owner pays.");
+ }
+ if(deletion&&at(deletion.scheduledFor))
+  return "This server's plan was cancelled."+(at(deletion.switchesOffAt)?" It switches off on "+at(deletion.switchesOffAt)+".":"")+
+   " Everything on it is deleted for good on "+at(deletion.scheduledFor)+
+   (notice.owner===true?". Choose Undo in your server list to keep it.":", unless its owner undoes it.");
+ return "";
+}
+document.querySelector("#shell-notice button")?.addEventListener("click",function(){
+ stopPending();setLoading(true);
+ loadDestination("system","Billing","/system/billing","chrome");
+});
 (function watchActivity(){
  var pill=document.getElementById("shell-activity"),list=document.getElementById("shell-activity-list");
  if(!pill||!list)return;
@@ -1016,7 +1048,7 @@ function paintMarkName(node,label){
     if(!response.ok)throw new Error("activity "+response.status);
     var value=await response.json();
     var work=(Array.isArray(value&&value.activity)?value.activity:[]).filter(function(one){return one&&typeof one.title==="string";});
-    misses=0;paint(work);if(work.length)delay=5000;
+    misses=0;paint(work);paintNotice(value&&value.notice);if(work.length)delay=5000;
    }
   }catch(error){if(++misses>=3)paint([]);delay=5000;} /* A restart is short; a claim nobody confirms is withdrawn. */
   finally{pending=false;clearTimeout(timer);if(!document.hidden)timer=setTimeout(ask,delay);}

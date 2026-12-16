@@ -228,12 +228,21 @@ function planNameOf(key){
  return row?row.name:(key?key.charAt(0).toUpperCase()+key.slice(1):'Plan');
 }
 function instanceTime(value){return new Date(value).toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit'});}
-/** Its plan is over: it cannot be opened until its owner undoes the deletion. */
-function switchedOff(inst){return !!inst?.deletion?.scheduledFor&&!inst.deletion.switchesOffAt&&inst.billing?.status==='none';}
+/** Off because nobody paid: from the second strike on, until the owner does. */
+function unpaidOff(inst){return (inst?.payment?.strike||0)>=2;}
+/** It cannot be opened: its plan is over, until its owner undoes the deletion, or nobody paid. */
+function switchedOff(inst){return unpaidOff(inst)||!!inst?.deletion?.scheduledFor&&!inst.deletion.switchesOffAt&&inst.billing?.status==='none';}
 function billingLine(inst){
  if(!inst)return '';
  const {scheduledFor,switchesOffAt}=inst.deletion||{};
  if(switchesOffAt)return 'Switches off on '+instanceDay(switchesOffAt)+' and is deleted a day later.';
+ if(inst.payment&&inst.payment.deletesAt){
+  const {switchesOffAt:off,deletesAt}=inst.payment;
+  const pay=inst.owned?'Update your payment method to keep it.':'Its owner can keep it by paying.';
+  const gone='deleted for good on '+instanceDay(deletesAt)+' at '+instanceTime(deletesAt);
+  return unpaidOff(inst)?'Switched off because a payment failed. Everything on it is '+gone+'. '+pay
+   :'A payment failed. It switches off on '+instanceDay(off)+' at '+instanceTime(off)+' and is '+gone+'. '+pay;
+ }
  if(scheduledFor)return 'Switched off. Everything on it is deleted for good on '+instanceDay(scheduledFor)+' at '+instanceTime(scheduledFor)+'.';
  if(inst.pendingPlan?.effectiveAt)return planNameOf(inst.pendingPlan.key)+' starts on '+instanceDay(inst.pendingPlan.effectiveAt);
  if(inst.billing?.cancelAtPeriodEnd&&inst.billing.currentPeriodEnd)return 'Plan ends on '+instanceDay(inst.billing.currentPeriodEnd);
@@ -281,7 +290,7 @@ function rowNode(entry){
  meter(choose,'Weekly AI',usage.aiUsedNano,usage.aiTotalNano,n=>'$'+(n/1e9).toFixed(2));
  meter(choose,'Storage',usage.storageUsed,usage.storageTotal,n=>(n/1e9).toLocaleString(undefined,{maximumFractionDigits:2})+' GB');
  const billing=inst.development?'':billingLine(inst);
- if(billing){const line=detail(choose,'server-billing',billing);if(inst.deletion?.scheduledFor)line.dataset.going='';}
+ if(billing){const line=detail(choose,'server-billing',billing);if(inst.deletion?.scheduledFor||inst.payment)line.dataset.going='';}
  choose.type='button';
  detail(choose,'server-connect-label',switchedOff(inst)?'Switched off':entry.origin?'Connect →':'Address unavailable');
  if(entry.origin&&!switchedOff(inst))choose.onclick=()=>action(()=>bridge.connect(entry.origin));
