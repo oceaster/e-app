@@ -164,6 +164,19 @@ body.server-workspace > .account-main {
  background: var(--ec-danger-bg);
 }
 .server-problem p { margin: 0 0 10px; }
+/* FETCHING is a spinner over the shapes of rows to come; EMPTY is a heading and a way forward; a
+   list being checked keeps its rows. No two of them can be mistaken for each other. */
+.client-servers :is(#servers-loading,#servers-empty) :is(p,h2) { margin: 0; }
+.client-servers #servers-empty h2 { margin-bottom: 6px; font-size: 1.1rem; }
+.client-servers #servers-loading { padding: 0; border: 0; background: none; outline: none; }
+#servers-loading p,.servers-checking { display: flex; align-items: center; gap: 10px; color: var(--ec-muted); }
+#servers-loading .wait-feedback-mark,.servers-checking .wait-feedback-mark { margin: 0; }
+.client-servers .servers-checking { margin: 0 0 12px; font-size: 13px; }
+.servers-checking[hidden] { display: none; }
+.servers-ghosts { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,280px),1fr)); gap: 16px; margin-top: 16px; }
+.servers-ghosts span { height: 190px; border: 1px solid var(--ec-line); border-radius: 12px; background: var(--ec-panel); animation: servers-ghost 1.6s ease-in-out infinite alternate; }
+@keyframes servers-ghost { from { opacity: .75; } to { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { .servers-ghosts span { animation: none; } }
 #servers-status { margin-bottom: 12px; }
 #servers-status:empty { display: none; }
 #servers-error:not(:first-child) { margin-top: 16px; }

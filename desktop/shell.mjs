@@ -161,27 +161,39 @@ const workspaceSections={servers:'servers',create:'create-instance-view',rename:
 // Set when a wait took the focus off a control it was about to hide, so the settlement can hand it
 // to something real: the first Connect row, Add, or Retry — never stolen from anywhere else.
 let parkedFocus=false;
-const LOADING_PATIENCE_MS=20000;
-const LOADING_FAILED='Your e-servers did not load. Try again.';
+const LOADING_PATIENCE_MS=25000,SLOW_MS=5000;
+const LOADING_FAILED='The account service did not answer.';
 let loadingAt=0, loadingTimer=null;
+// Nothing known and no answer yet. `idle` is a wait too: the question is about to be asked.
+function waiting(list){return ['idle','loading'].includes(list.state)&&!list.rows?.length;}
 function boundedList(raw){
- if(raw.state!=='loading'){loadingAt=0;return raw;}
+ if(!waiting(raw)){loadingAt=0;return raw;}
  if(!loadingAt)loadingAt=Date.now();
  if(Date.now()-loadingAt<LOADING_PATIENCE_MS)return raw;
  return {...raw,state:'error',error:LOADING_FAILED};
 }
+function listOf(state){return state.instances||{state:'idle',rows:[],available:true};}
 function watchLoading(){
- if((current.servers||{}).state!=='loading'){
+ if(!waiting(listOf(current))){
   loadingAt=0;
   if(loadingTimer){clearTimeout(loadingTimer);loadingTimer=null;}
   return;
  }
  if(loadingTimer)return;
- // One redraw per loading window: the bound must be observed even when no further publish comes.
+ // Redrawn twice without a publish: when the wait has become slow, and at its bound.
+ const past=Date.now()-loadingAt;
+ if(past>=LOADING_PATIENCE_MS)return;
  loadingTimer=setTimeout(()=>{
   loadingTimer=null;
-  if((current.servers||{}).state==='loading')drawServers(current,current.accountReady===true&&current.phase==='setup');
- },LOADING_PATIENCE_MS);
+  if(waiting(listOf(current)))drawServers(current,current.accountReady===true&&current.phase==='setup');
+ },Math.max(50,(past<SLOW_MS?SLOW_MS:LOADING_PATIENCE_MS)-past+20));
+}
+/** "2 hours ago", for a list that could not be checked. */
+function since(at){
+ const minutes=Math.round((Date.now()-at)/60000);
+ if(!at||minutes<2)return 'a moment ago';
+ const [count,word]=minutes<60?[minutes,'minute']:minutes<2880?[Math.round(minutes/60),'hour']:[Math.round(minutes/1440),'day'];
+ return count+' '+word+(count===1?'':'s')+' ago';
 }
 function hostOf(origin){try{return new URL(origin).host}catch{return String(origin||'')}}
 // What changed, said once, politely: the rows are rebuilt on a list change and a screen reader
@@ -223,6 +235,8 @@ function billingLine(inst){
  if(inst.billing?.status==='past_due')return 'Plan payment is past due';
  return '';
 }
+// A server may be opened from the saved list. Changing one needs the service's own word first.
+function confirmed(){const list=listOf(current);return list.state!=='error'&&!list.saved;}
 function autoJoins(origin){return !!origin&&!!current.autoJoin&&hostnameOf(origin)===hostnameOf(current.autoJoin);}
 function rowNode(entry){
  const inst=entry.instance,label=inst.displayName,pending=inst.role==='pending';
@@ -252,6 +266,7 @@ function rowNode(entry){
      say((decision==='accept'?'Joined ':'Declined invitation to ')+label+'.');
     }finally{for(const control of actions.children)control.disabled=false;}
    });
+   button.disabled=!confirmed();
    actions.append(button);
   }
   item.append(choose,actions);return item;
@@ -286,8 +301,7 @@ function rowNode(entry){
   });
   actions.append(leave);
  }
- const offline=current.instances?.state==='error';
- for(const button of actions.children)button.disabled=offline;
+ for(const button of actions.children){button.disabled=!confirmed();if(button.disabled)button.title='Available once your list is up to date.';}
  // AUTO JOIN: one server per account and device. The main process skips this list for it, once, on
  // a launch that signed in by itself.
  if(actions.childElementCount&&entry.origin){
@@ -308,20 +322,21 @@ function rowNode(entry){
  return item;
 }
 function drawServers(state,shown){
- const servers=boundedList(state.servers||{state:'idle',rows:[]});
- const instances=state.instances||{state:'idle',rows:[],available:true};
+ const servers=state.servers||{state:'idle',rows:[]};
+ const instances=boundedList(listOf(state));
  $('client-servers').hidden=!shown;
  if(!shown){workspaceView=null;return;}
  watchLoading();
- const rows=mergeRows({servers,instances,tailnet:state.tailnet||{state:'idle',rows:[]}});
- // THE VISIBLE STATE is the menu's, not the connections list's: an account whose instances exist
- // but whose address list is empty is a list with rows, not an empty pane.
- const stateName=rows.length?'ready':
-  (servers.state==='error'?'error':servers.state==='loading'?'loading':'empty');
+ const rows=mergeRows({instances});
+ // ONE LIST DECIDES, the one the rows come from. "You have none" is said only when the service
+ // answered and there were none; every state that is not an answer is a wait or a failure.
+ const unavailable=instances.available===false;
+ const stateName=rows.length?'ready':instances.state==='error'?(unavailable?'unavailable':'error'):
+  instances.state==='empty'||instances.state==='ready'?'empty':'loading';
  $('client-servers').dataset.state=stateName;
  // The rows are rebuilt only when the list they came from changed, so a keystroke in a form or a
  // publish from the updater cannot move the person's focus out of a row.
- const key=JSON.stringify([rows,instances.state,current.autoJoin]);
+ const key=JSON.stringify([rows,confirmed(),current.autoJoin]);
  if(key!==drawn){
   drawn=key;
   $('server-list').replaceChildren(...rows.map(rowNode));
@@ -340,43 +355,42 @@ function drawServers(state,shown){
   }
  }
  $('servers-empty').hidden=stateName!=='empty';
- $('servers-empty').textContent='Create an e-server or ask an owner or admin to invite you.';
- $('servers-error').hidden=servers.state!=='error';
- $('servers-error-text').textContent=servers.state==='error'?(servers.error||'Your e-servers could not be loaded.'):'';
- $('servers-retry').hidden=servers.state!=='error';
- const fallback=servers.state==='error'?servers.fallback||'':'';
+ const failed=stateName==='error';
+ $('servers-error').hidden=!failed;
+ $('servers-error-text').textContent=failed?'Your e-servers could not be loaded. '+(instances.error||''):'';
+ $('servers-retry').hidden=!failed;
+ const fallback=failed||unavailable?servers.fallback||'':'';
+ if(unavailable&&fallback&&!rows.length)$('servers-error').hidden=false;
  $('servers-fallback').hidden=!fallback;
  $('servers-fallback').textContent=fallback?'Connect to '+hostOf(fallback)+' instead':'';
  // THE INSTANCE PLANE'S OWN TWO ANSWERS. `available:false` is the service saying it has not
  // shipped it: a capability sentence, not an error, and the create button is disabled beside it.
- const unavailable=instances.available===false;
  $('instances-unavailable').hidden=!unavailable;
  const instanceProblem=instances.state==='error';
- $('instances-error').hidden=!instanceProblem;
- $('instances-error-text').textContent=instanceProblem?(instances.error||'Your instances could not be loaded.'):'';
+ // Rows that could not be checked stay, and say how old they are.
+ const aged=instanceProblem&&!unavailable&&rows.length>0;
+ $('instances-error').hidden=!aged;
+ $('instances-error-text').textContent=aged?'Your list could not be updated, so this is how it was '+since(instances.at)+'. '+(instances.error||''):'';
+ $('servers-checking').hidden=!(rows.length&&instances.saved&&instances.state==='loading');
  // Creating and adding are independent of the saved server list.
  // A control that cannot act is disabled, never removed (Owen, 2026-12-11).
  $('instance-create').disabled=unavailable||instanceProblem;
  $('instance-create').title=unavailable||instanceProblem?'Not available until the connection to your account is back.':'';
  // A WAIT IS VISIBLE, IN DIANA'S WORDS AND HER LAYOUT. Unchanged from the connections list: the
- // wait belongs to the address read, and it ends when that read does.
- const loading=servers.state==='loading'&&!rows.length;
- const line=$('servers-loading');
- if(line){
-  if(loading&&line.hidden){
-   line.textContent='Loading your e-servers…';
-   if(document.activeElement?.id==='servers-retry'){line.tabIndex=-1;line.focus();parkedFocus=true;}
-  }
-  if(!loading&&!line.hidden){line.textContent='';}
-  line.hidden=!loading;
- }
+ // wait belongs to the read of this list, and it ends when that read does.
+ const loading=stateName==='loading',line=$('servers-loading'),words=$('servers-loading-text');
+ const sentence=!loading?'':instances.state==='idle'?'Loading…':Date.now()-loadingAt>=SLOW_MS?'Still fetching your e-servers. Your connection may be slow.':'Fetching your e-servers…';
+ if(words.textContent!==sentence)words.textContent=sentence;
+ if(loading&&line.hidden&&document.activeElement?.id==='servers-retry'){line.tabIndex=-1;parkedFocus=true;}
+ line.hidden=!loading;
+ if(parkedFocus&&loading)line.focus();
  if(view==='create')drawCreate(state);
  if(view==='rename'&&!renaming)void bridge.view('servers');
  if(view==='delete')drawDelete();
  if(view==='change-plan')drawPlanChange(state);
  if(parkedFocus&&!loading){
   parkedFocus=false;
-  const target=servers.state==='error'?$('servers-retry'):(rows.length?$('server-list').querySelector('button'):$('instance-create'));
+  const target=failed?$('servers-retry'):(rows.length?$('server-list').querySelector('button'):$('instance-create'));
   if(target&&!target.hidden)target.focus();
  }
 }
@@ -417,7 +431,7 @@ function drawCreate(state){
   for(const input of list.querySelectorAll('input'))input.checked=input.value===chosenPlan;
  }
  const empty=$('plan-empty');
- if(!plans.loaded){empty.hidden=false;empty.textContent='Loading plans…';}
+ if(!plans.loaded){empty.hidden=false;empty.textContent='Fetching plans…';}
  else if(plans.error){empty.hidden=false;empty.textContent=plans.error;}
  else if(!plans.configured){empty.hidden=false;empty.textContent='Plans are not available on this service yet, so a new instance cannot be paid for.';}
  else if(!(plans.rows||[]).length){empty.hidden=false;empty.textContent='No plans are offered right now.';}
@@ -476,7 +490,7 @@ function drawPlanChange(state){
  }
  const empty=$('change-plan-empty');
  empty.hidden=!!(plans.rows||[]).length;
- empty.textContent=!plans.loaded?'Loading plans…':(plans.error||'No plans are offered right now.');
+ empty.textContent=!plans.loaded?'Fetching plans…':(plans.error||'No plans are offered right now.');
  for(const input of list.querySelectorAll('input'))input.checked=input.value===chosenChangePlan;
  const ready=(plans.rows||[]).some(plan=>plan.key===chosenChangePlan)&&chosenChangePlan!==planChanging.current;
  $('change-plan-submit').disabled=!ready||$('change-plan').dataset.busy==='true';
@@ -553,7 +567,7 @@ $('delete-instance-confirm').onclick=async event=>{
   button.disabled=false;
  }
 };
-$('servers-retry').onclick=()=>action(()=>bridge.refresh());
+$('servers-retry').onclick=()=>action(()=>{loadingAt=0;return bridge.instances();});
 // THE REMEMBERED SERVER IS THE ERROR STATE'S WAY THROUGH. This handler was dropped once
 // during the instance-menu rewrite; the button kept its label and did nothing, and only a
 // real client journey (tests/editor_electron_browser.mjs) noticed.

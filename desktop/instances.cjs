@@ -194,7 +194,9 @@ class Instances{
  async list(){
   try{
    const document=await this.call(INSTANCES_PATH,{repeat:true});
-   const rows=document&&Array.isArray(document.instances)?document.instances:[];
+   // An answer without a list is not an empty list: it must never read as "you have no servers".
+   if(!document||!Array.isArray(document.instances))throw new InstanceError('invalid_response',MESSAGES.invalid_response);
+   const rows=document.instances;
    return {instances:rows.map(instance),count:number(document&&document.count)??rows.length};
   }catch(error){
    // The LIST path has no per-resource 404: a 404 here is this service not routing the plane at
@@ -290,5 +292,35 @@ class Instances{
  }
 }
 
-module.exports={Instances,InstanceError,instance,plan,originOf,MESSAGES,INSTANCES_PATH,PLANS_PATH,
+// ── what the list KNOWS, shared by the desktop and Android apps ───────────────────────────────
+// Owen, 2026-12-15: the app told an owner they had no server while it was still asking. "You have
+// none" is a claim only the service's own answer can make, so each state is one fact:
+//   idle     nothing asked yet                loading  asking now
+//   ready    answered, with rows              empty    answered, and there are none
+//   error    the question failed (rows, if any, are the last known ones)
+// `saved` is true while the rows are this device's copy and the service has not confirmed them.
+// `at` is when the service last confirmed them; `account` is whose they are.
+const NO_LIST={state:'idle',rows:[],error:'',available:true,account:'',at:0,saved:false};
+function beginList(previous,account,saved){
+ const own=previous&&previous.account===account;
+ const held=own&&previous.at?previous:saved?{rows:saved.rows,at:saved.at,saved:true}:NO_LIST;
+ return {...NO_LIST,account,rows:held.rows,at:held.at,saved:held.saved,state:'loading'};
+}
+function answeredList(account,rows,now=Date.now()){
+ return {...NO_LIST,account,rows,at:now,state:rows.length?'ready':'empty'};
+}
+function failedList(previous,error){
+ return {...previous,state:'error',error:(error&&error.message)||'Your e-servers could not be loaded.',
+  available:!(error&&error.code==='instances_unavailable')};
+}
+/** This device's copy for one account, or null when it is missing or cannot be trusted. */
+function savedList(document,account){
+ try{
+  const held=document&&document[account];
+  if(!held||!Number.isFinite(held.at)||held.at<=0||!Array.isArray(held.rows))return null;
+  return {at:held.at,rows:held.rows.map(instance)};
+ }catch{return null;}
+}
+
+module.exports={NO_LIST,beginList,answeredList,failedList,savedList,Instances,InstanceError,instance,plan,originOf,MESSAGES,INSTANCES_PATH,PLANS_PATH,
  MAX_DISPLAY_NAME,MAX_DOMAIN,READ_TIMEOUT_MS,WRITE_TIMEOUT_MS};

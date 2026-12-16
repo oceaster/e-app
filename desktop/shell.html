@@ -47,11 +47,12 @@
 <section id="servers">
 <div class="workspace-intro"><div><h1 tabindex="-1">Your e-servers</h1><p class="workspace-description">Choose a server to connect. Or create your own.</p></div><div class="client-actions" id="servers-actions"><button id="instance-create" type="button" class="company-submit"><span class="wide-only">Create a new e-server</span><span class="phone-only">Create a new server</span></button></div></div>
 <p class="client-copy" id="servers-status" role="status" aria-live="polite"></p>
-<p id="servers-loading" class="servers-loading" role="status" aria-live="polite" aria-atomic="true" hidden></p>
+<p id="servers-checking" class="servers-checking" hidden><span class="wait-feedback-mark" aria-hidden="true"></span><span>Checking for changes…</span></p>
+<div id="servers-loading" class="servers-loading" hidden><p role="status" aria-live="polite" aria-atomic="true"><span class="wait-feedback-mark" aria-hidden="true"></span><span id="servers-loading-text"></span></p><div class="servers-ghosts" aria-hidden="true"><span></span><span></span></div></div>
 <p class="client-copy instance-note" id="instances-unavailable" hidden>Instance management is not available on this account service yet. An e-server you added still connects.</p>
 <div class="server-problem" id="instances-error" hidden><p id="instances-error-text"></p><button id="instances-retry" type="button" class="account-provider">Try again</button></div>
 <ul class="server-list" id="server-list"></ul>
-<p class="client-copy" id="servers-empty" hidden></p>
+<div id="servers-empty" hidden><h2>You don’t have an e-server yet</h2><p class="client-copy">Create one, or ask an owner or admin to invite you. Invitations appear here.</p></div>
 <div class="server-problem" id="servers-error" hidden><p id="servers-error-text"></p><div class="client-actions"><button id="servers-retry" type="button" class="account-provider">Try again</button><button id="servers-fallback" type="button" class="account-provider" hidden></button></div></div>
 
 </section>

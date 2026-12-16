@@ -218,3 +218,26 @@ test('an instance that predates domains still renders, without an address it doe
  assert.equal(fromOrigin.domain,'old.example.test');
  assert.equal(fromOrigin.origin,'https://Old.Example.Test');
 });
+
+test('an answer without a list is a failure, never "you have none"', async () => {
+  for (const body of ['{}', 'null', '<html>', '{"instances":null}']) {
+    const client = new Instances({ origin: 'https://accounts.test', token: 't', fetch: async () => new Response(body, { status: 200 }) });
+    await assert.rejects(client.list(), { code: 'invalid_response' }, body);
+  }
+});
+
+test('the saved list is shown while asking, kept on failure, and belongs to one account', () => {
+  const { beginList, answeredList, failedList, savedList, NO_LIST } = require('../desktop/instances.cjs');
+  const rows = [{ id: 'a', displayName: 'Home', domain: 'home.test', role: 'owner' }];
+  const disk = JSON.parse(JSON.stringify({ 1: { at: 5, rows } }));
+  const saved = savedList(disk, '1');
+  assert.equal(saved.rows[0].owned, true);
+  for (const bad of [null, {}, { 1: { at: 0, rows } }, { 1: { at: 5, rows: [{}] } }, { 1: { at: 5 } }]) assert.equal(savedList(bad, '1'), null);
+  const asking = beginList(NO_LIST, '1', saved);
+  assert.deepEqual([asking.state, asking.rows.length, asking.saved], ['loading', 1, true]);
+  const failed = failedList(asking, Error('No.'));
+  assert.deepEqual([failed.state, failed.rows.length, failed.at], ['error', 1, 5]);
+  const answered = answeredList('1', [], 9);
+  assert.deepEqual([answered.state, answered.saved, answered.at], ['empty', false, 9]);
+  assert.equal(beginList(asking, '2', null).rows.length, 0, 'another account never sees these rows');
+});

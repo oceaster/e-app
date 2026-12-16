@@ -6,7 +6,7 @@ const {HEADER,CLIENT,serverRequest,serverOrigin,externalURL,connectionLink,trust
 const updater=require('./updater.cjs');
 const bridge=require('./bridge.cjs');
 const {Connections}=require('./connections.cjs');
-const {Instances}=require('./instances.cjs');
+const {Instances,NO_LIST,beginList,answeredList,failedList,savedList}=require('./instances.cjs');
 const {createInstancePoller}=require('./instances-poll.cjs');
 const {loadServerPage,showingFile}=require('./navigation.cjs');
 const shellAttach=require('./shell-attach.cjs');
@@ -104,7 +104,7 @@ let state={phase:'auth',version:VERSION,server:'',accountBusy:true,view:'servers
  // THE ACCOUNT'S INSTANCES, and the plans a new one may be bought on. The instance plane is the
  // account service's, so a service that has not shipped it yet is `available:false` — a
  // capability fact, not an error, and the list is still drawn from the account's connections.
- instances:{state:'idle',rows:[],error:'',available:true},
+ instances:NO_LIST,
  plans:{loaded:false,configured:false,mode:null,rows:[],error:''},
  tailnet:{state:'idle',rows:[]}};
 // The account-scoped list of e-servers (desktop/connections.cjs). `accountsOrigin` is the one
@@ -212,7 +212,7 @@ async function autoJoin(){
 }
 function accountChanged(){if(!company?.authorized()){dexter?.stop();
  // The lists belong to the account that just left; a failed read for the next one must not show them.
- state={...state,servers:{...state.servers,state:'idle',rows:[]},instances:{...state.instances,state:'idle',rows:[]}};
+ state={...state,servers:{...state.servers,state:'idle',rows:[]},instances:NO_LIST};
  win?.hide();publish({phase:'auth',title:'Sign in to Easter Company.',error:''});setupWindow();}else publish({});}
 function changeServer(){if(!company?.authorized()){setupWindow();return;}void openServers();}
 // ONE SIGN-OUT, BOTH SCOPES (docs/COMPANY_LOGIN.md). The client's OWN half ends FIRST - the
@@ -225,6 +225,8 @@ function changeServer(){if(!company?.authorized()){setupWindow();return;}void op
 // bridge call adds no dialog: that question belongs to the tray, where a menu item is a
 // destructive action.
 function endCompanySession(){
+ const leaving=company?.authorized()?String(company.key()):'';
+ if(leaving)void keepList(leaving,null);
  dexter?.stop();
  const origin=config.server,connected=activeSession;
  // THE CONNECTED WINDOW OUTLIVES A SIGN-OUT, but the shell attach does not: it is one-shot per
@@ -326,23 +328,48 @@ function serveInstances(next){state={...state,instances:{...state.instances,...n
 //: One poll for the whole window, started by a pending row and stopped when none is left.
 const instancePoller=createInstancePoller({refresh:()=>{void refreshInstances();}});
 function servePlans(next){state={...state,plans:{...state.plans,...next}};publish({});}
+// THIS DEVICE'S COPY OF THE LIST, per account: it is on screen at once, and while the service cannot
+// be reached. Private to this user, and removed when the person signs out.
+const LIST_FILE=path.join(HOME,'e-servers.json');
+async function savedLists(){try{return JSON.parse(await fs.readFile(LIST_FILE,'utf8'))||{};}catch{return {};}}
+let listWrite=Promise.resolve();
+function keepList(account,list){
+ return listWrite=listWrite.then(async()=>{
+  const all=await savedLists();
+  if(list)all[account]={at:list.at,rows:list.rows};else if(all[account])delete all[account];else return;
+  await fs.mkdir(HOME,{recursive:true,mode:0o700});
+  const tmp=path.join(HOME,'e-servers-'+crypto.randomUUID()+'.tmp');
+  await fs.writeFile(tmp,JSON.stringify(all),{mode:0o600});await fs.rename(tmp,LIST_FILE);
+ }).catch(()=>{});
+}
+let listTurn=0;
 async function refreshInstances(){
- serveInstances({state:'loading',error:''});
+ if(!company?.authorized())return {ok:false,error:'Sign in first.'};
+ const account=String(company.key()),turn=++listTurn;
+ // Only the newest question may answer, and only for the person who is still signed in.
+ const current=()=>turn===listTurn&&company?.authorized()&&String(company.key())===account;
+ if(!(state.instances.account===account&&state.instances.at)){
+  // The wait is on screen before the disk is read.
+  if(state.instances.state!=='loading')serveInstances(beginList(state.instances,account,null));
+  const saved=savedList(await savedLists(),account);
+  if(!current())return {ok:false,error:'superseded'};
+  serveInstances(beginList(state.instances,account,saved));
+ }else serveInstances(beginList(state.instances,account,null));
  try{
   const answer=await bounded(instancesClient().list(),SERVER_LIST_WATCHDOG_MS,'Your instances');
-  serveInstances({state:answer.instances.length?'ready':'empty',rows:answer.instances,error:'',available:true});
+  if(!current())return {ok:false,error:'superseded'};
+  serveInstances(answeredList(account,answer.instances));
+  void keepList(account,state.instances);
   // A JUST-PAID INSTANCE ACTIVATES ON THE SERVICE'S WORD, which arrives at the webhook, not at
   // the browser that paid. While any row is `pending`, keep reading on a bounded interval; the
   // poller stops itself the moment none is, and every observation comes from this same read.
   instancePoller.observe(state.instances.rows);
   return {ok:true};
  }catch(error){
+  if(!current())return {ok:false,error:'superseded'};
   instancePoller.observe([]);
-  if(error.code==='instances_unavailable'){
-   serveInstances({state:'empty',rows:[],error:'',available:false});
-   return {ok:false,error:error.message,available:false};
-  }
-  serveInstances({state:'error',error:error.message||'Your instances could not be loaded.',available:true});
+  serveInstances(failedList(state.instances,error));
+  if(error.code==='instances_unavailable')return {ok:false,error:error.message,available:false};
   return {ok:false,error:error.message||'unreachable'};
  }
 }

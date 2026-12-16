@@ -126,6 +126,7 @@ app.whenReady().then(async()=>{
  ipcMain.handle('client:theme-refresh',()=>({ok:true,theme:'system'}));
  ipcMain.handle('client:view',(event,value)=>{calls.push(['view',value]);state={...state,view:value};publish();return state;});
  ipcMain.handle('client:servers-refresh',()=>{calls.push(['refresh']);return {ok:true};});
+ ipcMain.handle('client:instances-refresh',()=>{calls.push(['instances']);return {ok:true};});
  ipcMain.handle('client:instance-leave',(event,id)=>{calls.push(['leave',id]);return {ok:true};});
  ipcMain.handle('client:connect',(event,origin)=>{calls.push(['connect',origin]);return {ok:true};});
  ipcMain.handle('client:retry',()=>({ok:true}));
@@ -172,18 +173,35 @@ app.whenReady().then(async()=>{
 
  // ── 7. an empty list says so, and still offers the one thing to do ─────────────────────
  state={...state,view:'servers',instances:NO_MEMBERSHIPS,servers:{state:'empty',rows:[],error:'',limit:50,fallback:''}};publish();
+ // THE DEFECT THIS VIEW SHIPPED WITH (Owen, 2026-12-15): "you have none", while still asking.
+ const says=()=>read(`({state:document.querySelector('#client-servers').dataset.state,empty:!document.querySelector('#servers-empty').hidden,wait:document.querySelector('#servers-loading-text').textContent,rows:document.querySelectorAll('.server-row').length,checking:!document.querySelector('#servers-checking').hidden,old:document.querySelector('#instances-error').hidden?'':document.querySelector('#instances-error-text').textContent,locked:[...document.querySelectorAll('.server-leave')].every(b=>b.disabled),open:[...document.querySelectorAll('.server-connect')].every(b=>!b.disabled)})`);
+ for(const [asking,words] of [['idle','Loading…'],['loading','Fetching your e-servers…']]){
+  state={...state,instances:{...NO_MEMBERSHIPS,state:asking}};publish();await wait(80);
+  const seen=await says();
+  assert.deepEqual([seen.state,seen.empty,seen.wait],['loading',false,words],'an answered address list is not an answer about your servers');
+ }
+ await shot('03-fetching-dark');
+ state={...state,instances:{...MEMBERSHIPS,state:'loading',saved:true,at:Date.now()-7200000}};publish();await wait(80);
+ let seen=await says();
+ assert.deepEqual([seen.rows,seen.checking,seen.open,seen.locked,seen.empty],[2,true,true,true,false],'the saved list is usable at once, and says it is being checked');
+ await shot('03b-saved-dark');
+ state={...state,instances:{...state.instances,state:'error',error:'The Easter Company account service could not be reached.'}};publish();await wait(80);
+ seen=await says();
+ assert.equal(seen.rows,2);assert.match(seen.old,/how it was 2 hours ago/);assert.equal(seen.open&&seen.locked&&!seen.empty,true);
+ await shot('03c-saved-offline-dark');
+ state={...state,instances:NO_MEMBERSHIPS};publish();
  await until('the empty state',`document.querySelector('#client-servers').dataset.state==='empty' && document.querySelector('#servers-empty').hidden===false`);
  assert.equal(await read(`document.querySelector('#servers-loading').hidden`),true,'the wait goes when the answer arrives');
- assert.equal(await read(`document.querySelector('#servers-loading').textContent`),'','and is cleared, so a stale sentence cannot return');
+ assert.equal(await read(`document.querySelector('#servers-loading-text').textContent`),'','and is cleared, so a stale sentence cannot return');
  assert.equal(await read(`document.querySelector('#server-list').children.length`),0);
  assert.match(await read(`document.querySelector('#servers-empty').textContent`),/invite you/,'an empty list says how to join one');
  assert.equal(await read(`document.querySelector('#instance-create').checkVisibility()`),true,'and still offers to create one');
  await shot('04-empty-dark');
 
  // ── 8. a list that cannot be read says why, offers a retry, and offers the last server ──
- state={...state,servers:{state:'error',rows:[],error:'The Easter Company account service could not be reached.',limit:0,fallback:'https://home.example.test'}};publish();
+ state={...state,instances:{...NO_MEMBERSHIPS,state:'error',error:'The Easter Company account service could not be reached.'},servers:{...state.servers,fallback:'https://home.example.test'}};publish();
  await until('the error state',`document.querySelector('#servers-error').hidden===false`);
- assert.equal(await read(`document.querySelector('#servers-error-text').textContent`),'The Easter Company account service could not be reached.');
+ assert.equal(await read(`document.querySelector('#servers-error-text').textContent`),'Your e-servers could not be loaded. The Easter Company account service could not be reached.');
  assert.equal(await read(`document.querySelector('#servers-retry').hidden`),false);
  assert.equal(await read(`document.querySelector('#servers-fallback').textContent`),'Connect to home.example.test instead',
   'a cloud read that fails must not be a locked door: the last server stays reachable');
@@ -197,24 +215,24 @@ app.whenReady().then(async()=>{
  // A list that never settles must offer Retry. Workspace actions are usable
  // during the wait because they do not depend on reading the saved list.
  calls=[];
- state={...state,view:'servers',servers:{state:'loading',rows:[],error:'',limit:0,fallback:''}};publish();
+ state={...state,view:'servers',instances:{...NO_MEMBERSHIPS,state:'loading'}};publish();
  await until('the loading state to paint',`document.querySelector('#client-servers').dataset.state==='loading'`);
  assert.equal(await read(`document.querySelector('#server-list').children.length`),0,'a loading list has no rows');
  assert.equal(await read(`document.querySelector('#instance-create').checkVisibility()`),true,'the create action is visible while the list loads');
- assert.equal(await read(`document.querySelector('#servers-loading').textContent`),'Loading your e-servers…');
+ assert.equal(await read(`document.querySelector('#servers-loading-text').textContent`),'Fetching your e-servers…');
  assert.equal(await read(`(() => {
   const line = document.querySelector('#servers-loading');
   const box = line.getBoundingClientRect();
-  return !line.hidden && box.width > 0 && box.height > 0 && line.getAttribute('role') === 'status';
+  return !line.hidden && box.width > 0 && box.height > 0 && !!line.querySelector('[role=status]');
  })()`),true,'loading is visible and announced');
  // The bound sits ABOVE the main process's own 15 s watchdog, so a slow but real answer always
  // wins and only a state that was never published reaches this failure. The gate waits past it.
  await until('the loading state to become an honest failure',`document.querySelector('#servers-error').hidden===false`,{tries:700});
- assert.equal(await read(`document.querySelector('#servers-error-text').textContent`),'Your e-servers did not load. Try again.');
+ assert.equal(await read(`document.querySelector('#servers-error-text').textContent`),'Your e-servers could not be loaded. The account service did not answer.');
  assert.equal(await read(`document.querySelector('#servers-retry').hidden`),false,'the failure must offer the way through');
  await read(`document.querySelector('#servers-retry').click()`);
  await wait(120);
- assert.deepEqual(calls.find(call=>call[0]==='refresh'),['refresh'],'Retry asks the main process again');
+ assert.deepEqual(calls.find(call=>call[0]==='instances'),['instances'],'Retry asks the main process again');
  await shot('05b-loading-bounded-dark');
 
  // ── 9. the light mood, from the same document, before the first paint ───────────────────

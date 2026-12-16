@@ -783,10 +783,10 @@ function nameAccountPill(){
    announced (no aria-live here): the name is read when a person reaches the control. */
 var MARKS=[["agent-pill","Agents"],["swarm-pill","Swarm"]];
 /* WHAT EACH STATE IS CALLED, read with the destination when a person reaches the control. */
-var STATE_WORDS={running:"working now",queued:"waiting to start",idle:"nothing working",closed:"nothing open"};
+var STATE_WORDS={asking:"checking…",running:"working now",queued:"waiting to start",idle:"nothing working",closed:"nothing open"};
 var ATTENTION_WORDS={unread:"unread reply",error:"something failed"};
 function paintMarkName(node,label){
- var state=node.getAttribute("data-state")||"unknown";
+ var state=node.getAttribute("data-state")||"asking";
  var attention=node.getAttribute("data-attention")||"";
  var text=STATE_WORDS[state]?label+" — "+STATE_WORDS[state]:label+" — status unavailable";
  if(ATTENTION_WORDS[attention])text+=", "+ATTENTION_WORDS[attention];
@@ -835,6 +835,7 @@ function paintMarkName(node,label){
   zeta.setAttribute("data-process-state",state);
   zeta.setAttribute("aria-label",ZETA_TITLES[state]);zeta.setAttribute("title",ZETA_TITLES[state]);
  }
+ if(zeta){zeta.setAttribute("aria-label","Processes — checking…");zeta.setAttribute("title","Processes — checking…");}
  function unknown(){set(agents,"data-state","unknown");set(agents,"data-attention","");set(swarm,"data-state","unknown");}
  function count(v){return Number.isInteger(v)&&v>=0?v:0;}
  function paintInbox(data){
