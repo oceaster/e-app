@@ -206,6 +206,32 @@ test('a stale download owner is reclaimed without discarding the model data', as
   } finally { srv.close(); }
 });
 
+test('an obsolete checkpoint can be replaced without room for two complete copies', async t => {
+  const old = Buffer.from('old checkpoint');
+  const replacement = Buffer.from('new checkpoint');
+  const files = { 'm1-q4-old.gguf': old, 'm1-q4-new.gguf': Buffer.alloc(replacement.length), [EXE]: old };
+  const { srv, base } = await serve(files);
+  const dir = tmp();
+  const makeStore = model => new Store({ dir, allowInsecureHttp: true,
+    manifest: manifestFor([file(EXE, old, base)], { models: { [modelKey('q4')]: model } }) });
+  try {
+    const oldPath = await makeStore(file('m1-q4-old.gguf', old, base)).ensureModel('q4');
+    const next = makeStore(file('m1-q4-new.gguf', replacement, base));
+    t.mock.method(fs, 'statfsSync', () => ({ bsize: 1, bavail: 10 * 1024 ** 3 + (fs.existsSync(oldPath) ? 4 : 100) }));
+    const info = next.modelDownloadInfo('q4');
+    assert.equal(info.fits, true);
+    assert.equal(info.reclaimable, old.length);
+    await assert.rejects(next.ensureModel('q4'), /E_VERIFY/);
+    assert.equal(fs.existsSync(oldPath), false);
+    assert.equal(next.modelWasDownloaded(), true, 'the enabled replacement remains pending after a failure');
+    files['m1-q4-new.gguf'] = replacement;
+    await next.ensureModel('q4');
+    assert.equal(next.modelInstalled('q4'), true);
+    await next.removeModel('q4');
+    assert.equal(next.modelWasDownloaded(), false);
+  } finally { srv.close(); }
+});
+
 test('a split model is available only after every shard verifies', async () => {
   const first = 'fixture-00001-of-00002.gguf';
   const second = 'fixture-00002-of-00002.gguf';

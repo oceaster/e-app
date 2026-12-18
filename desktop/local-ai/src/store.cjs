@@ -219,6 +219,7 @@ class Store extends EventEmitter {
 
   modelWasDownloaded() {
     const prefix = `${this.ids.model}-`;
+    if (fs.existsSync(path.join(this.dir, 'm', `.${this.ids.model}.wanted`))) return true;
     try {
       return fs.readdirSync(path.join(this.dir, 'm')).some(name => name.startsWith(prefix) && name.endsWith('.ok'));
     } catch { return false; }
@@ -231,8 +232,17 @@ class Store extends EventEmitter {
     fs.mkdirSync(dir, { recursive: true });
     const remaining = [model, ...(model.companions || [])].reduce((n, shard) => n + shard.size - this.modelShardProgress(shard), 0);
     const disk = fs.statfsSync(dir);
-    const available = Math.max(0, disk.bavail * disk.bsize - 10 * 1024 ** 3);
-    return { remaining, available, fits: remaining <= available };
+    const available = disk.bavail * disk.bsize - 10 * 1024 ** 3;
+    const obsolete = this.obsoleteModelFiles(quant);
+    const groups = new Map();
+    for (const file of obsolete) {
+      const key = `${file.stat.dev}:${file.stat.ino || file.path}`;
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(file);
+    }
+    const reclaimable = [...groups.values()].reduce((sum, group) =>
+      sum + (group.length === group[0].stat.nlink ? group[0].stat.size : 0), 0);
+    return { remaining, available, reclaimable, fits: remaining === 0 || remaining <= available + reclaimable };
   }
 
   modelShardProgress(shard) {
@@ -243,21 +253,35 @@ class Store extends EventEmitter {
     } catch { return 0; }
   }
 
-  /** The previous version is only reclaimed after every replacement shard verifies. */
-  async reclaimObsoleteModelFiles(quant) {
+  obsoleteModelFiles(quant) {
     const model = this.manifest.models[this.modelKey(quant)];
-    if (!model || !this.modelInstalled(quant)) return;
+    if (!model) return [];
     const keep = new Set(Object.values(this.manifest.models).flatMap(row =>
       [row, ...(row.companions || []), ...(row.vision ? [row.vision] : [])].map(file => file.name)));
     const dir = path.join(this.dir, 'm');
     const prefix = `${this.ids.model}-`;
-    for (const name of await fs.promises.readdir(dir)) {
+    const obsolete = [];
+    for (const name of fs.readdirSync(dir)) {
       if (!name.startsWith(prefix) || !name.endsWith('.ok')) continue;
       const file = name.slice(0, -3);
       if (!SAFE_NAME.test(file) || keep.has(file)) continue;
+      const filename = path.join(dir, file);
       try {
-        await fs.promises.rm(path.join(dir, file), { force: true });
-        await fs.promises.rm(path.join(dir, name), { force: true });
+        const stat = fs.statSync(filename);
+        const marker = JSON.parse(fs.readFileSync(`${filename}.ok`, 'utf8'));
+        if (stat.size === marker.size && stat.mtimeMs === marker.mtimeMs && /^[0-9a-f]{64}$/i.test(marker.sha256)) obsolete.push({ path: filename, stat });
+      } catch { /* a missing or invalid marker does not identify a reclaimable weight file */ }
+    }
+    return obsolete;
+  }
+
+  /** Retain the previous checkpoint until its replacement verifies, if disk capacity permits. */
+  async reclaimObsoleteModelFiles(quant, { necessary = false } = {}) {
+    if (!necessary && !this.modelInstalled(quant)) return;
+    for (const file of this.obsoleteModelFiles(quant)) {
+      try {
+        await fs.promises.rm(file.path, { force: true });
+        await fs.promises.rm(`${file.path}.ok`, { force: true });
       } catch { /* an open old model may still be held on Windows; retry on next install */ }
     }
   }
@@ -346,6 +370,7 @@ class Store extends EventEmitter {
     const f = this.manifest.models[this.modelKey(quant)];
     if (!f) throw new Error('E_MODEL: this build has no model for that setting');
     const p = this.modelPath(quant);
+    await fs.promises.writeFile(path.join(this.dir, 'm', `.${this.ids.model}.wanted`), '', { mode: 0o600 });
     if (this.modelInstalled(quant)) {
       await this.reclaimObsoleteModelFiles(quant);
       return p;
@@ -363,8 +388,16 @@ class Store extends EventEmitter {
     }
     const shards = [f, ...(f.companions || [])];
     const total = shards.reduce((n, shard) => n + shard.size, 0);
-    if (!this.modelDownloadInfo(quant).fits) {
+    const disk = this.modelDownloadInfo(quant);
+    if (!disk.fits) {
       throw Error('E_DISK: free up disk space to download this model');
+    }
+    if (disk.remaining > disk.available) {
+      // The old artifact is no longer eligible to serve this tier. Reclaim it only when doing
+      // so makes the replacement fit, and keep the new checkpoint unavailable until verified.
+      await this.reclaimObsoleteModelFiles(quant, { necessary: true });
+      const after = this.modelDownloadInfo(quant);
+      if (after.remaining > after.available) throw Error('E_DISK: free up disk space to download this model');
     }
     const installed = shards.map(shard => this.modelShardInstalled(shard));
     const received = shards.map(shard => this.modelShardProgress(shard));
@@ -454,6 +487,7 @@ class Store extends EventEmitter {
       }
     } catch (error) { if (error.code !== 'ENOENT') throw error; }
     const paths = [...names].map(name => path.join(dir, name));
+    await fs.promises.rm(path.join(dir, `.${this.ids.model}.wanted`), { force: true });
     // Markers go first, so an interrupted removal reads as not installed. Windows can hold a file
     // briefly after its engine exits; `recursive` is what makes Node honour the retries.
     for (const suffix of ['.ok', '.part', '']) {

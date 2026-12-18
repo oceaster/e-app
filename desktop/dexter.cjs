@@ -317,7 +317,7 @@ function createDexterLink({ engine, models = {}, artifacts = {}, server, socket,
             state: local.endpoint() || (installed.length && bytes === 0) ? 'ready'
               : offered.length && disk?.fits !== false ? 'missing' : 'unsupported',
             ...(bytes > 0 ? { downloadBytes: disk?.remaining ?? bytes } : {}),
-            ...(disk?.fits === false ? { reason: `Free up another ${Math.ceil((disk.remaining - disk.available) / 1e9)} GB of disk space.` }
+            ...(disk?.fits === false ? { reason: `Free up another ${Math.ceil((disk.remaining - disk.available - (disk.reclaimable || 0)) / 1e9)} GB of disk space.` }
               : !offered.length && bytes > 0 ? { reason: 'This desktop does not have enough available resources for this model.' } : {}),
           });
           const wanted = currentArtifact(modelId) && enabled(modelId) && (hosting.selected !== null || await local.modelWasDownloaded?.());
