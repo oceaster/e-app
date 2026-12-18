@@ -6,7 +6,7 @@ const assert = require('node:assert');
 const http = require('node:http');
 const { createDexterLink, promptMessages } = require('../desktop/dexter.cjs');
 
-function fakeSocket() {
+function fakeSocket({ legacy = false } = {}) {
   const listeners = {};
   const sent = [];
   const ws = {
@@ -14,7 +14,10 @@ function fakeSocket() {
     send: value => sent.push(JSON.parse(value)),
     close: () => { ws.readyState = 3; (listeners.close || []).forEach(f => f()); },
     addEventListener: (kind, f) => { (listeners[kind] ||= []).push(f); },
-    emit: (kind, value) => (listeners[kind] || []).forEach(f => f(value)),
+    emit: (kind, value) => {
+      (listeners[kind] || []).forEach(f => f(value));
+      if (kind === 'open' && !legacy) ws.emit('message', { data: JSON.stringify({ type: 'dexnet', catalogVersion: 2 }) });
+    },
   };
   return ws;
 }
@@ -61,8 +64,8 @@ function engineWith({ installed, baseUrl, tiers = [{ tier: 1, installed: true }]
 
 const until = async check => { for (let i = 0; i < 100 && !check(); i += 1) await new Promise(r => setTimeout(r, 10)); };
 
-test('setup waits for a DexNet registration acknowledgement and supports older servers', async () => {
-  const ws = fakeSocket();
+test('setup waits for the matching catalog and registration acknowledgement', async () => {
+  const ws = fakeSocket({ legacy: true });
   const link = createDexterLink({ engine: engineWith({ installed: true }),
     server: () => 'https://example.test', deviceId: 'fixture-device', socket: url => {
       assert.equal(new URL(url).searchParams.get('device'), 'fixture-device');
@@ -72,9 +75,10 @@ test('setup waits for a DexNet registration acknowledgement and supports older s
     link.start('cookie');
     ws.emit('open');
     await until(() => link.state().state === 'ready');
+    assert.ok(!ws.sent.some(message => message.type === 'state'), 'an old server must never receive reused tier IDs');
     await link.register({ required: false });
     assert.ok(!ws.sent.some(message => message.type === 'register'));
-    ws.emit('message', { data: JSON.stringify({ type: 'dexnet' }) });
+    ws.emit('message', { data: JSON.stringify({ type: 'dexnet', catalogVersion: 2 }) });
     const registering = link.register();
     await until(() => ws.sent.some(message => message.type === 'register'));
     assert.ok(ws.sent.some(message => message.type === 'register'));
@@ -83,6 +87,51 @@ test('setup waits for a DexNet registration acknowledgement and supports older s
   } finally {
     link.stop();
   }
+});
+
+test('an enabled tier missing its current checkpoint is downloaded automatically', async () => {
+  const ws = fakeSocket();
+  const enabled = engineWith({ installed: false, tiers: [{ tier: 1, installed: false }] });
+  const disabled = engineWith({ installed: false, tiers: [{ tier: 1, installed: false }] });
+  enabled.modelWasDownloaded = async () => true;
+  disabled.modelWasDownloaded = async () => true;
+  const install = enabled.install;
+  enabled.install = async tier => {
+    const result = await install(tier);
+    enabled.modelDownloadBytes = async () => 0;
+    return result;
+  };
+  const link = createDexterLink({ engine: enabled, models: { lite: disabled }, socket: () => ws,
+    server: () => 'https://example.test', readHosting: () => ({ selected: ['nano'] }), log: { error() {} } });
+  try {
+    link.start('cookie');
+    ws.emit('open');
+    await until(() => link.state().state === 'ready');
+    assert.deepEqual(enabled.installs, [1]);
+    assert.deepEqual(disabled.installs, []);
+    assert.equal(link.state().state, 'ready');
+  } finally { await link.stop(); }
+});
+
+test('a changed server checkpoint requests an app update and never offers the stale model', async () => {
+  const ws = fakeSocket({ legacy: true });
+  const engine = engineWith({ installed: true });
+  let updates = 0;
+  const link = createDexterLink({ engine, artifacts: { nano: 'old' }, socket: () => ws,
+    server: () => 'https://example.test', onCatalogMismatch: () => updates++, log: { error() {} } });
+  try {
+    link.start('cookie');
+    ws.emit('open');
+    await until(() => link.state().state === 'ready');
+    const message = { type: 'dexnet', catalogVersion: 2, artifacts: { nano: 'new' } };
+    ws.emit('message', { data: JSON.stringify(message) });
+    ws.emit('message', { data: JSON.stringify(message) });
+    assert.equal(updates, 1);
+    assert.equal(link.localModels().nano.state, 'update-required');
+    assert.equal(ws.sent.filter(row => row.type === 'state').at(-1).models.nano.state, 'missing');
+    await assert.rejects(link.download('nano'), /Update e-app/);
+    assert.deepEqual(engine.installs, []);
+  } finally { await link.stop(); }
 });
 
 test('each effort becomes a thinking allowance, and a server that names none gets no thinking', async () => {
@@ -98,7 +147,7 @@ test('each effort becomes a thinking allowance, and a server that names none get
     assert.deepEqual(ws.sent.find(message => message.type === 'state').efforts, ['off', 'low', 'high']);
     for (const effort of [undefined, 'off', 'low', 'high', 'constructor']) {
       const id = 'turn ' + effort;
-      ws.emit('message', { data: JSON.stringify({ type: 'complete', id, modelId: 'lite', effort,
+      ws.emit('message', { data: JSON.stringify({ type: 'complete', id, modelId: 'nano', effort,
         body: { messages: [{ role: 'user', content: 'hi' }] } }) });
       await until(() => ws.sent.some(message => message.type === 'done' && message.id === id));
     }
@@ -155,12 +204,12 @@ test('a model the server expects is loaded early, and never while a reply is run
     assert.deepEqual([lite.started, missing.started], [[], []]);
     ws.emit('message', { data: JSON.stringify({ type: 'complete', id: 'a', modelId: 'pro', body: { messages: [{ role: 'user', content: 'hi' }] } }) });
     await until(() => endpoint.seen.length);
-    expectModel('lite');
+    expectModel('nano');
     await new Promise(resolve => setTimeout(resolve, 50));
     assert.deepEqual([lite.started, !!pro.endpoint()], [[], true], 'the running reply keeps its model');
     finish();
     await until(() => ws.sent.some(message => message.type === 'done'));
-    expectModel('lite');
+    expectModel('nano');
     await until(() => lite.endpoint());
     assert.ok(lite.endpoint(), 'the early load left nothing locked');
   } finally {
@@ -209,7 +258,7 @@ test('a queued model switch waits until the previous model finishes streaming', 
     link.start('cookie');
     ws.emit('open');
     await until(() => link.localModels().pro?.state === 'ready');
-    request('lite prompt', 'lite');
+    request('lite prompt', 'nano');
     await until(() => liteEndpoint.seen.length === 1);
     request('pro prompt', 'pro');
     await new Promise(resolve => setImmediate(resolve));
@@ -270,7 +319,7 @@ test('parallel hosting warms the selected models and streams from both at once',
 
     await link.setHosting({ mode: 'parallel', selected: ['pro'] });
     assert.equal(link.hostingStatus().effective, 'on-demand');
-    assert.equal(ws.sent.filter(m => m.type === 'state').at(-1).models.lite.state, 'missing');
+    assert.equal(ws.sent.filter(m => m.type === 'state').at(-1).models.nano.state, 'missing');
     assert.ok(lite.endpoint(), 'deselecting a model leaves its active stream intact');
     release();
     assert.deepStrictEqual(await ongoing, { type: 'done', id: 'lite-active' });
@@ -399,7 +448,7 @@ test('the prompt keeps the system message and the newest turns that fit the loca
   assert.ok(fitted.length < messages.length, 'an old turn was dropped to fit');
 });
 
-async function turn(ws, id, modelId = 'lite') {
+async function turn(ws, id, modelId = 'nano') {
   ws.emit('message', { data: JSON.stringify({ type: 'complete', id, modelId, body: { messages: [{ role: 'user', content: 'hi' }] } }) });
   await until(() => ws.sent.some(m => m.id === id && (m.type === 'done' || m.type === 'error')));
   return ws.sent.find(m => m.id === id && (m.type === 'done' || m.type === 'error'));
@@ -483,7 +532,7 @@ test('deleting a model stops a background upgrade, reports it missing, and is re
   const ws = fakeSocket();
   const saved = [];
   const link = createDexterLink({ engine: lite, models: { pro }, server: () => 'https://example.test', socket: () => ws,
-    readHosting: () => ({ mode: 'on-demand', selected: ['lite', 'pro'] }), saveHosting: async value => { saved.push(value); }, log: { error() {} } });
+    readHosting: () => ({ mode: 'on-demand', selected: ['nano', 'pro'] }), saveHosting: async value => { saved.push(value); }, log: { error() {} } });
   try {
     link.start('cookie');
     ws.emit('open');
@@ -492,12 +541,12 @@ test('deleting a model stops a background upgrade, reports it missing, and is re
     assert.deepStrictEqual(events, ['upgrade', 'aborted', 'removed q4'], 'nothing downloads it again');
     assert.equal(link.localModels().pro.state, 'missing');
     assert.equal(ws.sent.filter(m => m.type === 'state').at(-1).models.pro.state, 'missing');
-    assert.deepStrictEqual(saved, [{ mode: 'on-demand', selected: ['lite'], gpus: null }]);
+    assert.deepStrictEqual(saved, [{ mode: 'on-demand', selected: ['nano'], gpus: null }]);
 
     const reply = turn(ws, 'busy');
     await until(() => local.seen.length === 1);
-    await assert.rejects(link.remove('lite'), /in use/);
-    assert.equal(link.localModels().lite.state, 'ready');
+    await assert.rejects(link.remove('nano'), /in use/);
+    assert.equal(link.localModels().nano.state, 'ready');
     release();
     assert.equal((await reply).type, 'done');
   } finally {

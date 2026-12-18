@@ -452,10 +452,40 @@ function tier3(hw, cfg, inv) {
 
 const RUNGS = [tier0, tier1, tier2, tier3];
 
+/** Disk-backed experts and Engram are fitted by the engine, using measured free memory. */
+function deepseekPlan(tier, hw, cfg, inv) {
+  const ram = ramRoom(cfg, hw);
+  const { usable } = usableGpus(cfg, hw);
+  const cuda = usable.filter(({ gpu }) => gpu.backend === 'cuda' && !gpu.unified);
+  const picks = tier === 0 ? [] : tier === 3 ? cuda : cuda.slice(0, 1);
+  if (tier !== 0 && !picks.length) return no(tier, 'No available graphics card');
+  const room = ram + picks.reduce((sum, row) => sum + row.room, 0);
+  if (!inv.q4) return no(tier, 'Model manifest unavailable');
+  if (room < cfg.diskBacked.minimumBytes) return no(tier, `Needs ${fmt(cfg.diskBacked.minimumBytes)} GiB of available combined memory (found ${fmt(room)} GiB)`);
+  // The published memory floor already includes a short context. Only spend extra headroom
+  // on a larger window, leaving the engine's measured fit to choose cache placement.
+  const minimum = cfg.ctx.min[tier];
+  const extraGiB = Math.floor((room - cfg.diskBacked.minimumBytes) / GiB);
+  const context = Math.max(minimum, Math.min(cfg.ctx.target[tier], minimum * 2 ** Math.min(3, Math.floor(extraGiB / 8))));
+  return {
+    ok: true, tier, quant: 'q4', loops: 1, cache: 'per_loop', kvq: 'f16', ctx: context,
+    backend: picks.length ? 'cuda' : 'cpu', gpus: picks.map(row => row.gpu.index),
+    placement: picks.length ? picks.map(row => gpuLabel(row.gpu)).join(' + ') + ' + SSD' : 'CPU + SSD',
+    threads: Math.max(1, Math.floor(hw.cpu.logical * 0.5)), priority: 'normal', nkvo: false,
+    tensorSplit: picks.length > 1 ? picks.map(row => Math.max(1, Math.round(row.room / MiB))) : null,
+    unified: false, displayGpus: picks.filter(row => row.gpu.display).map(row => row.gpu.index),
+    skippedGpus: [], rejectedQuants: [], diskBacked: true,
+    // The engine dynamically expands its cache. Reserve the whole available pool for hosting.
+    diskAllocation: { ram, devices: picks.map(row => ({ index: row.gpu.index, backend: row.gpu.backend, bytes: row.room })) },
+    estimate: { weightsGiB: fmt(inv.q4.bytes), budgetGiB: fmt(room), kvGiB: null },
+    why: 'Memory-mapped weights and disk-backed Engram with adaptive expert caching.',
+  };
+}
+
 function planTier(tier, hw, cfg, inv = {}) {
   const fn = RUNGS[tier];
   if (!fn) return no(tier, 'unknown tier');
-  const plan = fn(hw, cfg, inv);
+  const plan = cfg.diskBacked ? deepseekPlan(tier, hw, cfg, inv) : fn(hw, cfg, inv);
   return { ...plan, label: cfg.labels[tier], title: (cfg.titles || {})[tier] || cfg.labels[tier] };
 }
 
@@ -464,6 +494,7 @@ const planAll = (hw, cfg, inv) => [0, 1, 2, 3].map((t) => planTier(t, hw, cfg, i
 // Cohosting uses the minimum context of each rung. Keep process buffers and the operating
 // system outside the weights and KV budget. Unified memory is charged once to the shared pool.
 function hostingCost(plan, cfg, inv) {
+  if (plan.diskBacked) return plan.diskAllocation;
   const weights = weightsBytes(cfg, inv, plan.quant);
   const kv = kvBytes(cfg, plan);
   const cpu = plan.backend === 'cpu';
@@ -516,7 +547,7 @@ function buildServerArgs(plan, { port, apiKey, cfg, overrides } = {}) {
   const args = [
     '--host', '127.0.0.1', '--port', String(port), '--api-key', apiKey,
     '-c', String(plan.ctx * np), '-np', String(np),
-    '-ngl', plan.backend === 'cpu' ? '0' : '999', // virtual layers (192 at 4 loops): a small -ngl silently offloads part of the model
+    '-ngl', plan.backend === 'cpu' ? '0' : plan.diskBacked ? 'auto' : '999', // let disk-backed models fit device memory
     '-t', String(plan.threads), '--threads-batch', String(plan.threads),
     '-fa', cfg.server.flashAttention, '-ctk', plan.kvq, '-ctv', plan.kvq, '--no-context-shift',
     ...(overrides === null ? [] : ['--override-kv', `${keys.loops}=int:${plan.loops},${keys.cache}=str:${plan.cache}`]),
@@ -528,6 +559,11 @@ function buildServerArgs(plan, { port, apiKey, cfg, overrides } = {}) {
   if (plan.nkvo) args.push('-nkvo');
   // A large batch reads a long conversation about three times faster when the experts are in RAM.
   if (plan.expertSplit) args.push('--n-cpu-moe', '999', '-b', String(plan.expertSplit.batch), '-ub', String(plan.expertSplit.batch));
+  if (plan.diskBacked) {
+    args.push('--load-mode', 'mmap', '--lazy-mode', 'on', '--override-tensor', 'per_layer_token_embd.weight=CPU');
+    if (plan.backend === 'cpu') args.push('--no-repack');
+    else args.push('--moe-cache-fit');
+  }
   return args;
 }
 

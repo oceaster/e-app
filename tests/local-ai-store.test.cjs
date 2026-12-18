@@ -164,6 +164,31 @@ test('a model install writes its marker; inventory maps opaque manifest ids back
   } finally { srv.close(); }
 });
 
+test('installing a new checkpoint preserves the prior version until verification succeeds', async () => {
+  const old = Buffer.from('old checkpoint');
+  const replacement = Buffer.from('new checkpoint');
+  const files = { 'm1-q4.bin': old, 'm1-q4-new.gguf': Buffer.alloc(replacement.length), [EXE]: old };
+  const { srv, base } = await serve(files);
+  const dir = tmp();
+  const makeStore = model => new Store({ dir, allowInsecureHttp: true,
+    manifest: manifestFor([file(EXE, old, base)], { models: { [modelKey('q4')]: model } }) });
+  try {
+    const previous = makeStore(file('m1-q4.bin', old, base));
+    const oldPath = await previous.ensureModel('q4');
+    const adopted = makeStore({ ...file('m1-q4-adopted.gguf', old, base), legacyName: 'm1-q4.bin' });
+    assert.equal(adopted.modelInstalled('q4'), true);
+    assert.equal(fs.readFileSync(adopted.modelPath('q4'), 'utf8'), old.toString());
+    const next = makeStore(file('m1-q4-new.gguf', replacement, base));
+    await assert.rejects(next.ensureModel('q4'), /E_VERIFY/);
+    assert.equal(fs.readFileSync(oldPath, 'utf8'), old.toString());
+    files['m1-q4-new.gguf'] = replacement;
+    await next.ensureModel('q4');
+    assert.equal(next.modelInstalled('q4'), true);
+    assert.equal(fs.existsSync(oldPath), false);
+    assert.equal(fs.existsSync(adopted.modelPath('q4')), false);
+  } finally { srv.close(); }
+});
+
 test('a split model is available only after every shard verifies', async () => {
   const first = 'fixture-00001-of-00002.gguf';
   const second = 'fixture-00002-of-00002.gguf';

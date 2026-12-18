@@ -10,6 +10,7 @@ const { createHash } = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 const { Store } = require('../desktop/local-ai/src/store.cjs');
+const deepseekCatalog = require('../desktop/local-ai/deepseek41-models.json');
 
 const ENGINE_PACKS = {
   url: 'https://github.com/oceaster/e-app/releases/download/dexter-engine-98a74c97ea-cu1291-1/engine-packs.json',
@@ -20,6 +21,10 @@ const ENGINE_PACKS = {
 const ULTRA_MAX_PACKS = {
   url: 'https://github.com/oceaster/e-app/releases/download/dexter-engine-77e37107f8-cu1291-1/engine-packs.json',
   sha256: 'c2755cca7955b3e0588cc6ac5151b4907e594160332626b1f6bb82ab24fbb0b1',
+};
+const DEEPSEEK_PACKS = {
+  url: 'https://github.com/oceaster/e-app/releases/download/dexter-engine-3ea58b123c-cu1291-1/engine-packs.json',
+  sha256: process.env.E_APP_DEEPSEEK_ENGINE_PACKS_SHA256,
 };
 const modelRevision = 'df53755cb8741843af8e019e088819fbef17e29b';
 const modelSource = 'https://huggingface.co/nvidia/NVIDIA-Nemotron-Labs-Dory1.0-4B-GGUF/resolve/' + modelRevision + '/';
@@ -73,6 +78,22 @@ const output = path.join(__dirname, '..', 'desktop', 'local-ai', 'dist', 'runtim
 const prefix = process.platform + '-' + process.arch + '-';
 const sha256 = data => createHash('sha256').update(data).digest('hex');
 
+// A tier can change checkpoint while the previous files are still installed. Use a single
+// content-derived basename across its split files, and let the Store adopt verified legacy names.
+function versionModel(key, model) {
+  const weights = [model, ...(model.companions || [])];
+  const revision = sha256(weights.map(file => file.sha256).join('\n')).slice(0, 16);
+  const basename = `${key}-${revision}`;
+  const shards = weights.map((file, i) => ({ ...file, legacyName: file.name,
+    name: weights.length > 1 ? `${basename}-${String(i + 1).padStart(5, '0')}-of-${String(weights.length).padStart(5, '0')}.gguf` : `${basename}.gguf`,
+  }));
+  const result = { ...shards[0] };
+  if (weights.length > 1) result.companions = shards.slice(1);
+  if (model.vision) result.vision = { ...model.vision, legacyName: model.vision.name,
+    name: `${key}-vision-${model.vision.sha256.slice(0, 16)}.gguf` };
+  return result;
+}
+
 async function fetchBytes(url, expected) {
   const response = await fetch(url, { signal: AbortSignal.timeout(10 * 60_000) });
   if (!response.ok) throw Error('HTTP ' + response.status + ' for ' + url);
@@ -88,6 +109,7 @@ async function fetchFile(url, dest) {
 }
 
 async function main() {
+  if (!/^[a-f0-9]{64}$/.test(DEEPSEEK_PACKS.sha256 || '')) throw Error('DeepSeek engine packs require the published manifest SHA256');
   const published = JSON.parse(await fetchBytes(ENGINE_PACKS.url, ENGINE_PACKS.sha256));
   const mine = Object.entries(published.packs).filter(([variant]) => variant.startsWith(prefix));
   const cpu = mine.find(([, pack]) => pack.backend === 'cpu');
@@ -106,6 +128,22 @@ async function main() {
   const ultra = JSON.parse(await fetchBytes(ULTRA_MAX_PACKS.url, ULTRA_MAX_PACKS.sha256));
   const ultraPlatforms = Object.fromEntries(Object.entries(ultra.packs).filter(([variant]) => variant.startsWith(prefix))
     .map(([variant, pack]) => [variant, { files: pack.files.map(({ name, size, sha256: hash, url }) => ({ name, size, sha256: hash, url })) }]));
+  const deepseek = JSON.parse(await fetchBytes(DEEPSEEK_PACKS.url, DEEPSEEK_PACKS.sha256));
+  if (deepseek.engine !== '3ea58b123c87a5a9f414fd9cd7476092655e6b8f') throw Error('Unexpected DeepSeek engine revision');
+  const deepseekPlatforms = Object.fromEntries(Object.entries(deepseek.packs).filter(([variant]) => variant.startsWith(prefix))
+    .map(([variant, pack]) => [variant, { files: pack.files.map(({ name, size, sha256: hash, url }) => ({ name, size, sha256: hash, url })) }]));
+  if (!deepseekPlatforms[prefix + 'b0']) throw Error('DeepSeek has no CPU pack for this platform');
+  const deepseekModels = {};
+  const deepseekTiers = {};
+  for (const [index, [tier, model]] of Object.entries(deepseekCatalog.models).entries()) {
+    const id = 'm' + (index + 5);
+    const key = id + '-q4';
+    const shards = model.shards.map((shard, i) => ({ ...shard,
+      name: `${id}-${deepseekCatalog.revision.slice(0, 12)}-${String(i + 1).padStart(5, '0')}-of-${String(model.shards.length).padStart(5, '0')}.gguf`,
+    }));
+    deepseekModels[key] = { ...shards[0], companions: shards.slice(1) };
+    deepseekTiers[tier] = { id, key, minimumBytes: model.minimumCombinedMemoryGiB * 1e9 };
+  }
   const notices = path.join(output, 'notices');
   fs.mkdirSync(notices, { recursive: true });
   await Promise.all([
@@ -113,6 +151,7 @@ async function main() {
     fetchFile('https://raw.githubusercontent.com/OpenMDW/OpenMDW/refs/heads/main/1.1/LICENSE.OpenMDW-1.1', path.join(notices, 'NOTICE-LICENSE.txt')),
     fetchFile('https://www.apache.org/licenses/LICENSE-2.0.txt', path.join(notices, 'NOTICE-QWEN-LICENSE.txt')),
     fetchFile(ultraMaxSource + 'NOTICE.txt', path.join(notices, 'NOTICE-ULTRA-MAX.txt')),
+    fetchFile(`https://huggingface.co/${deepseekCatalog.repository}/resolve/${deepseekCatalog.revision}/README.md`, path.join(notices, 'NOTICE-DEEPSEEK.txt')),
   ]);
   const manifest = {
     engine: {
@@ -123,9 +162,12 @@ async function main() {
     // A model named here runs on its own engine instead of the one above.
     modelEngines: {
       'm4-q4': { version: ultra.release.replace(/^dexter-engine-/, ''), build: ultra.engine, platforms: ultraPlatforms },
+      ...Object.fromEntries(Object.keys(deepseekModels).map(key => [key, { version: deepseek.release.replace(/^dexter-engine-/, ''), build: deepseek.engine, family: 'deepseek41', overrides: null, platforms: deepseekPlatforms }])),
     },
+    deepseekTiers,
     models: {
       ...qwenModels,
+      ...deepseekModels,
       'm1-q3': {
         name: 'm1-q3.bin',
         url: modelSource + 'NVIDIA-Nemotron-Labs-Dory1.0-4B-Q5_K_M.gguf?download=true',
@@ -134,12 +176,13 @@ async function main() {
       },
     },
   };
+  for (const key of ['m1-q3', 'm2-q4', 'm3-q4', 'm4-q4']) manifest.models[key] = versionModel(key, manifest.models[key]);
   const store = new Store({ dir: output, manifest, bundledRoot: output });
   if (!store.inventory().q3 || store.engineInfo('cpu').variant !== cpu[0]) {
     throw Error('The runtime package is missing its model or CPU pack.');
   }
   const ultraStore = new Store({ dir: output, bundledRoot: output, ids: { ...require('../desktop/local-ai/src/config.cjs').ids, model: 'm4' },
-    manifest: { engine: { ...manifest.modelEngines['m4-q4'], family: 'qwen4exp', overrides: null }, models: { 'm4-q4': qwenModels['m4-q4'] } } });
+    manifest: { engine: { ...manifest.modelEngines['m4-q4'], family: 'qwen4exp', overrides: null }, models: { 'm4-q4': manifest.models['m4-q4'] } } });
   if (!ultraStore.inventory().q4 || ultraStore.engineInfo('cpu').variant !== cpu[0]) throw Error('Ultra Max is missing his model or CPU pack.');
   fs.writeFileSync(path.join(output, 'manifest.json'), JSON.stringify(manifest, null, 2) + '\n');
   console.log('Dexter runtime: bundled ' + cpu[0] + '; offered ' + mine.filter(([, p]) => p.backend !== 'cpu').map(([v]) => v).join(', '));

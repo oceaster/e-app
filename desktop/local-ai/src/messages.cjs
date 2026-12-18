@@ -14,6 +14,7 @@
 const SENTENCES = {
   E_MANIFEST: { message: 'The local model files are incomplete for this version.', next: 'Restart the app to download them again.' },
   E_DOWNLOAD: { message: 'The local model could not be downloaded.', next: 'Check your connection and try again.' },
+  E_DISK: { message: 'There is not enough free disk space to download this model.', next: 'Free up space and try again.' },
   E_VERIFY: { message: 'A downloaded file did not match what this version expects.', next: 'Try again — the download starts over.' },
   E_PACK: { message: 'This version cannot run a local model on this computer.', next: 'Update the app to get the right files.' },
   E_MODEL: { message: 'The local model is not available for that setting.', next: 'Choose another tier, or update the app.' },

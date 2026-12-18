@@ -28,6 +28,7 @@ function validateManifest(m, { allowInsecure = false, bundledRoot } = {}) {
   const bad = (x) => { throw new Error(`E_MANIFEST: ${x}`); };
   const file = (f, where, platformPack = false) => {
     if (!f || !SAFE_NAME.test(f.name || '')) bad(`${where}: unsafe file name`);
+    if (f.legacyName !== undefined && !SAFE_NAME.test(f.legacyName)) bad(`${where}: unsafe legacy file name`);
     if (!/^[0-9a-f]{64}$/i.test(f.sha256 || '')) bad(`${where}: sha256`);
     if (!Number.isInteger(f.size) || f.size <= 0) bad(`${where}: size`);
     if (f.bundled === true && platformPack && bundledRoot) return;
@@ -45,7 +46,7 @@ function validateManifest(m, { allowInsecure = false, bundledRoot } = {}) {
   //   engine.overrides.cache      — the metadata key for its per-loop KV layout
   if (!SAFE_TOKEN.test(e.family || '')) bad('engine.family');
   const overrides = e.overrides || {};
-  if (!['qwen35', 'qwen4exp'].includes(e.family) || e.overrides !== null) {
+  if (!['qwen35', 'qwen4exp', 'deepseek41'].includes(e.family) || e.overrides !== null) {
     for (const field of ['loops', 'cache']) {
       if (!SAFE_TOKEN.test(overrides[field] || '')) bad(`engine.overrides.${field}`);
       if (overrides[field].slice(0, e.family.length + 1) !== `${e.family}.`) bad(`engine.overrides.${field} must belong to engine.family`);
@@ -77,6 +78,9 @@ class Store extends EventEmitter {
     this.ids = ids;
     this.bundledRoot = bundledRoot;
     this.manifest = validateManifest(manifest, { allowInsecure: allowInsecureHttp, bundledRoot });
+    for (const model of Object.values(this.manifest.models)) {
+      for (const shard of [model, ...(model.companions || []), ...(model.vision ? [model.vision] : [])]) this.adoptLegacyShard(shard);
+    }
   }
 
   /** The manifest key for one weight build. */
@@ -196,6 +200,48 @@ class Store extends EventEmitter {
     return Boolean(f && [f, ...(f.companions || [])].every(shard => this.modelShardInstalled(shard)));
   }
 
+  modelWasDownloaded() {
+    const prefix = `${this.ids.model}-`;
+    try {
+      return fs.readdirSync(path.join(this.dir, 'm')).some(name => name.startsWith(prefix) && name.endsWith('.ok'));
+    } catch { return false; }
+  }
+
+  modelDownloadInfo(quant) {
+    const model = this.manifest.models[this.modelKey(quant)];
+    if (!model) throw Error('E_MODEL: the local model is unavailable');
+    const dir = path.join(this.dir, 'm');
+    fs.mkdirSync(dir, { recursive: true });
+    const remaining = [model, ...(model.companions || [])].reduce((n, shard) => {
+      if (this.modelShardInstalled(shard)) return n;
+      let partial = 0;
+      try { partial = fs.statSync(path.join(dir, `${shard.name}.part`)).size; } catch { /* no partial */ }
+      return n + shard.size - (partial <= shard.size ? partial : 0);
+    }, 0);
+    const disk = fs.statfsSync(dir);
+    const available = Math.max(0, disk.bavail * disk.bsize - 10 * 1024 ** 3);
+    return { remaining, available, fits: remaining <= available };
+  }
+
+  /** The previous version is only reclaimed after every replacement shard verifies. */
+  async reclaimObsoleteModelFiles(quant) {
+    const model = this.manifest.models[this.modelKey(quant)];
+    if (!model || !this.modelInstalled(quant)) return;
+    const keep = new Set(Object.values(this.manifest.models).flatMap(row =>
+      [row, ...(row.companions || []), ...(row.vision ? [row.vision] : [])].map(file => file.name)));
+    const dir = path.join(this.dir, 'm');
+    const prefix = `${this.ids.model}-`;
+    for (const name of await fs.promises.readdir(dir)) {
+      if (!name.startsWith(prefix) || !name.endsWith('.ok')) continue;
+      const file = name.slice(0, -3);
+      if (!SAFE_NAME.test(file) || keep.has(file)) continue;
+      try {
+        await fs.promises.rm(path.join(dir, file), { force: true });
+        await fs.promises.rm(path.join(dir, name), { force: true });
+      } catch { /* an open old model may still be held on Windows; retry on next install */ }
+    }
+  }
+
   modelShardInstalled(shard) {
     const p = path.join(this.dir, 'm', shard.name);
     try {
@@ -206,16 +252,32 @@ class Store extends EventEmitter {
     } catch { return false; }
   }
 
+  adoptLegacyShard(shard) {
+    if (!shard.legacyName || shard.legacyName === shard.name || this.modelShardInstalled(shard)) return;
+    const legacy = { ...shard, name: shard.legacyName };
+    if (!this.modelShardInstalled(legacy)) return;
+    const oldPath = path.join(this.dir, 'm', legacy.name);
+    const newPath = path.join(this.dir, 'm', shard.name);
+    try {
+      fs.linkSync(oldPath, newPath);
+      fs.copyFileSync(`${oldPath}.ok`, `${newPath}.ok`, fs.constants.COPYFILE_EXCL);
+    } catch { /* an existing target or unsupported filesystem will use the normal download path */ }
+  }
+
   async ensureModel(quant, { signal } = {}) {
     const f = this.manifest.models[this.modelKey(quant)];
     if (!f) throw new Error('E_MODEL: this build has no model for that setting');
     const p = this.modelPath(quant);
-    if (this.modelInstalled(quant)) return p;
+    if (this.modelInstalled(quant)) {
+      await this.reclaimObsoleteModelFiles(quant);
+      return p;
+    }
     if (this.bundledRoot) {
       const notices = path.join(this.bundledRoot, 'notices');
       const files = this.manifest.engine.family === 'qwen4exp'
         ? ['NOTICE-QWEN-LICENSE.txt', 'NOTICE-ULTRA-MAX.txt']
-        : this.manifest.engine.family === 'qwen35' ? ['NOTICE-QWEN-LICENSE.txt'] : ['NOTICE-MODEL.md', 'NOTICE-LICENSE.txt'];
+        : this.manifest.engine.family === 'qwen35' ? ['NOTICE-QWEN-LICENSE.txt']
+          : this.manifest.engine.family === 'deepseek41' ? ['NOTICE-DEEPSEEK.txt'] : ['NOTICE-MODEL.md', 'NOTICE-LICENSE.txt'];
       await fs.promises.mkdir(path.dirname(p), { recursive: true });
       for (const name of files) {
         await fs.promises.writeFile(path.join(path.dirname(p), name), await fs.promises.readFile(path.join(notices, name)));
@@ -223,6 +285,9 @@ class Store extends EventEmitter {
     }
     const shards = [f, ...(f.companions || [])];
     const total = shards.reduce((n, shard) => n + shard.size, 0);
+    if (!this.modelDownloadInfo(quant).fits) {
+      throw Error('E_DISK: free up disk space to download this model');
+    }
     let received = 0;
     for (const shard of shards) {
       if (!this.modelShardInstalled(shard)) {
@@ -231,6 +296,7 @@ class Store extends EventEmitter {
       }
       received += shard.size;
     }
+    await this.reclaimObsoleteModelFiles(quant);
     return p;
   }
 
@@ -265,7 +331,19 @@ class Store extends EventEmitter {
   async removeModel(quant) {
     const f = this.manifest.models[this.modelKey(quant)];
     if (!f) throw new Error('E_MODEL: this build has no model for that setting');
-    const paths = [f, ...(f.companions || []), ...(f.vision ? [f.vision] : [])].map(shard => path.join(this.dir, 'm', shard.name));
+    const shards = [f, ...(f.companions || []), ...(f.vision ? [f.vision] : [])];
+    const dir = path.join(this.dir, 'm');
+    const names = new Set(shards.flatMap(shard => [shard.name, ...(shard.legacyName ? [shard.legacyName] : [])]));
+    const keep = new Set(Object.entries(this.manifest.models).filter(([key]) => key !== this.modelKey(quant)).flatMap(([, model]) =>
+      [model, ...(model.companions || []), ...(model.vision ? [model.vision] : [])].map(shard => shard.name)));
+    try {
+      for (const name of await fs.promises.readdir(dir)) {
+        if (!name.startsWith(`${this.ids.model}-`) || !name.endsWith('.ok')) continue;
+        const file = name.slice(0, -3);
+        if (SAFE_NAME.test(file) && !keep.has(file)) names.add(file);
+      }
+    } catch (error) { if (error.code !== 'ENOENT') throw error; }
+    const paths = [...names].map(name => path.join(dir, name));
     // Markers go first, so an interrupted removal reads as not installed. Windows can hold a file
     // briefly after its engine exits; `recursive` is what makes Node honour the retries.
     for (const suffix of ['.ok', '.part', '']) {

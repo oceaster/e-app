@@ -304,6 +304,8 @@ function createLocalAI({ app, ipcMain, BrowserWindow, config = {}, manifest, man
       if (!model) throw Error('E_MODEL: the local model is unavailable');
       return model.installed ? 0 : model.bytes;
     },
+    async modelWasDownloaded() { return (await getStore()).modelWasDownloaded(); },
+    async modelDownloadInfo(quant) { return (await getStore()).modelDownloadInfo(quant); },
 
     /** What this machine can hold. Never throws; an unreadable manifest is a named state. */
     async capabilities({ hardware } = {}) {

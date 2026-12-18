@@ -39,8 +39,8 @@ const tokens = text => Math.ceil(Buffer.byteLength(text) / 3);
  * The latest turn is always kept: when it alone is too long, its oldest tool results go first.
  * Only a system message larger than the whole budget is shortened.
  */
-function promptMessages(messages, contextTokens, tools) {
-  const list = (Array.isArray(messages) ? messages : []).map(localMessage).filter(Boolean);
+function promptMessages(messages, contextTokens, tools, includeReasoning = false) {
+  const list = (Array.isArray(messages) ? messages : []).map(message => localMessage(message, includeReasoning)).filter(Boolean);
   const system = list[0]?.role === 'system' ? list.shift() : null;
   const turns = [];
   let previous = null;
@@ -93,6 +93,7 @@ const CUT_TOKENS = tokens(CUT_NOTE);
 
 /** The estimated tokens of some messages, their tool calls included. */
 const size = messages => messages.reduce((sum, message) => sum + 8 + weight(message.content)
+  + (message.reasoning_content ? tokens(message.reasoning_content) : 0)
   + (message.tool_calls ? tokens(JSON.stringify(message.tool_calls)) : 0), 0);
 
 /** What one picture takes of a conversation at most (local-ai config `imageTokens`, and its markers). */
@@ -108,7 +109,7 @@ const weight = content => typeof content === 'string' ? tokens(content)
 const cut = (text, bytes) => Buffer.from(text).subarray(0, bytes).toString('utf8').replace(/�$/, '');
 
 /** One of the server's messages as the local engine takes it, or null for one it cannot use. */
-function localMessage(message) {
+function localMessage(message, includeReasoning) {
   if (!message || typeof message !== 'object') return null;
   const content = typeof message.content === 'string' ? message.content : null;
   // The server sends pictures only to a desktop whose model said it can see them.
@@ -118,14 +119,16 @@ function localMessage(message) {
     return parts.length ? { role: 'user', content: parts } : null;
   }
   if (message.role === 'assistant' && Array.isArray(message.tool_calls) && message.tool_calls.length)
-    return { role: 'assistant', content: content ?? '', tool_calls: message.tool_calls };
+    return { role: 'assistant', content: content ?? '', tool_calls: message.tool_calls,
+      ...(includeReasoning && typeof message.reasoning_content === 'string' ? { reasoning_content: message.reasoning_content } : {}) };
   if (content === null) return null;
   if (message.role === 'tool') return { role: 'tool', tool_call_id: String(message.tool_call_id ?? ''), content };
   return { role: ['assistant', 'system'].includes(message.role) ? message.role : 'user', content };
 }
 
 /** Run one completion on the local engine, passing each SSE `data:` payload to `onData`. */
-async function streamLocal(endpoint, messages, tools, { reply, thinking }, signal, onData) {
+async function streamLocal(endpoint, messages, tools, { reply, thinking, modelId, effort }, signal, onData) {
+  const deepseek = modelId?.startsWith('ultra-');
   const response = await fetch(endpoint.baseUrl + '/chat/completions', {
     method: 'POST',
     headers: { Authorization: 'Bearer ' + endpoint.apiKey, 'Content-Type': 'application/json' },
@@ -135,6 +138,7 @@ async function streamLocal(endpoint, messages, tools, { reply, thinking }, signa
       return_progress: true,
       ...(tools.length ? { tools } : {}),
       chat_template_kwargs: { enable_thinking: thinking > 0 },
+      ...(deepseek ? { reasoning_effort: thinking ? effort : 'none', temperature: 1, top_p: 1, top_k: 0, min_p: 0 } : {}),
       ...(thinking ? { thinking_budget_tokens: thinking } : {}),
     }),
     redirect: 'error',
@@ -165,8 +169,8 @@ const WARM_RETRY_MS = 30 * 60_000;
  * The link. `socket(url, cookie)` opens an authenticated WebSocket (main.cjs's feedSocket); `server()`
  * names the connected e-server or '' when there is none.
  */
-function createDexterLink({ engine, models = {}, server, socket, deviceId, deviceName, readHosting, saveHosting, onDownload, log = console }) {
-  const engines = new Map(Object.entries({ lite: engine, ...models }));
+function createDexterLink({ engine, models = {}, artifacts = {}, server, socket, deviceId, deviceName, readHosting, saveHosting, onDownload, onCatalogMismatch, log = console }) {
+  const engines = new Map(Object.entries({ nano: engine, ...models }));
   const states = new Map([...engines.keys()].map(id => [id, { state: 'missing' }]));
   // What each model's best installed placement can hold, in tokens.
   const windows = new Map();
@@ -178,6 +182,7 @@ function createDexterLink({ engine, models = {}, server, socket, deviceId, devic
   let closed = true;
   let downloading = null;
   let downloadingModel = null;
+  let downloadAbort = null;
   let refreshing = null;
   let refreshTimer = null;
   let hosting = settings(null, engines);
@@ -196,6 +201,10 @@ function createDexterLink({ engine, models = {}, server, socket, deviceId, devic
   let registration = null;
   let session = 0;
   let dexNet = false;
+  let catalogAccepted = false;
+  let expectedArtifacts = null;
+  let lastCatalogMismatch = '';
+  const currentArtifact = id => expectedArtifacts === null || expectedArtifacts[id] === artifacts[id];
   const running = new Map();
   const modelTurns = new Map();
   const leases = new Set();
@@ -257,10 +266,11 @@ function createDexterLink({ engine, models = {}, server, socket, deviceId, devic
     return { ...state, ...(loaded ? { loaded } : {}), ...(images ? { images } : {}), ...(contextTokens ? { contextTokens } : {}) };
   }
   function report() {
+    if (!catalogAccepted) return;
     const offered = Object.fromEntries([...states].map(([id, state]) => [
-      id, enabled(id) ? offer(id, state) : { state: 'missing' },
+      id, enabled(id) && currentArtifact(id) ? offer(id, state) : { state: 'missing' },
     ]));
-    send({ type: 'state', model: offered.lite, models: offered, efforts: Object.keys(EFFORT_TOKENS) });
+    send({ type: 'state', catalogVersion: 2, artifacts, model: offered.nano, models: offered, efforts: Object.keys(EFFORT_TOKENS) });
   }
 
   // TIERS, BEST FIRST. A tier the manifest can serve here is `offered`; one whose engine and model
@@ -271,8 +281,9 @@ function createDexterLink({ engine, models = {}, server, socket, deviceId, devic
   const failed = new Set();
   const upgrading = new Map();
   const upgradeAborts = new Map();
+  const downloadRetryAfter = new Map();
   const removing = new Set();
-  const quant = modelId => modelId === 'lite' ? 'q3' : 'q4';
+  const quant = modelId => modelId === 'nano' ? 'q3' : 'q4';
 
   async function tiers(modelId, hardware) {
     const { tiers: all } = await engines.get(modelId).capabilities({ hardware });
@@ -298,13 +309,25 @@ function createDexterLink({ engine, models = {}, server, socket, deviceId, devic
           const { offered, installed } = await tiers(modelId, snapshot);
           if (modelId === downloadingModel) continue;
           const bytes = await local.modelDownloadBytes(quant(modelId));
+          const disk = await local.modelDownloadInfo?.(quant(modelId));
           if (modelId === downloadingModel) continue;
           windows.set(modelId, installed[0]?.contextTokens);
           states.set(modelId, {
             state: local.endpoint() || (installed.length && bytes === 0) ? 'ready'
-              : offered.length ? 'missing' : 'unsupported',
+              : offered.length && disk?.fits !== false ? 'missing' : 'unsupported',
+            ...(bytes > 0 ? { downloadBytes: disk?.remaining ?? bytes } : {}),
+            ...(disk?.fits === false ? { reason: `Free up another ${Math.ceil((disk.remaining - disk.available) / 1e9)} GB of disk space.` }
+              : !offered.length && bytes > 0 ? { reason: 'This desktop does not have enough available resources for this model.' } : {}),
           });
+          const wanted = currentArtifact(modelId) && enabled(modelId) && (hosting.selected !== null || await local.modelWasDownloaded?.());
           if (offered.length && bytes === 0) void upgrade(modelId, snapshot);
+          else if (offered.length && disk?.fits !== false && wanted && !downloading && !upgrading.size && Date.now() >= (downloadRetryAfter.get(modelId) || 0)) {
+            downloadRetryAfter.set(modelId, Date.now() + WARM_RETRY_MS);
+            void link.download(modelId, { automatic: true }).catch(error => {
+              downloadRetryAfter.set(modelId, Date.now() + WARM_RETRY_MS);
+              log.error('[Dexter] automatic model update:', modelId, error.name);
+            });
+          }
           if (installed.length && bytes === 0) await see(modelId);
         } catch (error) {
           log.error('[Dexter] model check:', modelId, error.name);
@@ -352,7 +375,7 @@ function createDexterLink({ engine, models = {}, server, socket, deviceId, devic
 
   /** Bring the best offered tier onto disk, in the background; turns keep using what is installed. */
   function upgrade(modelId, hardware) {
-    if (upgrading.has(modelId) || removing.has(modelId) || closed) return;
+    if (upgrading.has(modelId) || removing.has(modelId) || closed || !enabled(modelId) || !currentArtifact(modelId)) return;
     const abort = new AbortController();
     upgradeAborts.set(modelId, abort);
     const local = engines.get(modelId);
@@ -363,7 +386,7 @@ function createDexterLink({ engine, models = {}, server, socket, deviceId, devic
         if (installed.some(row => row.tier === plan.tier)) return;   // the best reachable tier is already here
         try {
           const done = await local.install(plan.tier, { hardware,
-            signal: AbortSignal.any([abort.signal, AbortSignal.timeout(2 * 60 * 60_000)]) });
+            signal: AbortSignal.any([abort.signal, lifecycle.signal, AbortSignal.timeout(24 * 60 * 60_000)]) });
           local.note?.(`dexter: installed tier ${done.tier} (${done.backend}, ${done.placement}); the next turn uses it`);
           return;
         } catch (error) {
@@ -470,7 +493,7 @@ function createDexterLink({ engine, models = {}, server, socket, deviceId, devic
     for (;;) {
       const result = await allocate(async () => {
         signal.throwIfAborted();
-        if (!enabled(id)) {
+        if (!enabled(id) || !currentArtifact(id)) {
           throw Object.assign(Error('not ready'), { sentence: 'This desktop is not offering the selected Dexter model.' });
         }
         if (modelState(id).state !== 'ready') {
@@ -546,7 +569,7 @@ function createDexterLink({ engine, models = {}, server, socket, deviceId, devic
     });
   }
 
-  function complete(id, body, modelId = 'lite', effort = 'off') {
+  function complete(id, body, modelId = 'nano', effort = 'off') {
     if (running.has(id)) return;
     if (warmingModel !== modelId) warmAbort?.abort();
     const requester = ws;
@@ -563,8 +586,8 @@ function createDexterLink({ engine, models = {}, server, socket, deviceId, devic
       const contextTokens = engines.get(modelId).status().contextTokens || 4096;
       const tools = Array.isArray(body?.tools) ? body.tools : [];
       const thinking = thinkingTokens(effort, contextTokens);
-      await streamLocal(endpoint, promptMessages(body?.messages, contextTokens - thinking, tools), tools,
-        { reply: replyTokens(contextTokens), thinking }, signal, data => {
+      await streamLocal(endpoint, promptMessages(body?.messages, contextTokens - thinking, tools, modelId.startsWith('ultra-')), tools,
+        { reply: replyTokens(contextTokens), thinking, modelId, effort }, signal, data => {
         if (!signal.aborted) respond({ type: 'chunk', id, data });
       });
       if (!signal.aborted) respond({ type: 'done', id });
@@ -593,10 +616,22 @@ function createDexterLink({ engine, models = {}, server, socket, deviceId, devic
   function receive(raw) {
     let message;
     try { message = JSON.parse(String(raw)); } catch { return; }
+    if (message?.type === 'dexnet') {
+      catalogAccepted = message.catalogVersion === 2;
+      expectedArtifacts = message.artifacts ?? null;
+      const mismatch = expectedArtifacts && Object.entries(expectedArtifacts).filter(([id, artifact]) => artifacts[id] !== artifact);
+      if (mismatch?.length) {
+        const key = JSON.stringify(mismatch);
+        if (key !== lastCatalogMismatch) { lastCatalogMismatch = key; onCatalogMismatch?.(); }
+      }
+      dexNet = catalogAccepted;
+      report();
+      return;
+    }
+    if (!catalogAccepted) return;
     if (message?.type === 'expect' && engines.has(message.modelId)) expect(message.modelId);
     else if (message?.type === 'complete' && typeof message.id === 'string') complete(message.id, message.body, message.modelId, message.effort);
     else if (message?.type === 'cancel') running.get(String(message.id))?.abort();
-    else if (message?.type === 'dexnet') dexNet = true;
     else if (message?.type === 'registered') registration?.(message.ok === true);
   }
 
@@ -612,6 +647,8 @@ function createDexterLink({ engine, models = {}, server, socket, deviceId, devic
     try { opened = socket(url.href, key); } catch (error) { log.error('[Dexter] link:', error.name); return schedule(); }
     ws = opened;
     dexNet = false;
+    catalogAccepted = false;
+    expectedArtifacts = null;
     opened.addEventListener('open', () => {
       if (ws === opened) {
         if (lifecycle.signal.aborted) lifecycle = new AbortController();
@@ -638,7 +675,7 @@ function createDexterLink({ engine, models = {}, server, socket, deviceId, devic
     if (!closed) retry = setTimeout(connect, 5000);
   }
 
-  return {
+  const link = {
     /**
      * Open the link for this session cookie. The same cookie keeps the open socket (a page
      * reload is not a new connection); a new one replaces it.
@@ -678,7 +715,8 @@ function createDexterLink({ engine, models = {}, server, socket, deviceId, devic
         .catch(error => log.error('[Dexter] engine shutdown:', error.name));
     },
     /** Download the model (the locked page's button). Resolves when it is ready. */
-    async download(modelId = 'lite') {
+    async download(modelId = 'nano', { automatic = false } = {}) {
+      if (!currentArtifact(modelId)) throw Error('Update e-app to install this model version.');
       const local = engines.get(modelId);
       if (!local) throw Error('This model is unavailable on this desktop');
       if (downloading) {
@@ -688,6 +726,8 @@ function createDexterLink({ engine, models = {}, server, socket, deviceId, devic
       if (removing.has(modelId)) throw Error('This model is being deleted from this desktop');
       if (deviceId && modelState(modelId).state === 'ready') return;
       downloadingModel = modelId;
+      downloadAbort = new AbortController();
+      const signal = AbortSignal.any([downloadAbort.signal, lifecycle.signal, AbortSignal.timeout(24 * 60 * 60_000)]);
       downloading = (async () => {
         states.set(modelId, { state: 'downloading', progress: 0 });
         onDownload?.(0);
@@ -697,8 +737,12 @@ function createDexterLink({ engine, models = {}, server, socket, deviceId, devic
           const { offered } = await tiers(modelId, snapshot);
           let done = null;
           for (const plan of offered) {
-            try { done = await local.install(plan.tier, { hardware: snapshot, signal: AbortSignal.timeout(2 * 60 * 60_000) }); break; }
-            catch (error) { passOver(modelId, plan.tier, error); }
+            signal.throwIfAborted();
+            try { done = await local.install(plan.tier, { hardware: snapshot, signal }); break; }
+            catch (error) {
+              if (automatic) log.error('[Dexter] model update:', modelId, error.name);
+              else log.error('[Dexter] model download:', modelId, error.name);
+            }
           }
           if (!done) throw Error('no tier could be installed on this computer');
           local.note?.(`dexter: installed tier ${done.tier} (${done.backend}, ${done.placement})`);
@@ -706,6 +750,7 @@ function createDexterLink({ engine, models = {}, server, socket, deviceId, devic
           await refreshing;
           downloading = null;
           downloadingModel = null;
+          downloadAbort = null;
           onDownload?.(null);
           await refresh();
         }
@@ -749,7 +794,7 @@ function createDexterLink({ engine, models = {}, server, socket, deviceId, devic
         await refresh();
       }
     },
-    async register({ required = true, modelId = 'lite' } = {}) {
+    async register({ required = true, modelId = 'nano' } = {}) {
       const originalSession = session;
       const origin = server();
       await this.download(modelId);
@@ -769,7 +814,7 @@ function createDexterLink({ engine, models = {}, server, socket, deviceId, devic
       });
     },
     /** The engine's install progress. */
-    progress({ kind, received, total }, modelId = 'lite') {
+    progress({ kind, received, total }, modelId = 'nano') {
       // The model's progress is the download a person waits for; an engine pack arriving in the
       // background behind a ready model is not, so it never turns a ready Dexter into a progress bar.
       if (kind === 'model' && downloadingModel === modelId && total > 0) {
@@ -779,8 +824,9 @@ function createDexterLink({ engine, models = {}, server, socket, deviceId, devic
         report();
       }
     },
-    state: () => modelState('lite'),
-    localModels: () => Object.fromEntries(states),
+    state: () => modelState('nano'),
+    localModels: () => Object.fromEntries([...states].map(([id, state]) => [id,
+      currentArtifact(id) ? state : { state: 'update-required', reason: 'Update e-app to install this model version.' }])),
     hostingStatus: () => ({ ...hosting, available: capability.mode, effective: mode(),
       cards: cards.map(card => ({ ...card, allowed: hosting.gpus === null || hosting.gpus.includes(card.id) })) }),
     async setHosting(value) {
@@ -807,6 +853,7 @@ function createDexterLink({ engine, models = {}, server, socket, deviceId, devic
         if (session !== expectedSession) throw Error('The e-server connection changed');
         if (String(next.gpus) !== String(hosting.gpus)) failed.clear();
         hosting = next;
+        if (downloadingModel && !enabled(downloadingModel)) downloadAbort?.abort();
         applyGpus();
         hostingBudget = null;
         capability = nextCapability;
@@ -821,6 +868,7 @@ function createDexterLink({ engine, models = {}, server, socket, deviceId, devic
       }
     },
   };
+  return link;
 }
 
 /** Whether a frame is the Harness client inside the e-server's own shell. */

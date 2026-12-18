@@ -1693,7 +1693,7 @@ ipcMain.handle('client:back-to-servers',async event=>{
  const dexterModel=dexterPack?.models?.['m1-q3'];
  const localAI=createLocalAI({
   app,manifest:dexterModel?{engine:dexterPack.engine,models:{'m1-q3':dexterModel}}:undefined,
-  bundledRoot,wireIpc:false,debug:DEBUG_MODE,onProgress:progress=>dexter?.progress(progress,'lite'),
+  bundledRoot,wireIpc:false,debug:DEBUG_MODE,onProgress:progress=>dexter?.progress(progress,'nano'),
   config:{
    quant:{cpu:['q3'],t1:['q3'],t2:['q3'],t3:['q3']},loops:{0:2,1:2},
    candidates:{default:[{cache:'per_loop',kvq:'f16'}]},
@@ -1704,8 +1704,8 @@ ipcMain.handle('client:back-to-servers',async event=>{
  });
  const qwenEngines={};
  for(const [modelId,modelKey,paramsB,attentionLayers,kvHeads,ramFloor,family] of [
-  ['pro','m2',9,8,4,16,'qwen35'],['ultra','m3',27,16,4,32,'qwen35'],
-  ['ultra-max','m4',35,10,2,48,'qwen4exp'],
+  ['lite','m2',9,8,4,16,'qwen35'],['plus','m3',27,16,4,32,'qwen35'],
+  ['pro','m4',35,10,2,48,'qwen4exp'],
  ]){
   const quant=modelKey+'-q4';
   const checkpoint=dexterPack?.models?.[quant];
@@ -1730,19 +1730,46 @@ ipcMain.handle('client:back-to-servers',async event=>{
    },
   });
  }
+ for(const [modelId,spec] of Object.entries(dexterPack?.deepseekTiers??{})){
+  const checkpoint=dexterPack.models?.[spec.key];
+  const enginePack=dexterPack.modelEngines?.[spec.key];
+  if(!checkpoint||!enginePack)continue;
+  qwenEngines[modelId]=createLocalAI({
+   app,manifest:{engine:enginePack,models:{[spec.key]:checkpoint}},
+   bundledRoot,wireIpc:false,debug:DEBUG_MODE,runtimeId:spec.id,
+   onProgress:progress=>dexter?.progress(progress,modelId),
+   config:{
+    ids:{model:spec.id},diskBacked:{minimumBytes:spec.minimumBytes},
+    loops:{0:1,1:1,2:1,3:1},ctx:{min:{0:8192,1:8192,2:8192,3:8192},target:{0:8192,1:16384,2:32768,3:65536}},
+    server:{parallel:1,minContext:8192,modelName:'dexter',flashAttention:'auto'},
+   },
+  });
+ }
+ const tierKeys={nano:'m1-q3',lite:'m2-q4',plus:'m3-q4',pro:'m4-q4',
+  ...Object.fromEntries(Object.entries(dexterPack?.deepseekTiers??{}).map(([id,spec])=>[id,spec.key]))};
+ const artifacts=Object.fromEntries(Object.entries(tierKeys).flatMap(([id,key])=>{
+  const model=dexterPack?.models?.[key];
+  return model?[[id,crypto.createHash('sha256').update([model,...(model.companions??[]),...(model.vision?[model.vision]:[])].map(file=>file.sha256).join('\n')).digest('hex')]]:[];
+ }));
  if(dexterModel) dexter=createDexterLink({
   // Dexter's failures are reported as the engine's: its error lines name a stage and an
   // error's NAME only (desktop/dexter.cjs), never a prompt or an answer.
   log:{...console,error:(...parts)=>{console.error(...parts);diagnostics.capture('failure','DexterEngine',parts.map(String).join(' '),[],{surface:'dexter-engine'});}},
-  engine:localAI,models:qwenEngines,server:()=>config.server,
+  engine:localAI,models:qwenEngines,artifacts,server:()=>config.server,
+  onCatalogMismatch:()=>updateSoon(),
   deviceId:(await device()).id,
   deviceName:label(),
   socket:(url,cookie)=>feedSocket(cookie)(url),
   onDownload:progress=>{if(win&&!win.isDestroyed())win.webContents.send('dexter:download-progress',progress);},
-  readHosting:()=>config.dexterHosting?.[windowAccount],
+  readHosting:()=>{
+   const saved=config.dexterHosting?.[windowAccount];
+   if(!saved||saved.catalogVersion===2)return saved;
+   const oldModels={lite:'nano',pro:'lite',ultra:'plus','ultra-max':'pro'};
+   return {...saved,selected:Array.isArray(saved.selected)?saved.selected.map(id=>oldModels[id]).filter(Boolean):null};
+  },
   saveHosting:async value=>{
    const previous=config.dexterHosting;
-   const updated={...previous,[windowAccount]:value};
+   const updated={...previous,[windowAccount]:{...value,catalogVersion:2}};
    config.dexterHosting=updated;
    try{await save();}
    catch(error){if(config.dexterHosting===updated)config.dexterHosting=previous;throw error;}

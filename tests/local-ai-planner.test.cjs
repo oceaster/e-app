@@ -23,6 +23,29 @@ const planOn = async (id, tier, override) => {
 };
 const hwOn = (id, override) => detect(fixtures.optionsFor(override ? { ...fixtures.byId(id), ...override } : fixtures.byId(id), cfg));
 
+test('disk-backed DeepSeek fits combined RAM and CUDA memory without charging the full disk size', () => {
+  const config = { ...cfg, diskBacked: { minimumBytes: 128e9 } };
+  const catalog = { q4: { bytes: 394736610849 } };
+  const hw = { ramTotal: 128 * GiB, ramFree: 110 * GiB, cpu: { logical: 16 }, gpus: [
+    { index: 0, backend: 'cuda', name: 'GPU 0', totalBytes: 8 * GiB, freeBytes: 7 * GiB, freeKnown: true },
+    { index: 1, backend: 'cuda', name: 'GPU 1', totalBytes: 12 * GiB, freeBytes: 11 * GiB, freeKnown: true },
+  ] };
+  const plan = planTier(3, hw, config, catalog);
+  assert.equal(plan.ok, true);
+  assert.equal(plan.backend, 'cuda');
+  assert.deepEqual(plan.gpus.sort(), [0, 1]);
+  const args = buildServerArgs(plan, { port: 1, apiKey: 'k', cfg: config, overrides: null });
+  assert.equal(args[args.indexOf('--load-mode') + 1], 'mmap');
+  assert.equal(args[args.indexOf('--lazy-mode') + 1], 'on');
+  assert.equal(args[args.indexOf('--override-tensor') + 1], 'per_layer_token_embd.weight=CPU');
+  assert.ok(args.includes('--moe-cache-fit'));
+  assert.equal(args[args.indexOf('-ngl') + 1], 'auto');
+  assert.equal(planTier(0, hw, config, catalog).ok, false);
+  assert.equal(planTier(3, { ...hw, ramFree: 32 * GiB }, config, catalog).ok, false);
+  const cpu = planTier(0, { ...hw, ramFree: 126 * GiB }, config, catalog);
+  assert.ok(buildServerArgs(cpu, { port: 1, apiKey: 'k', cfg: config, overrides: null }).includes('--no-repack'));
+});
+
 test('cohost reservations share unified memory and preserve independent device budgets', () => {
   const model = { backend: 'metal', gpus: [0], quant: 'q2', ctx: 8192, loops: 1, cache: 'last_loop', kvq: 'f16',
     sharedMemory: true };
