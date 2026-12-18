@@ -170,11 +170,20 @@ function whySentence(base, skipped) {
 
 /* --------------------------------- Placement results --------------------------------------- */
 
+function chooseGpuQuant(cfg, inv, options, backend) {
+  const reserve = backend === 'cuda' && cfg.speculativeMtp ? cfg.speculativeMtp.reserveGiB * GiB : 0;
+  if (reserve) {
+    const draft = chooseQuant(cfg, inv, { ...options, room: options.room - reserve });
+    if (draft.ok) return { ...draft, speculativeMtp: true, speculativeReserveBytes: reserve };
+  }
+  return chooseQuant(cfg, inv, options);
+}
+
 function gpuPlan(tier, hw, cfg, inv, o) {
   const picked = o.picks;
   const totalRoom = picked.reduce((sum, p) => sum + p.room, 0);
   const loops = cfg.loops[tier];
-  const chosen = chooseQuant(cfg, inv, { allowed: o.quants, room: totalRoom, loops, candidates: o.candidates, minCtx: cfg.ctx.min[tier], targetCtx: cfg.ctx.target[tier] });
+  const chosen = chooseGpuQuant(cfg, inv, { allowed: o.quants, room: totalRoom, loops, candidates: o.candidates, minCtx: cfg.ctx.min[tier], targetCtx: cfg.ctx.target[tier] }, picked[0].gpu.backend);
   if (!chosen.ok) {
     return no(tier, `needs >= ${fmt(chosen.needsBytes)} GiB free on ${picked.map((p) => gpuLabel(p.gpu)).join(' + ')} (found ${fmt(totalRoom)} GiB)`, { skippedGpus: o.skipped });
   }
@@ -196,6 +205,7 @@ function gpuPlan(tier, hw, cfg, inv, o) {
     threads: gpus.some((g) => g.integrated) || o.threads ? o.threads || 1 : 1,
     priority: o.priority || 'normal',
     nkvo: !!o.nkvo,
+    ...(chosen.speculativeMtp ? { speculativeMtp: true, speculativeReserveBytes: chosen.speculativeReserveBytes } : {}),
     tensorSplit: gpus.length > 1 ? picked.map((p) => Math.max(1, Math.round(p.room / MiB))) : null,
     unified: samePool(cfg, hw),
     displayGpus: display.map((g) => g.index),
@@ -408,12 +418,12 @@ function tier3(hw, cfg, inv) {
     ? ' (one memory pool, so the GPU and the CPU share it rather than adding up)'
     : display.length ? `, ${fmt(cfg.gpu.displayHeadroomBytes)} GiB kept for the desktop` : '';
 
-  const onGpu = chooseQuant(cfg, inv, { allowed: cfg.quant.t3, room: totalRoom, loops, candidates: cfg.candidates.pro, minCtx: cfg.ctx.min[tier], targetCtx: cfg.ctx.target[tier] });
+  const onGpu = chooseGpuQuant(cfg, inv, { allowed: cfg.quant.t3, room: totalRoom, loops, candidates: cfg.candidates.pro, minCtx: cfg.ctx.min[tier], targetCtx: cfg.ctx.target[tier] }, gpus[0].backend);
   // THE KV CACHE CAN LIVE IN SYSTEM RAM when the card holds the weights but not the context. That is
   // a real placement with a real cost (slower attention), not a fallback, and it is only offered
   // where the two pools are genuinely separate: on unified memory it would be counting the same GiB
   // twice, which is the defect this module exists to prevent.
-  const spill = !unified && onGpu.ok && onGpu.ctx < cfg.ctx.target[tier];
+  const spill = !unified && onGpu.ok && !onGpu.speculativeMtp && onGpu.ctx < cfg.ctx.target[tier];
   let chosen = onGpu;
   let nkvo = false;
   if (spill) {
@@ -444,6 +454,7 @@ function tier3(hw, cfg, inv) {
     threads: Math.max(1, Math.floor((hw.cpu ? hw.cpu.logical : 1) * 0.5)),
     priority: 'normal',
     nkvo,
+    ...(chosen.speculativeMtp ? { speculativeMtp: true, speculativeReserveBytes: chosen.speculativeReserveBytes } : {}),
     tensorSplit: picks.length > 1 ? picks.map((p) => Math.max(1, Math.round(p.room / MiB))) : null,
     unified,
     displayGpus: display.map((g) => g.index),
@@ -476,7 +487,7 @@ function partialGpuPlan(tier, hw, cfg, inv) {
     tensorSplit: null,
     unified: false, displayGpus: picks.filter(row => row.gpu.display).map(row => row.gpu.index),
     skippedGpus: [], rejectedQuants: [], partialOffload: true,
-    diskAllocation: { ram, devices: picks.map(row => ({ index: row.gpu.index, backend: row.gpu.backend, bytes: row.room })) },
+    memoryAllocation: { ram, devices: picks.map(row => ({ index: row.gpu.index, backend: row.gpu.backend, bytes: row.room })) },
     estimate: estimateOf(cfg, { weights: chosen.weights, room, kv: chosen, loops: cfg.loops[tier] }),
     why: 'GPU layers fitted to available device memory, with the remainder in system RAM.',
   };
@@ -507,7 +518,7 @@ function deepseekPlan(tier, hw, cfg, inv) {
     unified: false, displayGpus: picks.filter(row => row.gpu.display).map(row => row.gpu.index),
     skippedGpus: [], rejectedQuants: [], diskBacked: true,
     // The engine dynamically expands its cache. Reserve the whole available pool for hosting.
-    diskAllocation: { ram, devices: picks.map(row => ({ index: row.gpu.index, backend: row.gpu.backend, bytes: row.room })) },
+    memoryAllocation: { ram, devices: picks.map(row => ({ index: row.gpu.index, backend: row.gpu.backend, bytes: row.room })) },
     estimate: { weightsGiB: fmt(inv.q4.bytes), budgetGiB: fmt(room), kvGiB: null },
     why: 'Memory-mapped weights and disk-backed Engram with adaptive expert caching.',
   };
@@ -518,8 +529,7 @@ function planTier(tier, hw, cfg, inv = {}) {
   if (!fn) return no(tier, 'unknown tier');
   let plan = cfg.diskBacked ? deepseekPlan(tier, hw, cfg, inv) : fn(hw, cfg, inv);
   if (!plan.ok && cfg.partialOffload && tier >= 2) plan = partialGpuPlan(tier, hw, cfg, inv);
-  if (plan.ok && cfg.speculativeMtp && plan.backend === 'cuda' && (plan.partialOffload ||
-      plan.estimate.budgetGiB - plan.estimate.weightsGiB - plan.estimate.kvGiB >= cfg.speculativeMtp.reserveGiB)) {
+  if (plan.ok && cfg.speculativeMtp && plan.partialOffload) {
     plan.speculativeMtp = true;
   }
   return { ...plan, label: cfg.labels[tier], title: (cfg.titles || {})[tier] || cfg.labels[tier] };
@@ -530,7 +540,7 @@ const planAll = (hw, cfg, inv) => [0, 1, 2, 3].map((t) => planTier(t, hw, cfg, i
 // Cohosting uses the minimum context of each rung. Keep process buffers and the operating
 // system outside the weights and KV budget. Unified memory is charged once to the shared pool.
 function hostingCost(plan, cfg, inv) {
-  if (plan.diskBacked || plan.partialOffload) return plan.diskAllocation;
+  if (plan.memoryAllocation) return plan.memoryAllocation;
   const weights = weightsBytes(cfg, inv, plan.quant);
   const kv = kvBytes(cfg, plan);
   const cpu = plan.backend === 'cpu';

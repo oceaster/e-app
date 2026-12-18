@@ -24,6 +24,23 @@ const PREFIX = `${process.platform}-${process.arch}`;
 const packKey = (backend) => `${PREFIX}-${IDS.backend[backend]}`;
 const modelKey = (quant) => `${IDS.model}-${quant}`;
 
+test('DeepSeek manifests describe complete ordered split sets and a shared vision projector', () => {
+  const catalog = require('../desktop/local-ai/deepseek41-models.json');
+  assert.equal(Object.keys(catalog.models).length, 5);
+  assert.match(catalog.vision.sha256, /^[a-f0-9]{64}$/);
+  assert.equal(catalog.vision.sharedWith.length, Object.keys(catalog.models).length);
+  for (const model of Object.values(catalog.models)) {
+    assert.equal(model.shards.reduce((sum, file) => sum + file.size, 0), model.size);
+    for (const [index, file] of model.shards.entries()) {
+      const split = /-(\d+)-of-(\d+)\.gguf$/.exec(file.name);
+      assert.equal(Number(split[1]), index + 1);
+      assert.equal(Number(split[2]), model.shards.length);
+      assert.match(file.sha256, /^[a-f0-9]{64}$/);
+      assert.ok(file.url.includes(`/resolve/${catalog.revision}/`));
+    }
+  }
+});
+
 /** Range-capable file server. `cutFirst`: the first full response is cut off after N bytes. */
 function serve(files, { cutFirst } = {}) {
   const seen = [];
