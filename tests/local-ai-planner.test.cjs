@@ -48,7 +48,7 @@ test('disk-backed DeepSeek fits combined RAM and CUDA memory without charging th
 });
 
 test('dense models that exceed device memory use automatic partial GPU placement', () => {
-  const config = { ...cfg, partialOffload: { maxContext: 32768 },
+  const config = { ...cfg, partialOffload: { maxContext: 32768 }, speculativeMtp: { reserveGiB: 1.5 },
     quant: { cpu: ['q4'], t1: ['q4'], t2: ['q4'], t3: ['q4'] },
     memory: { ...cfg.memory, spillFraction: 0 } };
   const hw = { ramTotal: 64 * GiB, ramFree: 48 * GiB, cpu: { logical: 16 }, gpus: [
@@ -58,9 +58,11 @@ test('dense models that exceed device memory use automatic partial GPU placement
   const plan = planTier(3, hw, config, { q4: { bytes: 17984872928 } });
   assert.equal(plan.ok, true);
   assert.equal(plan.partialOffload, true);
+  assert.equal(plan.speculativeMtp, true);
   assert.deepEqual(plan.gpus.sort(), [0, 1]);
   const args = buildServerArgs(plan, { port: 1, apiKey: 'k', cfg: config, overrides: null });
   assert.equal(args[args.indexOf('-ngl') + 1], 'auto');
+  assert.equal(args[args.indexOf('--spec-type') + 1], 'draft-mtp');
   assert.ok(!args.includes('--tensor-split'));
 });
 

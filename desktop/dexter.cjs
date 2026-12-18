@@ -282,6 +282,7 @@ function createDexterLink({ engine, models = {}, artifacts = {}, server, socket,
   const upgrading = new Map();
   const upgradeAborts = new Map();
   const downloadRetryAfter = new Map();
+  const downloadFailures = new Map();
   const removing = new Set();
   const quant = modelId => modelId === 'nano' ? 'q3' : 'q4';
 
@@ -322,9 +323,14 @@ function createDexterLink({ engine, models = {}, artifacts = {}, server, socket,
           const wanted = currentArtifact(modelId) && enabled(modelId) && (hosting.selected !== null || await local.modelWasDownloaded?.());
           if (offered.length && bytes === 0) void upgrade(modelId, snapshot);
           else if (offered.length && disk?.fits !== false && wanted && !downloading && !upgrading.size && Date.now() >= (downloadRetryAfter.get(modelId) || 0)) {
-            downloadRetryAfter.set(modelId, Date.now() + WARM_RETRY_MS);
-            void link.download(modelId, { automatic: true }).catch(error => {
-              downloadRetryAfter.set(modelId, Date.now() + WARM_RETRY_MS);
+            downloadRetryAfter.set(modelId, Date.now() + 60000);
+            void link.download(modelId, { automatic: true }).then(() => {
+              downloadFailures.delete(modelId);
+              downloadRetryAfter.delete(modelId);
+            }).catch(error => {
+              const failures = (downloadFailures.get(modelId) || 0) + 1;
+              downloadFailures.set(modelId, failures);
+              downloadRetryAfter.set(modelId, Date.now() + Math.min(WARM_RETRY_MS, 60000 * 2 ** Math.min(failures - 1, 5)));
               log.error('[Dexter] automatic model update:', modelId, error.name);
             });
           }
@@ -705,6 +711,7 @@ function createDexterLink({ engine, models = {}, artifacts = {}, server, socket,
     stop() {
       closed = true;
       lifecycle.abort();
+      downloadAbort?.abort();
       session++;
       registration?.(false);
       clearTimeout(retry);
@@ -727,7 +734,7 @@ function createDexterLink({ engine, models = {}, artifacts = {}, server, socket,
       if (deviceId && modelState(modelId).state === 'ready') return;
       downloadingModel = modelId;
       downloadAbort = new AbortController();
-      const signal = AbortSignal.any([downloadAbort.signal, lifecycle.signal, AbortSignal.timeout(24 * 60 * 60_000)]);
+      const signal = AbortSignal.any([downloadAbort.signal, AbortSignal.timeout(24 * 60 * 60_000)]);
       downloading = (async () => {
         states.set(modelId, { state: 'downloading', progress: 0 });
         onDownload?.(0);
@@ -852,8 +859,9 @@ function createDexterLink({ engine, models = {}, artifacts = {}, server, socket,
         await saveHosting?.(next);
         if (session !== expectedSession) throw Error('The e-server connection changed');
         if (String(next.gpus) !== String(hosting.gpus)) failed.clear();
+        const wasEnabled = downloadingModel && enabled(downloadingModel);
         hosting = next;
-        if (downloadingModel && !enabled(downloadingModel)) downloadAbort?.abort();
+        if (wasEnabled && downloadingModel && !enabled(downloadingModel)) downloadAbort?.abort();
         applyGpus();
         hostingBudget = null;
         capability = nextCapability;
@@ -863,6 +871,7 @@ function createDexterLink({ engine, models = {}, artifacts = {}, server, socket,
         report();
         wake();
         reconcileIdleModels();
+        void refresh();
       } finally {
         savingHosting = false;
       }

@@ -1695,10 +1695,10 @@ ipcMain.handle('client:back-to-servers',async event=>{
   app,manifest:dexterModel?{engine:dexterPack.engine,models:{'m1-q3':dexterModel}}:undefined,
   bundledRoot,wireIpc:false,debug:DEBUG_MODE,onProgress:progress=>dexter?.progress(progress,'nano'),
   config:{
-   quant:{cpu:['q3'],t1:['q3'],t2:['q3'],t3:['q3']},loops:{0:2,1:2},
+   quant:{cpu:['q3'],t1:['q3'],t2:['q3'],t3:['q3']},loops:{0:2,1:2,2:2,3:2},
    candidates:{default:[{cache:'per_loop',kvq:'f16'}]},
    memory:{cpuT1:{threadFraction:0.5}},
-   tier1:{cpuBoost:{cores:12,bytes:24*1024**3,loops:4}},
+   tier1:{cpuBoost:{cores:12,bytes:24*1024**3,loops:2}},
    server:{parallel:1,flashAttention:'off',modelName:'dexter'},
   },
  });
@@ -1725,6 +1725,7 @@ ipcMain.handle('client:back-to-servers',async event=>{
     loops:{0:1,1:1,2:1,3:1},ctx:{max:262144,...context},
     expertSplit:experts?[{batch:4096,deviceBytes:4.1*1024**3},{batch:512,deviceBytes:2.4*1024**3}]:null,
     partialOffload:experts?null:{maxContext:65536},
+    speculativeMtp:{reserveGiB:1.5,expertSplit:experts},
     minimums:{cpu:{logicalCores:8,ramBytes:ramFloor*1024**3}},
     memory:{cpuT1:{threadFraction:0.5},spillFraction:0},
     server:{parallel:1,minContext:8192,modelName:'dexter'},

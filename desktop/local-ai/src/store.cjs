@@ -10,6 +10,7 @@
 const fs = require('fs');
 const path = require('path');
 const { execFile } = require('child_process');
+const { randomUUID } = require('node:crypto');
 const { EventEmitter } = require('events');
 const { downloadVerified, hashFile } = require('./downloader.cjs');
 
@@ -296,6 +297,52 @@ class Store extends EventEmitter {
   }
 
   async installModel(quant, signal) {
+    const release = await this.acquireModelLock(quant, signal);
+    try { return await this.installModelFiles(quant, signal); } finally { await release(); }
+  }
+
+  async acquireModelLock(quant, signal) {
+    if (!this.manifest.models[this.modelKey(quant)]) throw Error('E_MODEL: this build has no model for that setting');
+    const directory = path.join(this.dir, 'm');
+    await fs.promises.mkdir(directory, { recursive: true });
+    const lock = path.join(directory, `.${this.ids.model}.download`);
+    const owner = `${process.pid}-${randomUUID()}`;
+    for (;;) {
+      signal?.throwIfAborted();
+      try {
+        await fs.promises.mkdir(lock);
+        await fs.promises.writeFile(path.join(lock, owner), '', { flag: 'wx', mode: 0o600 });
+        break;
+      } catch (error) {
+        if (error.code !== 'EEXIST' && error.code !== 'ENOENT') throw error;
+        // An interrupted downloader leaves its partials intact. Reclaim only a marker whose
+        // process is gone; a competing installer can never remove the new owner's unique name.
+        let owners = [];
+        try { owners = await fs.promises.readdir(lock); } catch (e) { if (e.code !== 'ENOENT') throw e; }
+        for (const name of owners) {
+          const pid = Number(/^(\d+)-[a-f0-9-]+$/.exec(name)?.[1]);
+          if (!pid) continue;
+          try { process.kill(pid, 0); }
+          catch (e) { if (e.code === 'ESRCH') await fs.promises.rm(path.join(lock, name), { force: true }); }
+        }
+        try {
+          if (owners.length || Date.now() - (await fs.promises.stat(lock)).mtimeMs > 60000) await fs.promises.rmdir(lock);
+        } catch (e) { if (!['ENOENT', 'ENOTEMPTY', 'EEXIST'].includes(e.code)) throw e; }
+        const model = this.manifest.models[this.modelKey(quant)];
+        const shards = [model, ...(model.companions || [])];
+        this.emit('progress', { kind: 'model', name: model.name,
+          received: shards.reduce((n, shard) => n + this.modelShardProgress(shard), 0),
+          total: shards.reduce((n, shard) => n + shard.size, 0) });
+        await new Promise(resolve => setTimeout(resolve, 1000));
+      }
+    }
+    return async () => {
+      await fs.promises.rm(path.join(lock, owner), { force: true });
+      await fs.promises.rmdir(lock).catch(error => { if (!['ENOENT', 'ENOTEMPTY', 'EEXIST'].includes(error.code)) throw error; });
+    };
+  }
+
+  async installModelFiles(quant, signal) {
     const f = this.manifest.models[this.modelKey(quant)];
     if (!f) throw new Error('E_MODEL: this build has no model for that setting');
     const p = this.modelPath(quant);
@@ -377,6 +424,13 @@ class Store extends EventEmitter {
 
   /** Delete one model's files. Engine packs stay: every model shares them. */
   async removeModel(quant) {
+    let release;
+    try { release = await this.acquireModelLock(quant, AbortSignal.timeout(1500)); }
+    catch (error) { if (error.name === 'TimeoutError') throw Error('E_BUSY: this model is being downloaded'); throw error; }
+    try { await this.removeModelFiles(quant); } finally { await release(); }
+  }
+
+  async removeModelFiles(quant) {
     const f = this.manifest.models[this.modelKey(quant)];
     if (!f) throw new Error('E_MODEL: this build has no model for that setting');
     const sharedVision = f.vision?.sharedWith;

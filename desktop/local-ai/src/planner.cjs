@@ -333,8 +333,11 @@ function expertSplit(tier, hw, cfg, inv) {
   const ram = ramRoom(cfg, hw);
   if (ram < weights) return no(tier, `needs >= ${fmt(weights)} GiB of free RAM for a split placement (found ${fmt(ram)} GiB)`);
   for (const { batch, deviceBytes } of split) {
-    const kv = fitKv(cfg, { room: pick.room - deviceBytes, loops: cfg.loops[tier], candidates: cfg.candidates.lossless,
+    const draftBytes = cfg.speculativeMtp?.expertSplit ? cfg.speculativeMtp.reserveGiB * GiB : 0;
+    const fit = reserve => fitKv(cfg, { room: pick.room - deviceBytes - reserve, loops: cfg.loops[tier], candidates: cfg.candidates.lossless,
       minCtx: cfg.ctx.min[tier], targetCtx: cfg.ctx.target[3] });
+    const withDraft = draftBytes ? fit(draftBytes) : null;
+    const kv = withDraft || fit(0);
     if (!kv) continue;
     return {
       ok: true, tier, backend: pick.gpu.backend, gpus: [pick.gpu.index],
@@ -342,6 +345,7 @@ function expertSplit(tier, hw, cfg, inv) {
       quant, loops: cfg.loops[tier], cache: kv.cache, kvq: kv.kvq, ctx: kv.ctx,
       threads: Math.max(1, Math.floor(hw.cpu.logical * 0.5)), priority: 'normal', nkvo: false, tensorSplit: null,
       unified: false, expertSplit: { batch, deviceBytes },
+      ...(withDraft ? { speculativeMtp: true, speculativeReserveBytes: draftBytes } : {}),
       displayGpus: pick.gpu.display ? [pick.gpu.index] : [],
       skippedGpus: skipped.map((s) => ({ index: s.gpu.index, why: s.why })), rejectedQuants: [],
       estimate: estimateOf(cfg, { weights, room: pick.room, kv, loops: cfg.loops[tier] }),
@@ -514,6 +518,10 @@ function planTier(tier, hw, cfg, inv = {}) {
   if (!fn) return no(tier, 'unknown tier');
   let plan = cfg.diskBacked ? deepseekPlan(tier, hw, cfg, inv) : fn(hw, cfg, inv);
   if (!plan.ok && cfg.partialOffload && tier >= 2) plan = partialGpuPlan(tier, hw, cfg, inv);
+  if (plan.ok && cfg.speculativeMtp && plan.backend === 'cuda' && (plan.partialOffload ||
+      plan.estimate.budgetGiB - plan.estimate.weightsGiB - plan.estimate.kvGiB >= cfg.speculativeMtp.reserveGiB)) {
+    plan.speculativeMtp = true;
+  }
   return { ...plan, label: cfg.labels[tier], title: (cfg.titles || {})[tier] || cfg.labels[tier] };
 }
 
@@ -529,7 +537,7 @@ function hostingCost(plan, cfg, inv) {
   const split = plan.expertSplit;
   // Pictures are read in system memory (index.cjs), so seeing never takes room from the cards.
   const ram = GiB + (inv[plan.quant]?.visionBytes || 0) + (split ? weights : cpu || (plan.sharedMemory ?? plan.unified) ? weights + kv : plan.nkvo ? kv : 0);
-  const deviceBytes = (split ? split.deviceBytes : weights) + (plan.nkvo ? 0 : kv) + cfg.gpu.overheadBytes;
+  const deviceBytes = (split ? split.deviceBytes : weights) + (plan.nkvo ? 0 : kv) + cfg.gpu.overheadBytes + (plan.speculativeMtp ? plan.speculativeReserveBytes || cfg.speculativeMtp.reserveGiB * GiB : 0);
   const shares = plan.tensorSplit || [1];
   const total = shares.reduce((sum, share) => sum + share, 0);
   const devices = plan.gpus.map((index, i) => ({
@@ -592,6 +600,7 @@ function buildServerArgs(plan, { port, apiKey, cfg, overrides } = {}) {
     if (plan.backend === 'cpu') args.push('--no-repack');
     else args.push('--moe-cache-fit');
   }
+  if (plan.speculativeMtp) args.push('--spec-type', 'draft-mtp');
   return args;
 }
 

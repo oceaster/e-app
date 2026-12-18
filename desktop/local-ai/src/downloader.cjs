@@ -53,6 +53,13 @@ async function downloadVerified({ url, dest, sha256, size, onProgress, allowInse
     const res = await request(url, { headers: have ? { Range: `bytes=${have}-` } : {}, allowInsecure, signal });
     if (res.statusCode === 200 && have > 0) { have = 0; hash = crypto.createHash('sha256'); } // server ignored Range
     else if (res.statusCode !== 200 && res.statusCode !== 206) { res.resume(); throw new Error(`E_DOWNLOAD: HTTP ${res.statusCode}`); }
+    if (res.statusCode === 206) {
+      const range = /^bytes (\d+)-(\d+)\/(\d+)$/.exec(String(res.headers['content-range'] || ''));
+      if (!range || Number(range[1]) !== have || Number(range[2]) !== size - 1 || Number(range[3]) !== size) {
+        res.destroy();
+        throw Error('E_DOWNLOAD: the server returned an unexpected byte range');
+      }
+    }
 
     let received = have;
     let last = 0;
@@ -61,6 +68,11 @@ async function downloadVerified({ url, dest, sha256, size, onProgress, allowInse
       let failed = null;
       const fail = (e) => { failed = failed || e; out.end(); };
       res.on('data', (c) => {
+        if (received + c.length > size) {
+          fail(new Error('E_DOWNLOAD: the response exceeded the expected file size'));
+          res.destroy();
+          return;
+        }
         hash.update(c); received += c.length;
         const now = Date.now();
         if (onProgress && now - last > 250) { last = now; onProgress({ received, total: size }); }

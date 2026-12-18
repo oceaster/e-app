@@ -34,7 +34,8 @@ function serve(files, { cutFirst } = {}) {
     seen.push(req.headers.range || null);
     const match = /bytes=(\d+)-/.exec(req.headers.range || '');
     const start = match ? Number(match[1]) : 0;
-    res.writeHead(match ? 206 : 200, { 'Content-Length': buf.length - start });
+    res.writeHead(match ? 206 : 200, { 'Content-Length': buf.length - start,
+      ...(match ? { 'Content-Range': `bytes ${start}-${buf.length - 1}/${buf.length}` } : {}) });
     if (cut && !match) { cut = false; res.write(buf.subarray(0, cutFirst)); return setTimeout(() => res.destroy(), 30); }
     return res.end(buf.subarray(start));
   });
@@ -186,6 +187,22 @@ test('installing a new checkpoint preserves the prior version until verification
     assert.equal(next.modelInstalled('q4'), true);
     assert.equal(fs.existsSync(oldPath), false);
     assert.equal(fs.existsSync(adopted.modelPath('q4')), false);
+  } finally { srv.close(); }
+});
+
+test('a stale download owner is reclaimed without discarding the model data', async () => {
+  const model = Buffer.from('checkpoint');
+  const { srv, base } = await serve({ 'm1-q4.bin': model, [EXE]: model });
+  const dir = tmp();
+  const lock = path.join(dir, 'm', '.m1.download');
+  fs.mkdirSync(lock, { recursive: true });
+  fs.writeFileSync(path.join(lock, '2147483647-dead'), '');
+  try {
+    const store = new Store({ dir, allowInsecureHttp: true,
+      manifest: manifestFor([file(EXE, model, base)], { models: { [modelKey('q4')]: file('m1-q4.bin', model, base) } }) });
+    await store.ensureModel('q4');
+    assert.equal(store.modelInstalled('q4'), true);
+    assert.equal(fs.existsSync(lock), false);
   } finally { srv.close(); }
 });
 

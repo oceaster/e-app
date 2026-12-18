@@ -378,7 +378,15 @@ function createLocalAI({ app, ipcMain, BrowserWindow, config = {}, manifest, man
         // back to a hard-coded family or an empty --override-kv.
         const meta = storeNow.launchData();
         // The model is ALWAYS a local path: `-m <file>` and never `-hf`, because a launch is not a download.
-        const launch = modelArgs => runtime.start(plan, { binaryPath: engine.exe, modelArgs: ['-m', storeNow.modelPath(plan.quant), ...modelArgs], cfg, overrides: meta.overrides, family: meta.family, signal: installSignal });
+        const launch = async modelArgs => {
+          const options = { binaryPath: engine.exe, modelArgs: ['-m', storeNow.modelPath(plan.quant), ...modelArgs], cfg, overrides: meta.overrides, family: meta.family, signal: installSignal };
+          try { return await runtime.start(plan, options); }
+          catch (error) {
+            if (!plan.speculativeMtp || installSignal.aborted) throw error;
+            runtime.note('speculative decoding unavailable on this placement; using ordinary decoding');
+            return runtime.start({ ...plan, speculativeMtp: false }, options);
+          }
+        };
         const vision = visionFailed ? null : storeNow.visionPath(plan.quant);
         sees = false;
         if (!vision) return launch([]);
