@@ -16,7 +16,7 @@ on:
       engine:
         description: Which pinned engine to build (scripts/build-dexter-engine.cjs)
         type: choice
-        options: [dory, upstream]
+        options: [dory, upstream, deepseek41]
         default: dory
 
 permissions:

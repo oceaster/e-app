@@ -34,6 +34,7 @@ const path = require('node:path');
 const ENGINES = {
   dory: { repo: 'https://github.com/brianchmielNV/llama.cpp.git', build: '98a74c97ea09ac72f6ceda1559808fc0a2f447ce' },
   upstream: { repo: 'https://github.com/ggml-org/llama.cpp.git', build: '77e37107f83fe5f03ec103d2b0dbb3e29a101185' },
+  deepseek41: { repo: 'https://github.com/ggml-org/llama.cpp.git', build: '3ea58b123c87a5a9f414fd9cd7476092655e6b8f' },
 };
 const CUDA = {
   version: '12.9.1',
@@ -51,7 +52,7 @@ const args = Object.fromEntries(process.argv.slice(2).reduce((pairs, value, i, a
 const backend = args.backend;
 if (!BACKEND_ID[backend]) throw Error('--backend must be cpu or cuda');
 const ENGINE = ENGINES[args.engine || 'dory'];
-if (!ENGINE) throw Error('--engine must be dory or upstream');
+if (!ENGINE) throw Error('--engine must be one of ' + Object.keys(ENGINES).join(', '));
 const out = path.resolve(args.out || 'engine-packs');
 const variant = `${process.platform}-${process.arch}-${BACKEND_ID[backend]}`;
 const work = fs.mkdtempSync(path.join(os.tmpdir(), 'dexter-engine-'));

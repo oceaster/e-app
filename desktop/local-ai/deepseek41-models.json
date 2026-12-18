@@ -1,0 +1,257 @@
+{
+  "repository": "unsloth/DeepSeek-V4.1-Flash-1214-GGUF",
+  "revision": "d84dcdef7b153330554f89c54070152486b12b8f",
+  "models": {
+    "ultra-nano": {
+      "quantization": "UD-IQ1_S",
+      "minimumCombinedMemoryGiB": 64,
+      "size": 232979612925,
+      "shards": [
+        {
+          "name": "DeepSeek-V4.1-Flash-1214-UD-IQ1_S-00001-of-00005.gguf",
+          "url": "https://huggingface.co/unsloth/DeepSeek-V4.1-Flash-1214-GGUF/resolve/d84dcdef7b153330554f89c54070152486b12b8f/UD-IQ1_S/DeepSeek-V4.1-Flash-1214-UD-IQ1_S-00001-of-00005.gguf",
+          "sha256": "db57d7c49eae10aeb69c8b15ebfe103716b22e8bebe247de19456f3396f8c6e8",
+          "size": 5782365
+        },
+        {
+          "name": "DeepSeek-V4.1-Flash-1214-UD-IQ1_S-00002-of-00005.gguf",
+          "url": "https://huggingface.co/unsloth/DeepSeek-V4.1-Flash-1214-GGUF/resolve/d84dcdef7b153330554f89c54070152486b12b8f/UD-IQ1_S/DeepSeek-V4.1-Flash-1214-UD-IQ1_S-00002-of-00005.gguf",
+          "sha256": "ca57e3c3ff9bb4181b349c55e8da6ccba8ee25fa8ae5366801a3c35d227a95c5",
+          "size": 49120285760
+        },
+        {
+          "name": "DeepSeek-V4.1-Flash-1214-UD-IQ1_S-00003-of-00005.gguf",
+          "url": "https://huggingface.co/unsloth/DeepSeek-V4.1-Flash-1214-GGUF/resolve/d84dcdef7b153330554f89c54070152486b12b8f/UD-IQ1_S/DeepSeek-V4.1-Flash-1214-UD-IQ1_S-00003-of-00005.gguf",
+          "sha256": "dc2afbeda2a6ffc1fa8a214efd8517c7f0a709885e1ae9cd8357dc29183231ce",
+          "size": 48899707968
+        },
+        {
+          "name": "DeepSeek-V4.1-Flash-1214-UD-IQ1_S-00004-of-00005.gguf",
+          "url": "https://huggingface.co/unsloth/DeepSeek-V4.1-Flash-1214-GGUF/resolve/d84dcdef7b153330554f89c54070152486b12b8f/UD-IQ1_S/DeepSeek-V4.1-Flash-1214-UD-IQ1_S-00004-of-00005.gguf",
+          "sha256": "389ee98fcaa99d103585c9bd869b8fbf9469b968697466a9b74333a79948481c",
+          "size": 24358546240
+        },
+        {
+          "name": "DeepSeek-V4.1-Flash-1214-UD-IQ1_S-00005-of-00005.gguf",
+          "url": "https://huggingface.co/unsloth/DeepSeek-V4.1-Flash-1214-GGUF/resolve/d84dcdef7b153330554f89c54070152486b12b8f/UD-IQ1_S/DeepSeek-V4.1-Flash-1214-UD-IQ1_S-00005-of-00005.gguf",
+          "sha256": "64315411878314acf0910127e2c8693ad854d37517953218bf9570ac8bff5371",
+          "size": 110595290592
+        }
+      ]
+    },
+    "ultra-lite": {
+      "quantization": "UD-IQ2_XXS",
+      "minimumCombinedMemoryGiB": 80,
+      "size": 300475475709,
+      "shards": [
+        {
+          "name": "DeepSeek-V4.1-Flash-1214-UD-IQ2_XXS-00001-of-00006.gguf",
+          "url": "https://huggingface.co/unsloth/DeepSeek-V4.1-Flash-1214-GGUF/resolve/d84dcdef7b153330554f89c54070152486b12b8f/UD-IQ2_XXS/DeepSeek-V4.1-Flash-1214-UD-IQ2_XXS-00001-of-00006.gguf",
+          "sha256": "a8c9b1b8f47f2fbc3075988a8018fc18a65bb927c86aad9315143db7c36544d0",
+          "size": 5782365
+        },
+        {
+          "name": "DeepSeek-V4.1-Flash-1214-UD-IQ2_XXS-00002-of-00006.gguf",
+          "url": "https://huggingface.co/unsloth/DeepSeek-V4.1-Flash-1214-GGUF/resolve/d84dcdef7b153330554f89c54070152486b12b8f/UD-IQ2_XXS/DeepSeek-V4.1-Flash-1214-UD-IQ2_XXS-00002-of-00006.gguf",
+          "sha256": "65de4f0f898ee8068f0817e8114f999dea63f4e06d51438632f0251a0f5627b0",
+          "size": 49955898528
+        },
+        {
+          "name": "DeepSeek-V4.1-Flash-1214-UD-IQ2_XXS-00003-of-00006.gguf",
+          "url": "https://huggingface.co/unsloth/DeepSeek-V4.1-Flash-1214-GGUF/resolve/d84dcdef7b153330554f89c54070152486b12b8f/UD-IQ2_XXS/DeepSeek-V4.1-Flash-1214-UD-IQ2_XXS-00003-of-00006.gguf",
+          "sha256": "bc677326ac1815424a424648bba16b00c9af13b1282c3ba9f45067f1265dd993",
+          "size": 49950677152
+        },
+        {
+          "name": "DeepSeek-V4.1-Flash-1214-UD-IQ2_XXS-00004-of-00006.gguf",
+          "url": "https://huggingface.co/unsloth/DeepSeek-V4.1-Flash-1214-GGUF/resolve/d84dcdef7b153330554f89c54070152486b12b8f/UD-IQ2_XXS/DeepSeek-V4.1-Flash-1214-UD-IQ2_XXS-00004-of-00006.gguf",
+          "sha256": "0ecbbb359fd4a513054055601ecd1b10b45d4fd8919960495f9aadeb7aafedb0",
+          "size": 48971472032
+        },
+        {
+          "name": "DeepSeek-V4.1-Flash-1214-UD-IQ2_XXS-00005-of-00006.gguf",
+          "url": "https://huggingface.co/unsloth/DeepSeek-V4.1-Flash-1214-GGUF/resolve/d84dcdef7b153330554f89c54070152486b12b8f/UD-IQ2_XXS/DeepSeek-V4.1-Flash-1214-UD-IQ2_XXS-00005-of-00006.gguf",
+          "sha256": "0ad37bcc349a6b025b689431a88cf6c90e60b2e7aa1649ba186225444c588773",
+          "size": 16419623840
+        },
+        {
+          "name": "DeepSeek-V4.1-Flash-1214-UD-IQ2_XXS-00006-of-00006.gguf",
+          "url": "https://huggingface.co/unsloth/DeepSeek-V4.1-Flash-1214-GGUF/resolve/d84dcdef7b153330554f89c54070152486b12b8f/UD-IQ2_XXS/DeepSeek-V4.1-Flash-1214-UD-IQ2_XXS-00006-of-00006.gguf",
+          "sha256": "f3bc6fdadc2a644899973fe3360753b521cf709faf2cf3b3d6ab8aea2efdc78e",
+          "size": 135172021792
+        }
+      ]
+    },
+    "ultra-plus": {
+      "quantization": "UD-IQ3_XXS",
+      "minimumCombinedMemoryGiB": 128,
+      "size": 394736610849,
+      "shards": [
+        {
+          "name": "DeepSeek-V4.1-Flash-1214-UD-IQ3_XXS-00001-of-00007.gguf",
+          "url": "https://huggingface.co/unsloth/DeepSeek-V4.1-Flash-1214-GGUF/resolve/d84dcdef7b153330554f89c54070152486b12b8f/UD-IQ3_XXS/DeepSeek-V4.1-Flash-1214-UD-IQ3_XXS-00001-of-00007.gguf",
+          "sha256": "0e0633854de0e88cb0f48ee72d33ae0c09f504c166f7dddef5f939b9e9c44441",
+          "size": 5782365
+        },
+        {
+          "name": "DeepSeek-V4.1-Flash-1214-UD-IQ3_XXS-00002-of-00007.gguf",
+          "url": "https://huggingface.co/unsloth/DeepSeek-V4.1-Flash-1214-GGUF/resolve/d84dcdef7b153330554f89c54070152486b12b8f/UD-IQ3_XXS/DeepSeek-V4.1-Flash-1214-UD-IQ3_XXS-00002-of-00007.gguf",
+          "sha256": "d07e3f2fba34c984166fcda12a608beb288ed916074472dca0a97c281bcc41fc",
+          "size": 48879762784
+        },
+        {
+          "name": "DeepSeek-V4.1-Flash-1214-UD-IQ3_XXS-00003-of-00007.gguf",
+          "url": "https://huggingface.co/unsloth/DeepSeek-V4.1-Flash-1214-GGUF/resolve/d84dcdef7b153330554f89c54070152486b12b8f/UD-IQ3_XXS/DeepSeek-V4.1-Flash-1214-UD-IQ3_XXS-00003-of-00007.gguf",
+          "sha256": "640787145b3e72dc72a62a892c361c59d2e30a26c917515c026f193869288634",
+          "size": 48980484448
+        },
+        {
+          "name": "DeepSeek-V4.1-Flash-1214-UD-IQ3_XXS-00004-of-00007.gguf",
+          "url": "https://huggingface.co/unsloth/DeepSeek-V4.1-Flash-1214-GGUF/resolve/d84dcdef7b153330554f89c54070152486b12b8f/UD-IQ3_XXS/DeepSeek-V4.1-Flash-1214-UD-IQ3_XXS-00004-of-00007.gguf",
+          "sha256": "e2efae90d0bb34865e55dbd07037159c03b330d25ec14cf693a06599a1b27658",
+          "size": 48920697696
+        },
+        {
+          "name": "DeepSeek-V4.1-Flash-1214-UD-IQ3_XXS-00005-of-00007.gguf",
+          "url": "https://huggingface.co/unsloth/DeepSeek-V4.1-Flash-1214-GGUF/resolve/d84dcdef7b153330554f89c54070152486b12b8f/UD-IQ3_XXS/DeepSeek-V4.1-Flash-1214-UD-IQ3_XXS-00005-of-00007.gguf",
+          "sha256": "49e275de97a810c0be971e3bb6feaa2673e5d0cefe4a109c1bd959f234938078",
+          "size": 49790587232
+        },
+        {
+          "name": "DeepSeek-V4.1-Flash-1214-UD-IQ3_XXS-00006-of-00007.gguf",
+          "url": "https://huggingface.co/unsloth/DeepSeek-V4.1-Flash-1214-GGUF/resolve/d84dcdef7b153330554f89c54070152486b12b8f/UD-IQ3_XXS/DeepSeek-V4.1-Flash-1214-UD-IQ3_XXS-00006-of-00007.gguf",
+          "sha256": "047624042041842af8c8fcb2cf3a4767fefbfc09e24b24f0868341002c152019",
+          "size": 36874497632
+        },
+        {
+          "name": "DeepSeek-V4.1-Flash-1214-UD-IQ3_XXS-00007-of-00007.gguf",
+          "url": "https://huggingface.co/unsloth/DeepSeek-V4.1-Flash-1214-GGUF/resolve/d84dcdef7b153330554f89c54070152486b12b8f/UD-IQ3_XXS/DeepSeek-V4.1-Flash-1214-UD-IQ3_XXS-00007-of-00007.gguf",
+          "sha256": "29919a8dc586c5b77b19fbab931847087581124de2a846922104721fbd1ab3bb",
+          "size": 161284798692
+        }
+      ]
+    },
+    "ultra-pro": {
+      "quantization": "UD-Q4_K_XL",
+      "minimumCombinedMemoryGiB": 128,
+      "size": 506851760870,
+      "shards": [
+        {
+          "name": "DeepSeek-V4.1-Flash-1214-UD-Q4_K_XL-00001-of-00009.gguf",
+          "url": "https://huggingface.co/unsloth/DeepSeek-V4.1-Flash-1214-GGUF/resolve/d84dcdef7b153330554f89c54070152486b12b8f/UD-Q4_K_XL/DeepSeek-V4.1-Flash-1214-UD-Q4_K_XL-00001-of-00009.gguf",
+          "sha256": "e2fde950acb6b31e84794cb4430c167704cd87d0205842b1820b52ac3e6026db",
+          "size": 5782086
+        },
+        {
+          "name": "DeepSeek-V4.1-Flash-1214-UD-Q4_K_XL-00002-of-00009.gguf",
+          "url": "https://huggingface.co/unsloth/DeepSeek-V4.1-Flash-1214-GGUF/resolve/d84dcdef7b153330554f89c54070152486b12b8f/UD-Q4_K_XL/DeepSeek-V4.1-Flash-1214-UD-Q4_K_XL-00002-of-00009.gguf",
+          "sha256": "f95d71216fe4f7be7cd1136da2ed6b191f630a85c8a304996a57fee0a7798a3b",
+          "size": 48129640000
+        },
+        {
+          "name": "DeepSeek-V4.1-Flash-1214-UD-Q4_K_XL-00003-of-00009.gguf",
+          "url": "https://huggingface.co/unsloth/DeepSeek-V4.1-Flash-1214-GGUF/resolve/d84dcdef7b153330554f89c54070152486b12b8f/UD-Q4_K_XL/DeepSeek-V4.1-Flash-1214-UD-Q4_K_XL-00003-of-00009.gguf",
+          "sha256": "cfde8f1257371746882aa6c5607e7c43fa5533092ea997717c78942c9718c4f4",
+          "size": 48129640000
+        },
+        {
+          "name": "DeepSeek-V4.1-Flash-1214-UD-Q4_K_XL-00004-of-00009.gguf",
+          "url": "https://huggingface.co/unsloth/DeepSeek-V4.1-Flash-1214-GGUF/resolve/d84dcdef7b153330554f89c54070152486b12b8f/UD-Q4_K_XL/DeepSeek-V4.1-Flash-1214-UD-Q4_K_XL-00004-of-00009.gguf",
+          "sha256": "b38e21a8410c3469bd4d6aa3945b053e9ff7b90def7585623974041b20609dfd",
+          "size": 48129640000
+        },
+        {
+          "name": "DeepSeek-V4.1-Flash-1214-UD-Q4_K_XL-00005-of-00009.gguf",
+          "url": "https://huggingface.co/unsloth/DeepSeek-V4.1-Flash-1214-GGUF/resolve/d84dcdef7b153330554f89c54070152486b12b8f/UD-Q4_K_XL/DeepSeek-V4.1-Flash-1214-UD-Q4_K_XL-00005-of-00009.gguf",
+          "sha256": "f11db50070237bd026832b1fd09198599c48db827477623c2ddf7ce8b595eae3",
+          "size": 48129640000
+        },
+        {
+          "name": "DeepSeek-V4.1-Flash-1214-UD-Q4_K_XL-00006-of-00009.gguf",
+          "url": "https://huggingface.co/unsloth/DeepSeek-V4.1-Flash-1214-GGUF/resolve/d84dcdef7b153330554f89c54070152486b12b8f/UD-Q4_K_XL/DeepSeek-V4.1-Flash-1214-UD-Q4_K_XL-00006-of-00009.gguf",
+          "sha256": "4bf43867d04eafd64811334ff93700c14735c817b872211c4e28d9507fb72163",
+          "size": 48129640000
+        },
+        {
+          "name": "DeepSeek-V4.1-Flash-1214-UD-Q4_K_XL-00007-of-00009.gguf",
+          "url": "https://huggingface.co/unsloth/DeepSeek-V4.1-Flash-1214-GGUF/resolve/d84dcdef7b153330554f89c54070152486b12b8f/UD-Q4_K_XL/DeepSeek-V4.1-Flash-1214-UD-Q4_K_XL-00007-of-00009.gguf",
+          "sha256": "7ddf3f304582eded15d3e0a29fca9f0178f9ce05480278defd638c7ac86f2e19",
+          "size": 48129640000
+        },
+        {
+          "name": "DeepSeek-V4.1-Flash-1214-UD-Q4_K_XL-00008-of-00009.gguf",
+          "url": "https://huggingface.co/unsloth/DeepSeek-V4.1-Flash-1214-GGUF/resolve/d84dcdef7b153330554f89c54070152486b12b8f/UD-Q4_K_XL/DeepSeek-V4.1-Flash-1214-UD-Q4_K_XL-00008-of-00009.gguf",
+          "sha256": "0028dae06aef88321440d5177aee668f07075ab3b271984696aada010c3e0f02",
+          "size": 208902215392
+        },
+        {
+          "name": "DeepSeek-V4.1-Flash-1214-UD-Q4_K_XL-00009-of-00009.gguf",
+          "url": "https://huggingface.co/unsloth/DeepSeek-V4.1-Flash-1214-GGUF/resolve/d84dcdef7b153330554f89c54070152486b12b8f/UD-Q4_K_XL/DeepSeek-V4.1-Flash-1214-UD-Q4_K_XL-00009-of-00009.gguf",
+          "sha256": "236422663bfd974e31a8819ff16aa132ab80a94ad3dba19aa9989380501222ce",
+          "size": 9165923392
+        }
+      ]
+    },
+    "ultra-max": {
+      "quantization": "Q8_0",
+      "minimumCombinedMemoryGiB": 192,
+      "size": 514520947494,
+      "shards": [
+        {
+          "name": "DeepSeek-V4.1-Flash-1214-Q8_0-00001-of-00009.gguf",
+          "url": "https://huggingface.co/unsloth/DeepSeek-V4.1-Flash-1214-GGUF/resolve/d84dcdef7b153330554f89c54070152486b12b8f/Q8_0/DeepSeek-V4.1-Flash-1214-Q8_0-00001-of-00009.gguf",
+          "sha256": "e2fde950acb6b31e84794cb4430c167704cd87d0205842b1820b52ac3e6026db",
+          "size": 5782086
+        },
+        {
+          "name": "DeepSeek-V4.1-Flash-1214-Q8_0-00002-of-00009.gguf",
+          "url": "https://huggingface.co/unsloth/DeepSeek-V4.1-Flash-1214-GGUF/resolve/d84dcdef7b153330554f89c54070152486b12b8f/Q8_0/DeepSeek-V4.1-Flash-1214-Q8_0-00002-of-00009.gguf",
+          "sha256": "db76c0559ffb64e00f85c29dac0000fca0e62283665d94b6b4eeff35b8b63c46",
+          "size": 50536121984
+        },
+        {
+          "name": "DeepSeek-V4.1-Flash-1214-Q8_0-00003-of-00009.gguf",
+          "url": "https://huggingface.co/unsloth/DeepSeek-V4.1-Flash-1214-GGUF/resolve/d84dcdef7b153330554f89c54070152486b12b8f/Q8_0/DeepSeek-V4.1-Flash-1214-Q8_0-00003-of-00009.gguf",
+          "sha256": "6a301995df871af7fe5bac94fe2f1aa6047c6c5f50fa6f5c223d52754bc71117",
+          "size": 50536121984
+        },
+        {
+          "name": "DeepSeek-V4.1-Flash-1214-Q8_0-00004-of-00009.gguf",
+          "url": "https://huggingface.co/unsloth/DeepSeek-V4.1-Flash-1214-GGUF/resolve/d84dcdef7b153330554f89c54070152486b12b8f/Q8_0/DeepSeek-V4.1-Flash-1214-Q8_0-00004-of-00009.gguf",
+          "sha256": "5e07fbb216cc15bebc37b79e059e7a2bac42160004a37da14aca3aff6db65b70",
+          "size": 50536122016
+        },
+        {
+          "name": "DeepSeek-V4.1-Flash-1214-Q8_0-00005-of-00009.gguf",
+          "url": "https://huggingface.co/unsloth/DeepSeek-V4.1-Flash-1214-GGUF/resolve/d84dcdef7b153330554f89c54070152486b12b8f/Q8_0/DeepSeek-V4.1-Flash-1214-Q8_0-00005-of-00009.gguf",
+          "sha256": "9017154a203919d46126dbd0b645eff906fd0dedb4d304871fce27bfe50a8ec2",
+          "size": 50536122016
+        },
+        {
+          "name": "DeepSeek-V4.1-Flash-1214-Q8_0-00006-of-00009.gguf",
+          "url": "https://huggingface.co/unsloth/DeepSeek-V4.1-Flash-1214-GGUF/resolve/d84dcdef7b153330554f89c54070152486b12b8f/Q8_0/DeepSeek-V4.1-Flash-1214-Q8_0-00006-of-00009.gguf",
+          "sha256": "70ae99f7b08c78f4623546198225db72f7e61e4ae1d60b03f87c029c1887a7a6",
+          "size": 50536122016
+        },
+        {
+          "name": "DeepSeek-V4.1-Flash-1214-Q8_0-00007-of-00009.gguf",
+          "url": "https://huggingface.co/unsloth/DeepSeek-V4.1-Flash-1214-GGUF/resolve/d84dcdef7b153330554f89c54070152486b12b8f/Q8_0/DeepSeek-V4.1-Flash-1214-Q8_0-00007-of-00009.gguf",
+          "sha256": "86e6a11e6e2c291e80328b0a44df098c1c50288a969a92073d5e30bf06c31d78",
+          "size": 36097230048
+        },
+        {
+          "name": "DeepSeek-V4.1-Flash-1214-Q8_0-00008-of-00009.gguf",
+          "url": "https://huggingface.co/unsloth/DeepSeek-V4.1-Flash-1214-GGUF/resolve/d84dcdef7b153330554f89c54070152486b12b8f/Q8_0/DeepSeek-V4.1-Flash-1214-Q8_0-00008-of-00009.gguf",
+          "sha256": "0028dae06aef88321440d5177aee668f07075ab3b271984696aada010c3e0f02",
+          "size": 208902215392
+        },
+        {
+          "name": "DeepSeek-V4.1-Flash-1214-Q8_0-00009-of-00009.gguf",
+          "url": "https://huggingface.co/unsloth/DeepSeek-V4.1-Flash-1214-GGUF/resolve/d84dcdef7b153330554f89c54070152486b12b8f/Q8_0/DeepSeek-V4.1-Flash-1214-Q8_0-00009-of-00009.gguf",
+          "sha256": "7c7febad3bab6b3dd16f4e6d50c9811c76ef2524b04040aa827d47af666faa02",
+          "size": 16835109952
+        }
+      ]
+    }
+  }
+}
