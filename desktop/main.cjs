@@ -1724,6 +1724,7 @@ ipcMain.handle('client:back-to-servers',async event=>{
      extraTokenBytes:experts?6144:0},
     loops:{0:1,1:1,2:1,3:1},ctx:{max:262144,...context},
     expertSplit:experts?[{batch:4096,deviceBytes:4.1*1024**3},{batch:512,deviceBytes:2.4*1024**3}]:null,
+    partialOffload:experts?null:{maxContext:65536},
     minimums:{cpu:{logicalCores:8,ramBytes:ramFloor*1024**3}},
     memory:{cpuT1:{threadFraction:0.5},spillFraction:0},
     server:{parallel:1,minContext:8192,modelName:'dexter'},

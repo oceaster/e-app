@@ -452,6 +452,32 @@ function tier3(hw, cfg, inv) {
 
 const RUNGS = [tier0, tier1, tier2, tier3];
 
+/** Dense models can use part of the GPU and the rest of their weights in host memory. */
+function partialGpuPlan(tier, hw, cfg, inv) {
+  const { usable } = usableGpus(cfg, hw);
+  const cuda = usable.filter(({ gpu }) => gpu.backend === 'cuda' && !gpu.unified);
+  const picks = tier === 3 ? cuda : cuda.slice(0, 1);
+  if (!picks.length) return no(tier, 'No CUDA GPU is available for partial offload');
+  const ram = ramRoom(cfg, hw);
+  const room = ram + picks.reduce((sum, row) => sum + row.room, 0);
+  const chosen = chooseQuant(cfg, inv, { allowed: cfg.quant.t2, room, loops: cfg.loops[tier],
+    candidates: cfg.candidates.lossless, minCtx: cfg.ctx.min[tier],
+    targetCtx: Math.min(cfg.ctx.target[tier], cfg.partialOffload.maxContext) });
+  if (!chosen.ok) return no(tier, 'The model cannot fit in combined system and device memory');
+  return { ok: true, tier, quant: chosen.quant, loops: cfg.loops[tier], cache: chosen.cache, kvq: chosen.kvq,
+    ctx: chosen.ctx, backend: 'cuda', gpus: picks.map(row => row.gpu.index),
+    placement: picks.map(row => gpuLabel(row.gpu)).join(' + ') + ' + system RAM',
+    threads: Math.max(1, Math.floor(hw.cpu.logical * 0.5)), priority: 'normal', nkvo: false,
+    // A user-specified split prevents llama.cpp's automatic memory fit from running.
+    tensorSplit: null,
+    unified: false, displayGpus: picks.filter(row => row.gpu.display).map(row => row.gpu.index),
+    skippedGpus: [], rejectedQuants: [], partialOffload: true,
+    diskAllocation: { ram, devices: picks.map(row => ({ index: row.gpu.index, backend: row.gpu.backend, bytes: row.room })) },
+    estimate: estimateOf(cfg, { weights: chosen.weights, room, kv: chosen, loops: cfg.loops[tier] }),
+    why: 'GPU layers fitted to available device memory, with the remainder in system RAM.',
+  };
+}
+
 /** Disk-backed experts and Engram are fitted by the engine, using measured free memory. */
 function deepseekPlan(tier, hw, cfg, inv) {
   const ram = ramRoom(cfg, hw);
@@ -459,7 +485,8 @@ function deepseekPlan(tier, hw, cfg, inv) {
   const cuda = usable.filter(({ gpu }) => gpu.backend === 'cuda' && !gpu.unified);
   const picks = tier === 0 ? [] : tier === 3 ? cuda : cuda.slice(0, 1);
   if (tier !== 0 && !picks.length) return no(tier, 'No available graphics card');
-  const room = ram + picks.reduce((sum, row) => sum + row.room, 0);
+  const visionReserve = inv.q4?.visionBytes ? inv.q4.visionBytes + GiB : 0;
+  const room = ram + picks.reduce((sum, row) => sum + row.room, 0) - visionReserve;
   if (!inv.q4) return no(tier, 'Model manifest unavailable');
   if (room < cfg.diskBacked.minimumBytes) return no(tier, `Needs ${fmt(cfg.diskBacked.minimumBytes)} GiB of available combined memory (found ${fmt(room)} GiB)`);
   // The published memory floor already includes a short context. Only spend extra headroom
@@ -472,7 +499,7 @@ function deepseekPlan(tier, hw, cfg, inv) {
     backend: picks.length ? 'cuda' : 'cpu', gpus: picks.map(row => row.gpu.index),
     placement: picks.length ? picks.map(row => gpuLabel(row.gpu)).join(' + ') + ' + SSD' : 'CPU + SSD',
     threads: Math.max(1, Math.floor(hw.cpu.logical * 0.5)), priority: 'normal', nkvo: false,
-    tensorSplit: picks.length > 1 ? picks.map(row => Math.max(1, Math.round(row.room / MiB))) : null,
+    tensorSplit: null,
     unified: false, displayGpus: picks.filter(row => row.gpu.display).map(row => row.gpu.index),
     skippedGpus: [], rejectedQuants: [], diskBacked: true,
     // The engine dynamically expands its cache. Reserve the whole available pool for hosting.
@@ -485,7 +512,8 @@ function deepseekPlan(tier, hw, cfg, inv) {
 function planTier(tier, hw, cfg, inv = {}) {
   const fn = RUNGS[tier];
   if (!fn) return no(tier, 'unknown tier');
-  const plan = cfg.diskBacked ? deepseekPlan(tier, hw, cfg, inv) : fn(hw, cfg, inv);
+  let plan = cfg.diskBacked ? deepseekPlan(tier, hw, cfg, inv) : fn(hw, cfg, inv);
+  if (!plan.ok && cfg.partialOffload && tier >= 2) plan = partialGpuPlan(tier, hw, cfg, inv);
   return { ...plan, label: cfg.labels[tier], title: (cfg.titles || {})[tier] || cfg.labels[tier] };
 }
 
@@ -494,7 +522,7 @@ const planAll = (hw, cfg, inv) => [0, 1, 2, 3].map((t) => planTier(t, hw, cfg, i
 // Cohosting uses the minimum context of each rung. Keep process buffers and the operating
 // system outside the weights and KV budget. Unified memory is charged once to the shared pool.
 function hostingCost(plan, cfg, inv) {
-  if (plan.diskBacked) return plan.diskAllocation;
+  if (plan.diskBacked || plan.partialOffload) return plan.diskAllocation;
   const weights = weightsBytes(cfg, inv, plan.quant);
   const kv = kvBytes(cfg, plan);
   const cpu = plan.backend === 'cpu';
@@ -547,7 +575,7 @@ function buildServerArgs(plan, { port, apiKey, cfg, overrides } = {}) {
   const args = [
     '--host', '127.0.0.1', '--port', String(port), '--api-key', apiKey,
     '-c', String(plan.ctx * np), '-np', String(np),
-    '-ngl', plan.backend === 'cpu' ? '0' : plan.diskBacked ? 'auto' : '999', // let disk-backed models fit device memory
+    '-ngl', plan.backend === 'cpu' ? '0' : plan.diskBacked || plan.partialOffload ? 'auto' : '999',
     '-t', String(plan.threads), '--threads-batch', String(plan.threads),
     '-fa', cfg.server.flashAttention, '-ctk', plan.kvq, '-ctv', plan.kvq, '--no-context-shift',
     ...(overrides === null ? [] : ['--override-kv', `${keys.loops}=int:${plan.loops},${keys.cache}=str:${plan.cache}`]),

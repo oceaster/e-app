@@ -23,6 +23,8 @@ const isWin = process.platform === 'win32';
 // own application-data folder reads `en`, not the engine's name.
 const IDS = DEFAULT_IDS;
 const EXE = isWin ? IDS.binary.win32 : IDS.binary.unix;
+const engineInstalls = new Map();
+const modelInstalls = new Map();
 
 function validateManifest(m, { allowInsecure = false, bundledRoot } = {}) {
   const bad = (x) => { throw new Error(`E_MANIFEST: ${x}`); };
@@ -64,7 +66,10 @@ function validateManifest(m, { allowInsecure = false, bundledRoot } = {}) {
     if (new Set([f, ...(f.companions || [])].map(shard => shard.name)).size !== 1 + (f.companions || []).length) {
       bad(`model ${q}: repeated shard`);
     }
-    if (f.vision !== undefined) file(f.vision, `model ${q} vision`);
+    if (f.vision !== undefined) {
+      file(f.vision, `model ${q} vision`);
+      if (f.vision.sharedWith !== undefined && (!Array.isArray(f.vision.sharedWith) || f.vision.sharedWith.some(id => !SAFE_NAME.test(id)))) bad(`model ${q}: shared vision IDs`);
+    }
   }
   return m;
 }
@@ -127,6 +132,17 @@ class Store extends EventEmitter {
   async ensureEngine(backend, { signal } = {}) {
     const info = this.engineInfo(backend);
     if (info.installed) return info;
+    if (engineInstalls.has(info.dir)) {
+      const installed = await engineInstalls.get(info.dir);
+      signal?.throwIfAborted();
+      return installed;
+    }
+    const install = this.installEngine(info, backend, signal);
+    engineInstalls.set(info.dir, install);
+    try { return await install; } finally { engineInstalls.delete(info.dir); }
+  }
+
+  async installEngine(info, backend, signal) {
     const tmp = `${info.dir}.tmp`;
     fs.mkdirSync(tmp, { recursive: true });
     let base = 0;
@@ -212,15 +228,18 @@ class Store extends EventEmitter {
     if (!model) throw Error('E_MODEL: the local model is unavailable');
     const dir = path.join(this.dir, 'm');
     fs.mkdirSync(dir, { recursive: true });
-    const remaining = [model, ...(model.companions || [])].reduce((n, shard) => {
-      if (this.modelShardInstalled(shard)) return n;
-      let partial = 0;
-      try { partial = fs.statSync(path.join(dir, `${shard.name}.part`)).size; } catch { /* no partial */ }
-      return n + shard.size - (partial <= shard.size ? partial : 0);
-    }, 0);
+    const remaining = [model, ...(model.companions || [])].reduce((n, shard) => n + shard.size - this.modelShardProgress(shard), 0);
     const disk = fs.statfsSync(dir);
     const available = Math.max(0, disk.bavail * disk.bsize - 10 * 1024 ** 3);
     return { remaining, available, fits: remaining <= available };
+  }
+
+  modelShardProgress(shard) {
+    if (this.modelShardInstalled(shard)) return shard.size;
+    try {
+      const partial = fs.statSync(path.join(this.dir, 'm', `${shard.name}.part`)).size;
+      return partial <= shard.size ? partial : 0;
+    } catch { return 0; }
   }
 
   /** The previous version is only reclaimed after every replacement shard verifies. */
@@ -265,6 +284,18 @@ class Store extends EventEmitter {
   }
 
   async ensureModel(quant, { signal } = {}) {
+    const key = this.modelPath(quant);
+    if (modelInstalls.has(key)) {
+      const installed = await modelInstalls.get(key);
+      signal?.throwIfAborted();
+      return installed;
+    }
+    const install = this.installModel(quant, signal);
+    modelInstalls.set(key, install);
+    try { return await install; } finally { modelInstalls.delete(key); }
+  }
+
+  async installModel(quant, signal) {
     const f = this.manifest.models[this.modelKey(quant)];
     if (!f) throw new Error('E_MODEL: this build has no model for that setting');
     const p = this.modelPath(quant);
@@ -275,9 +306,9 @@ class Store extends EventEmitter {
     if (this.bundledRoot) {
       const notices = path.join(this.bundledRoot, 'notices');
       const files = this.manifest.engine.family === 'qwen4exp'
-        ? ['NOTICE-QWEN-LICENSE.txt', 'NOTICE-ULTRA-MAX.txt']
+        ? ['NOTICE-QWEN-LICENSE.txt', 'NOTICE-PRO.txt']
         : this.manifest.engine.family === 'qwen35' ? ['NOTICE-QWEN-LICENSE.txt']
-          : this.manifest.engine.family === 'deepseek41' ? ['NOTICE-DEEPSEEK.txt'] : ['NOTICE-MODEL.md', 'NOTICE-LICENSE.txt'];
+          : this.manifest.engine.family === 'deepseek41' ? ['NOTICE-DEEPSEEK.txt', 'NOTICE-DEEPSEEK-LICENSE.txt'] : ['NOTICE-MODEL.md', 'NOTICE-LICENSE.txt'];
       await fs.promises.mkdir(path.dirname(p), { recursive: true });
       for (const name of files) {
         await fs.promises.writeFile(path.join(path.dirname(p), name), await fs.promises.readFile(path.join(notices, name)));
@@ -288,14 +319,31 @@ class Store extends EventEmitter {
     if (!this.modelDownloadInfo(quant).fits) {
       throw Error('E_DISK: free up disk space to download this model');
     }
-    let received = 0;
-    for (const shard of shards) {
-      if (!this.modelShardInstalled(shard)) {
-        await this.fetchShard(shard, { signal,
-          onProgress: (x) => this.emit('progress', { kind: 'model', name: f.name, received: received + x.received, total }) });
-      }
-      received += shard.size;
-    }
+    const installed = shards.map(shard => this.modelShardInstalled(shard));
+    const received = shards.map(shard => this.modelShardProgress(shard));
+    const abort = new AbortController();
+    const transferSignal = signal ? AbortSignal.any([signal, abort.signal]) : abort.signal;
+    let next = 0;
+    const worker = async () => {
+      try {
+        while (next < shards.length) {
+          transferSignal.throwIfAborted();
+          const index = next++;
+          const shard = shards[index];
+          if (installed[index]) continue;
+          await this.fetchShard(shard, { signal: transferSignal, onProgress: (x) => {
+            received[index] = x.received;
+            this.emit('progress', { kind: 'model', name: f.name, received: received.reduce((n, bytes) => n + bytes, 0), total });
+          } });
+          received[index] = shard.size;
+        }
+      } catch (error) { abort.abort(error); throw error; }
+    };
+    // Independent files can stream in parallel on the very large disk-backed models.
+    const count = this.manifest.engine.family === 'deepseek41' ? Math.min(2, shards.length) : 1;
+    const transfers = await Promise.allSettled(Array.from({ length: count }, worker));
+    const failed = transfers.find(result => result.status === 'rejected');
+    if (failed) throw abort.signal.reason ?? failed.reason;
     await this.reclaimObsoleteModelFiles(quant);
     return p;
   }
@@ -331,7 +379,15 @@ class Store extends EventEmitter {
   async removeModel(quant) {
     const f = this.manifest.models[this.modelKey(quant)];
     if (!f) throw new Error('E_MODEL: this build has no model for that setting');
-    const shards = [f, ...(f.companions || []), ...(f.vision ? [f.vision] : [])];
+    const sharedVision = f.vision?.sharedWith;
+    let keepVision = false;
+    if (sharedVision) {
+      try {
+        const names = await fs.promises.readdir(path.join(this.dir, 'm'));
+        keepVision = sharedVision.some(id => id !== this.ids.model && names.some(name => name.startsWith(`${id}-`) && name.endsWith('.ok')));
+      } catch (error) { if (error.code !== 'ENOENT') throw error; }
+    }
+    const shards = [f, ...(f.companions || []), ...(f.vision && !keepVision ? [f.vision] : [])];
     const dir = path.join(this.dir, 'm');
     const names = new Set(shards.flatMap(shard => [shard.name, ...(shard.legacyName ? [shard.legacyName] : [])]));
     const keep = new Set(Object.entries(this.manifest.models).filter(([key]) => key !== this.modelKey(quant)).flatMap(([, model]) =>

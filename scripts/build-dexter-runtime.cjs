@@ -16,9 +16,9 @@ const ENGINE_PACKS = {
   url: 'https://github.com/oceaster/e-app/releases/download/dexter-engine-98a74c97ea-cu1291-1/engine-packs.json',
   sha256: 'eb872039974f29018b6d83f27f0cd49939b8a7482a92037f48576fb9abb869d4',
 };
-// Ultra Max's own engine: upstream llama.cpp, newer than the Dory fork (scripts/build-dexter-engine.cjs).
+// Pro's own engine: upstream llama.cpp, newer than the Dory fork (scripts/build-dexter-engine.cjs).
 // Its packs are all downloaded, the CPU one included, so the installer carries one engine.
-const ULTRA_MAX_PACKS = {
+const PRO_PACKS = {
   url: 'https://github.com/oceaster/e-app/releases/download/dexter-engine-77e37107f8-cu1291-1/engine-packs.json',
   sha256: 'c2755cca7955b3e0588cc6ac5151b4907e594160332626b1f6bb82ab24fbb0b1',
 };
@@ -28,7 +28,7 @@ const DEEPSEEK_PACKS = {
 };
 const modelRevision = 'df53755cb8741843af8e019e088819fbef17e29b';
 const modelSource = 'https://huggingface.co/nvidia/NVIDIA-Nemotron-Labs-Dory1.0-4B-GGUF/resolve/' + modelRevision + '/';
-const ultraMaxSource = 'https://huggingface.co/OS-Software/Qwen4-35B-A3B-Uncensored-Heretic-v3-GGUF/resolve/a31d2884817f3a887bf3df014d9ac4106a287b18/';
+const proSource = 'https://huggingface.co/OS-Software/Qwen4-35B-A3B-Uncensored-Heretic-v3-GGUF/resolve/a31d2884817f3a887bf3df014d9ac4106a287b18/';
 const qwenModels = {
   'm2-q4': {
     name: 'm2-q4.bin',
@@ -57,18 +57,18 @@ const qwenModels = {
   },
   'm4-q4': {
     name: 'm4-q4-00001-of-00002.gguf',
-    url: ultraMaxSource + 'Qwen4-35B-A3B-Uncensored-Heretic-v3-UD-Q4_K_XL-00001-of-00002.gguf',
+    url: proSource + 'Qwen4-35B-A3B-Uncensored-Heretic-v3-UD-Q4_K_XL-00001-of-00002.gguf',
     sha256: '527d0266c8b935641a1b0980345493968fd27f6e965b02260b4616108912f702',
     size: 24719106144,
     companions: [{
       name: 'm4-q4-00002-of-00002.gguf',
-      url: ultraMaxSource + 'Qwen4-35B-A3B-Uncensored-Heretic-v3-UD-Q4_K_XL-00002-of-00002.gguf',
+      url: proSource + 'Qwen4-35B-A3B-Uncensored-Heretic-v3-UD-Q4_K_XL-00002-of-00002.gguf',
       sha256: '419b93856e79a6f2338160d98d3b6b75042c57786af92c3010405b7b808dc4b4',
       size: 11520258240,
     }],
     vision: {
       name: 'm4-v.bin',
-      url: ultraMaxSource + 'mmproj-Qwen4-35B-A3B-BF16.gguf',
+      url: proSource + 'mmproj-Qwen4-35B-A3B-BF16.gguf',
       sha256: 'db3ccef727493272bd338ca87a3e186caaf5fe442118de1c561f7e07ac15a70e',
       size: 902822144,
     },
@@ -125,8 +125,8 @@ async function main() {
     platforms[variant] = { files: pack.files.map(({ name, size, sha256: hash, url }) =>
       bundled ? { name, size, sha256: hash, bundled: true } : { name, size, sha256: hash, url }) };
   }
-  const ultra = JSON.parse(await fetchBytes(ULTRA_MAX_PACKS.url, ULTRA_MAX_PACKS.sha256));
-  const ultraPlatforms = Object.fromEntries(Object.entries(ultra.packs).filter(([variant]) => variant.startsWith(prefix))
+  const pro = JSON.parse(await fetchBytes(PRO_PACKS.url, PRO_PACKS.sha256));
+  const proPlatforms = Object.fromEntries(Object.entries(pro.packs).filter(([variant]) => variant.startsWith(prefix))
     .map(([variant, pack]) => [variant, { files: pack.files.map(({ name, size, sha256: hash, url }) => ({ name, size, sha256: hash, url })) }]));
   const deepseek = JSON.parse(await fetchBytes(DEEPSEEK_PACKS.url, DEEPSEEK_PACKS.sha256));
   if (deepseek.engine !== '3ea58b123c87a5a9f414fd9cd7476092655e6b8f') throw Error('Unexpected DeepSeek engine revision');
@@ -141,7 +141,7 @@ async function main() {
     const shards = model.shards.map((shard, i) => ({ ...shard,
       name: `${id}-${deepseekCatalog.revision.slice(0, 12)}-${String(i + 1).padStart(5, '0')}-of-${String(model.shards.length).padStart(5, '0')}.gguf`,
     }));
-    deepseekModels[key] = { ...shards[0], companions: shards.slice(1) };
+    deepseekModels[key] = { ...shards[0], companions: shards.slice(1), vision: deepseekCatalog.vision };
     deepseekTiers[tier] = { id, key, minimumBytes: model.minimumCombinedMemoryGiB * 1e9 };
   }
   const notices = path.join(output, 'notices');
@@ -150,8 +150,9 @@ async function main() {
     fetchFile(modelSource + 'README.md', path.join(notices, 'NOTICE-MODEL.md')),
     fetchFile('https://raw.githubusercontent.com/OpenMDW/OpenMDW/refs/heads/main/1.1/LICENSE.OpenMDW-1.1', path.join(notices, 'NOTICE-LICENSE.txt')),
     fetchFile('https://www.apache.org/licenses/LICENSE-2.0.txt', path.join(notices, 'NOTICE-QWEN-LICENSE.txt')),
-    fetchFile(ultraMaxSource + 'NOTICE.txt', path.join(notices, 'NOTICE-ULTRA-MAX.txt')),
+    fetchFile(proSource + 'NOTICE.txt', path.join(notices, 'NOTICE-PRO.txt')),
     fetchFile(`https://huggingface.co/${deepseekCatalog.repository}/resolve/${deepseekCatalog.revision}/README.md`, path.join(notices, 'NOTICE-DEEPSEEK.txt')),
+    fetchFile('https://huggingface.co/deepseek-ai/DeepSeek-V4.1-Flash-1214/resolve/1589ebaad349c28fa53ee02584ff0b48c1728522/LICENSE', path.join(notices, 'NOTICE-DEEPSEEK-LICENSE.txt')),
   ]);
   const manifest = {
     engine: {
@@ -161,7 +162,7 @@ async function main() {
     },
     // A model named here runs on its own engine instead of the one above.
     modelEngines: {
-      'm4-q4': { version: ultra.release.replace(/^dexter-engine-/, ''), build: ultra.engine, platforms: ultraPlatforms },
+      'm4-q4': { version: pro.release.replace(/^dexter-engine-/, ''), build: pro.engine, platforms: proPlatforms },
       ...Object.fromEntries(Object.keys(deepseekModels).map(key => [key, { version: deepseek.release.replace(/^dexter-engine-/, ''), build: deepseek.engine, family: 'deepseek41', overrides: null, platforms: deepseekPlatforms }])),
     },
     deepseekTiers,
@@ -181,9 +182,9 @@ async function main() {
   if (!store.inventory().q3 || store.engineInfo('cpu').variant !== cpu[0]) {
     throw Error('The runtime package is missing its model or CPU pack.');
   }
-  const ultraStore = new Store({ dir: output, bundledRoot: output, ids: { ...require('../desktop/local-ai/src/config.cjs').ids, model: 'm4' },
+  const proStore = new Store({ dir: output, bundledRoot: output, ids: { ...require('../desktop/local-ai/src/config.cjs').ids, model: 'm4' },
     manifest: { engine: { ...manifest.modelEngines['m4-q4'], family: 'qwen4exp', overrides: null }, models: { 'm4-q4': manifest.models['m4-q4'] } } });
-  if (!ultraStore.inventory().q4 || ultraStore.engineInfo('cpu').variant !== cpu[0]) throw Error('Ultra Max is missing his model or CPU pack.');
+  if (!proStore.inventory().q4 || proStore.engineInfo('cpu').variant !== cpu[0]) throw Error('Pro is missing its model or CPU pack.');
   fs.writeFileSync(path.join(output, 'manifest.json'), JSON.stringify(manifest, null, 2) + '\n');
   console.log('Dexter runtime: bundled ' + cpu[0] + '; offered ' + mine.filter(([, p]) => p.backend !== 'cpu').map(([v]) => v).join(', '));
 }

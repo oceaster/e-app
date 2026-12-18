@@ -12,7 +12,7 @@
 //  * The engine is NVIDIA's Dory fork of llama.cpp at one commit. Upstream has no Dory yet: its
 //    support is ggml-org/llama.cpp#30306, by the fork's author, open and awaiting review. When it
 //    merges, ENGINE moves to an upstream commit and nothing else here changes.
-//  * Ultra Max runs on upstream llama.cpp at its own commit: his file uses the merged qwen4exp
+//  * Pro runs on upstream llama.cpp at its own commit: his file uses the merged qwen4exp
 //    tensors and the qwen4 tokenizer, which are newer than the Dory fork. Once upstream has Dory,
 //    one pin serves every model again.
 //  * CUDA is the toolkit's 12.9.1 redistributable archives, each checked against NVIDIA's own

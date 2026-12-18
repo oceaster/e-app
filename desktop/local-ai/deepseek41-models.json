@@ -1,6 +1,13 @@
 {
   "repository": "unsloth/DeepSeek-V4.1-Flash-1214-GGUF",
   "revision": "d84dcdef7b153330554f89c54070152486b12b8f",
+  "vision": {
+    "name": "v5-9-d3db8c80ef06a912.gguf",
+    "url": "https://huggingface.co/unsloth/DeepSeek-V4.1-Flash-1214-GGUF/resolve/d84dcdef7b153330554f89c54070152486b12b8f/mmproj-F16.gguf",
+    "sha256": "d3db8c80ef06a912622e9560d4a72e68f226a4c08e0c4779d475fbb001d7b24e",
+    "size": 971004064,
+    "sharedWith": ["m5", "m6", "m7", "m8", "m9"]
+  },
   "models": {
     "ultra-nano": {
       "quantization": "UD-IQ1_S",

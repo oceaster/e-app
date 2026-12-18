@@ -40,10 +40,28 @@ test('disk-backed DeepSeek fits combined RAM and CUDA memory without charging th
   assert.equal(args[args.indexOf('--override-tensor') + 1], 'per_layer_token_embd.weight=CPU');
   assert.ok(args.includes('--moe-cache-fit'));
   assert.equal(args[args.indexOf('-ngl') + 1], 'auto');
+  assert.ok(!args.includes('--tensor-split'), 'explicit tensor splits prevent the engine fitting memory');
   assert.equal(planTier(0, hw, config, catalog).ok, false);
   assert.equal(planTier(3, { ...hw, ramFree: 32 * GiB }, config, catalog).ok, false);
   const cpu = planTier(0, { ...hw, ramFree: 126 * GiB }, config, catalog);
   assert.ok(buildServerArgs(cpu, { port: 1, apiKey: 'k', cfg: config, overrides: null }).includes('--no-repack'));
+});
+
+test('dense models that exceed device memory use automatic partial GPU placement', () => {
+  const config = { ...cfg, partialOffload: { maxContext: 32768 },
+    quant: { cpu: ['q4'], t1: ['q4'], t2: ['q4'], t3: ['q4'] },
+    memory: { ...cfg.memory, spillFraction: 0 } };
+  const hw = { ramTotal: 64 * GiB, ramFree: 48 * GiB, cpu: { logical: 16 }, gpus: [
+    { index: 0, backend: 'cuda', name: 'GPU 0', totalBytes: 8 * GiB, freeBytes: 7 * GiB, freeKnown: true },
+    { index: 1, backend: 'cuda', name: 'GPU 1', totalBytes: 12 * GiB, freeBytes: 10 * GiB, freeKnown: true },
+  ] };
+  const plan = planTier(3, hw, config, { q4: { bytes: 17984872928 } });
+  assert.equal(plan.ok, true);
+  assert.equal(plan.partialOffload, true);
+  assert.deepEqual(plan.gpus.sort(), [0, 1]);
+  const args = buildServerArgs(plan, { port: 1, apiKey: 'k', cfg: config, overrides: null });
+  assert.equal(args[args.indexOf('-ngl') + 1], 'auto');
+  assert.ok(!args.includes('--tensor-split'));
 });
 
 test('cohost reservations share unified memory and preserve independent device budgets', () => {
