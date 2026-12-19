@@ -1,1 +1,1 @@
-Dexter's models now share this desktop by themselves, so the hosting mode setting is gone. A model on its own runs at its full size. When you switch between two, they shorten how much conversation they hold so both can stay loaded, and a long conversation gets its full length back.
+Switching Dexter to a large model no longer fails while that model is still loading.

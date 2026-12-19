@@ -219,6 +219,16 @@ function createDexterLink({ engine, models = {}, artifacts = {}, server, socket,
   // Models loaded with a shorter conversation than they hold alone, and how long that one is. The
   // server is told the full length: a conversation that outgrows the loaded one reloads it.
   const trimmed = new Map();
+  // Counts model starts. While one runs, its memory reads as taken by a stranger, so what a check
+  // then says about the room on this desktop is wrong.
+  let starting = 0;
+  let starts = 0;
+  async function startEngine(local, tier, options) {
+    starting += 1;
+    starts += 1;
+    try { return await local.start(tier, options); }
+    finally { starting -= 1; }
+  }
   const lastNeed = new Map();
   // Free system memory when nothing was loaded. Mapped weights do not show up in a later reading.
   let ramBudget = null;
@@ -329,6 +339,8 @@ function createDexterLink({ engine, models = {}, artifacts = {}, server, socket,
   function refresh() {
     if (refreshing) return refreshing;
     refreshing = (async () => {
+      const before = starts;
+      const disturbed = starting > 0;
       const snapshot = await hardware(true) ?? await engine.planningHardware?.();
       for (const [modelId, local] of engines) {
         if (modelId === downloadingModel) continue;
@@ -338,6 +350,8 @@ function createDexterLink({ engine, models = {}, artifacts = {}, server, socket,
           const bytes = await local.modelDownloadBytes(quant(modelId));
           const disk = await local.modelDownloadInfo?.(quant(modelId));
           if (modelId === downloadingModel) continue;
+          // It is loading, or could run before another began to: that has not changed.
+          if ((disturbed || starts !== before) && bytes === 0 && modelState(modelId).state === 'ready') continue;
           windows.set(modelId, installed[0]?.contextTokens);
           states.set(modelId, {
             state: local.endpoint() || (installed.length && bytes === 0) ? 'ready'
@@ -442,7 +456,7 @@ function createDexterLink({ engine, models = {}, artifacts = {}, server, socket,
     for (const plan of [...installed, ...fetchable]) {
       try {
         if (fetchable.includes(plan)) await local.install(plan.tier, { signal });
-        await local.start(plan.tier, { signal, installedOnly: true });
+        await startEngine(local, plan.tier, { signal, installedOnly: true });
         signal.throwIfAborted();
         const status = local.status();
         local.note?.(`dexter: running tier ${status.tier} on ${status.placement || 'the CPU'}, ${status.contextTokens} tokens of context`);
@@ -499,7 +513,7 @@ function createDexterLink({ engine, models = {}, artifacts = {}, server, socket,
     for (const hostingPlan of found.plans) {
       signal.throwIfAborted();
       try {
-        await local.start(hostingPlan.plan.tier, { signal, installedOnly: true, hostingPlan, hostingHardware: () => hardware(false) });
+        await startEngine(local, hostingPlan.plan.tier, { signal, installedOnly: true, hostingPlan, hostingHardware: () => hardware(false) });
         signal.throwIfAborted();
         if (local.endpoint()) {
           // An engine that had to start even shorter than planned would only do so again.

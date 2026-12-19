@@ -424,6 +424,31 @@ test('two models trim their conversations to share, and a longer one gets its le
   } finally { await desk.close(); }
 });
 
+test('a model stays on offer while it loads, though its own memory then looks taken', async () => {
+  let finish;
+  const desk = await sharedDesktop({ nano: 4, pro: 9 }, 10);
+  try {
+    const { engines, ws } = desk;
+    const { start, capabilities } = engines.pro;
+    engines.pro.start = async (...args) => {
+      engines.pro.capabilities = async () => ({ tiers: [] });
+      await new Promise(resolve => { finish = resolve; });
+      engines.pro.capabilities = capabilities;
+      return start(...args);
+    };
+    const reply = turn(ws, 'large', 'pro');
+    await until(() => finish);
+    const states = () => ws.sent.filter(m => m.type === 'state');
+    const before = states().length;
+    ws.emit('open');
+    await until(() => states().length > before + 1);
+    await new Promise(resolve => setTimeout(resolve, 60));
+    assert.deepEqual([...new Set(states().slice(before).map(m => m.models.pro.state))], ['ready']);
+    finish();
+    assert.equal((await reply).type, 'done');
+  } finally { finish?.(); await desk.close(); }
+});
+
 test('a device without the model reports missing; with it, it streams the engine\'s payloads back', async () => {
   const delta = JSON.stringify({ choices: [{ delta: { content: 'Hi' } }] });
   const engine = await localEngine([delta, '[DONE]']);
