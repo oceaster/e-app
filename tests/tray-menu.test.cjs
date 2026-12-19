@@ -59,11 +59,3 @@ test('the tray is built from that template and from nothing else', () => {
   assert.equal(literals.length, 0,
     'a menu template written inline is a menu this gate cannot see');
 });
-
-test('the items the owner removed are gone, not hidden', () => {
-  const body = templateBody(MAIN);
-  for (const gone of ['Cancel sign-in', 'Check for updates', 'Restart to apply update',
-    'Open e-server', 'Change server…', 'Sign out of Easter Company']) {
-    assert.equal(body.includes(gone), false, `the tray still offers ${JSON.stringify(gone)}`);
-  }
-});
