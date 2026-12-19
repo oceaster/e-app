@@ -116,6 +116,8 @@ function gpuRoom(cfg, gpu) {
   return Math.max(0, ceiling - headroom);
 }
 
+const fitTargetMiB = (cfg, gpu) => Math.max(1024, Math.ceil((cfg.gpu.overheadBytes + (gpu.display ? cfg.gpu.displayHeadroomBytes : 0)) / MiB));
+
 /** System RAM the engine may spend. On unified memory this is the SAME pool the GPU draws on. */
 function ramRoom(cfg, hw, fraction) {
   const cap = hw.ramTotal * (fraction == null ? 1 : fraction);
@@ -486,6 +488,7 @@ function partialGpuPlan(tier, hw, cfg, inv) {
     // A user-specified split prevents llama.cpp's automatic memory fit from running.
     tensorSplit: null,
     unified: false, displayGpus: picks.filter(row => row.gpu.display).map(row => row.gpu.index),
+    fitTargets: picks.map(row => fitTargetMiB(cfg, row.gpu)),
     skippedGpus: [], rejectedQuants: [], partialOffload: true,
     memoryAllocation: { ram, devices: picks.map(row => ({ index: row.gpu.index, backend: row.gpu.backend, bytes: row.room })) },
     estimate: estimateOf(cfg, { weights: chosen.weights, room, kv: chosen, loops: cfg.loops[tier] }),
@@ -516,6 +519,7 @@ function deepseekPlan(tier, hw, cfg, inv) {
     threads: Math.max(1, Math.floor(hw.cpu.logical * 0.5)), priority: 'normal', nkvo: false,
     tensorSplit: null,
     unified: false, displayGpus: picks.filter(row => row.gpu.display).map(row => row.gpu.index),
+    fitTargets: picks.map(row => fitTargetMiB(cfg, row.gpu)),
     skippedGpus: [], rejectedQuants: [], diskBacked: true,
     // The engine dynamically expands its cache. Reserve the whole available pool for hosting.
     memoryAllocation: { ram, devices: picks.map(row => ({ index: row.gpu.index, backend: row.gpu.backend, bytes: row.room })) },
@@ -602,6 +606,7 @@ function buildServerArgs(plan, { port, apiKey, cfg, overrides } = {}) {
   if (cfg.server.swaFull) args.push('--swa-full');
   if (cfg.server.modelName) args.push('--alias', cfg.server.modelName);
   if (plan.tensorSplit) args.push('--tensor-split', plan.tensorSplit.join(','));
+  if (plan.fitTargets?.length) args.push('--fit-target', plan.fitTargets.join(','));
   if (plan.nkvo) args.push('-nkvo');
   // A large batch reads a long conversation about three times faster when the experts are in RAM.
   if (plan.expertSplit) args.push('--n-cpu-moe', '999', '-b', String(plan.expertSplit.batch), '-ub', String(plan.expertSplit.batch));

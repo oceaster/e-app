@@ -339,6 +339,9 @@ function render(tokens, map, keyMap = new Map(), keyIndexes = new Set()) {
     const token = tokens[i];
     // A template's opening brace is already part of the `${` chunk; its closing brace is not.
     if (token.tpl === 'open') continue;
+    // It never opened anything on the stack, so it must not close anything either: popping here ended
+    // the enclosing object early and renamed every later key that shared a top-level name.
+    if (token.tpl === 'close') { emit(token.v); continue; }
     if (token.t === 'punct') {
       if (token.v === '{') stack.push(opensObject(tokens, i) ? 'object' : 'block');
       else if (token.v === '[') stack.push('array');
@@ -353,9 +356,9 @@ function render(tokens, map, keyMap = new Map(), keyIndexes = new Set()) {
     const prev = tokens[i - 1];
     const next = tokens[i + 1];
     const before = tokens[i - 2];
-    // `.` is a property access — unless it is the tail of a spread (`...name`) or of `?.`.
+    // `.` and `?.` are property accesses; the tail of a spread (`...name`) is not.
     const member = prev && prev.t === 'punct' && prev.v === '.'
-      && !(before && before.t === 'punct' && (before.v === '.' || before.v === '?'));
+      && !(before && before.t === 'punct' && before.v === '.');
     if (member) { emit(token.v); continue; }
     const inObject = stack.length && stack[stack.length - 1] === 'object';
     const atItemStart = prev && prev.t === 'punct' && (prev.v === '{' || prev.v === ',');
@@ -551,4 +554,4 @@ function main() {
 
 if (require.main === module) main();
 
-module.exports = { build, renderModule, lex, comments, mangle, topLevelNames, exportKeys, MODULES, BUNDLE };
+module.exports = { build, renderModule, lex, render, comments, mangle, topLevelNames, exportKeys, MODULES, BUNDLE };

@@ -24,7 +24,7 @@ const PRO_PACKS = {
 };
 const DEEPSEEK_PACKS = {
   url: 'https://github.com/oceaster/e-app/releases/download/dexter-engine-3ea58b123c-cu1291-1/engine-packs.json',
-  sha256: process.env.E_APP_DEEPSEEK_ENGINE_PACKS_SHA256,
+  sha256: 'ebf596a3a884e0d23d33a57419af3a56fe16dd36314c797ecc1a65287a6184df',
 };
 const modelRevision = 'df53755cb8741843af8e019e088819fbef17e29b';
 const modelSource = 'https://huggingface.co/nvidia/NVIDIA-Nemotron-Labs-Dory1.0-4B-GGUF/resolve/' + modelRevision + '/';
@@ -109,7 +109,6 @@ async function fetchFile(url, dest) {
 }
 
 async function main() {
-  if (!/^[a-f0-9]{64}$/.test(DEEPSEEK_PACKS.sha256 || '')) throw Error('DeepSeek engine packs require the published manifest SHA256');
   const published = JSON.parse(await fetchBytes(ENGINE_PACKS.url, ENGINE_PACKS.sha256));
   const mine = Object.entries(published.packs).filter(([variant]) => variant.startsWith(prefix));
   const cpu = mine.find(([, pack]) => pack.backend === 'cpu');

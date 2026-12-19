@@ -443,7 +443,13 @@ class Store extends EventEmitter {
   async ensureVision(quant, { signal } = {}) {
     const vision = this.manifest.models[this.modelKey(quant)]?.vision;
     if (!vision) return null;
-    if (!this.modelShardInstalled(vision)) await this.fetchShard(vision, { signal });
+    if (!this.modelShardInstalled(vision)) {
+      const dir = path.join(this.dir, 'm');
+      fs.mkdirSync(dir, { recursive: true });
+      const disk = fs.statfsSync(dir);
+      if (vision.size - this.modelShardProgress(vision) > disk.bavail * disk.bsize - 10 * 1024 ** 3) throw Error('E_DISK: free up disk space to download image support');
+      await this.fetchShard(vision, { signal });
+    }
     return this.visionPath(quant);
   }
 

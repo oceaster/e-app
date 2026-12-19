@@ -238,6 +238,24 @@ test('the dist answers the SAME tiers as the sources on every synthetic machine'
   }
 });
 
+// e-app 1.5.27 shipped a planner whose `expertSplit` key was renamed after a template in the same
+// object, so the engine never got `--n-cpu-moe` and Pro ran out of graphics memory on every launch.
+test('a property keeps its name when a top-level function shares it', () => {
+  const source = [
+    'function split() { return 1; }',
+    'function label(x) { return `<${x}>`; }',
+    'const plan = (cfg) => {',
+    '  return { where: `${label(1)} + RAM`, other: null, split: { on: cfg?.split ? split() : 0 }, ...cfg.more };',
+    '};',
+    'module.exports = plan;',
+  ].join('\n');
+  const tokens = build.lex(source);
+  const module = { exports: null };
+  new Function('module', build.render(tokens, build.mangle(tokens)))(module);
+  assert.deepStrictEqual(module.exports({ split: true, more: { b: 2 } }),
+    { where: '<1> + RAM', other: null, split: { on: 1 }, b: 2 });
+});
+
 test('the app loads the dist; the build runs from npm scripts before every pack', () => {
   const main = read(path.join(ROOT, 'desktop', 'main.cjs'));
   // The app loads the engine through the one debug-aware resolver: the bundle in production.
