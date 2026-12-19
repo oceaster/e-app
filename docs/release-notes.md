@@ -1,1 +1,1 @@
-Dexter's Ultra-Max model starts on a graphics card again. It could run out of graphics memory and fall back to the much slower processor.
+Dexter now has nine models: Nano, Lite, Plus, Pro and five Ultra models based on DeepSeek V4.1 Flash. Models you already downloaded are kept. Ultra models need a lot of memory and 230 to 515 GB of disk space, and can be slow on home computers. Pro and Plus can use graphics cards and system memory together.
