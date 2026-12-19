@@ -607,10 +607,11 @@ function createDexterLink({ engine, models = {}, artifacts = {}, server, socket,
       const tools = Array.isArray(body?.tools) ? body.tools : [];
       let shown = false;
       let share = 1;
+      let least = 0;
       for (let attempt = 1; ; attempt += 1) {
         const need = contextNeeded(body?.messages, tools, effort, modelId.startsWith('ultra-'));
         lastNeed.set(modelId, need);
-        const endpoint = await acquire(modelId, signal, need);
+        const endpoint = await acquire(modelId, signal, Math.max(need, least));
         leased = true;
         const status = engines.get(modelId).status();
         const contextTokens = status.contextTokens || 4096;
@@ -629,7 +630,9 @@ function createDexterLink({ engine, models = {}, artifacts = {}, server, socket,
           // The next start must not repeat the one that died, whoever asks for it.
           const died = !error.tooLong && await crashed(modelId, endpoint, status.tier);
           if (shown || attempt === TURN_ATTEMPTS || !(died || error.tooLong)) throw error;
-          if (error.tooLong) share *= 0.7;
+          // A shortened model gets its full length back before anything is cut.
+          if (error.tooLong && trimmed.has(modelId)) least = trimmed.get(modelId);
+          else if (error.tooLong) share *= 0.7;
           log.error('[Dexter] starting the turn over:', modelId, died ? 'engine stopped' : 'too long');
           leases.delete(modelId);
           leased = false;
