@@ -511,7 +511,9 @@ function deepseekPlan(tier, hw, cfg, inv) {
   // on a larger window, leaving the engine's measured fit to choose cache placement.
   const minimum = cfg.ctx.min[tier];
   const extraGiB = Math.floor((room - cfg.diskBacked.minimumBytes) / GiB);
-  const context = Math.max(minimum, Math.min(cfg.ctx.target[tier], minimum * 2 ** Math.min(3, Math.floor(extraGiB / 8))));
+  // A length measured to fit at the published minimum is the least a graphics card plan offers.
+  const measured = picks.length ? cfg.diskBacked.contextTokens || 0 : 0;
+  const context = Math.max(minimum, measured, Math.min(cfg.ctx.target[tier], minimum * 2 ** Math.min(3, Math.floor(extraGiB / 8))));
   return {
     ok: true, tier, quant: 'q4', loops: 1, cache: 'per_loop', kvq: 'f16', ctx: context,
     backend: picks.length ? 'cuda' : 'cpu', gpus: picks.map(row => row.gpu.index),

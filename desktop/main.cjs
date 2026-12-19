@@ -1772,7 +1772,9 @@ ipcMain.handle('client:back-to-servers',async event=>{
    bundledRoot,wireIpc:false,debug:DEBUG_MODE,runtimeId:spec.id,
    onProgress:progress=>dexter?.progress(progress,modelId),
    config:{
-    ids:{model:spec.id},diskBacked:{minimumBytes:spec.minimumBytes},
+    ids:{model:spec.id},
+    // Ultra-Plus at 16k takes no more graphics memory than at 8k (measured 2026-12-19, RTX 3060 and 4060).
+    diskBacked:{minimumBytes:spec.minimumBytes,...(modelId==='ultra-plus'?{contextTokens:16384}:{})},
     loops:{0:1,1:1,2:1,3:1},ctx:{min:{0:8192,1:8192,2:8192,3:8192},target:{0:8192,1:16384,2:32768,3:65536}},
     server:{parallel:1,minContext:8192,modelName:'dexter',flashAttention:'auto'},
    },

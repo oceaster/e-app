@@ -34,6 +34,12 @@ test('disk-backed DeepSeek fits combined RAM and CUDA memory without charging th
   assert.equal(plan.ok, true);
   assert.equal(plan.backend, 'cuda');
   assert.deepEqual(plan.gpus.sort(), [0, 1]);
+  const ultra = { ...config, ctx: { ...cfg.ctx, min: { 0: 8192, 1: 8192, 2: 8192, 3: 8192 }, target: { 0: 8192, 1: 16384, 2: 32768, 3: 65536 } } };
+  const measured = { ...ultra, diskBacked: { ...ultra.diskBacked, contextTokens: 16384 } };
+  const tight = { ...hw, ramFree: 108 * GiB };
+  assert.equal(planTier(3, tight, ultra, catalog).ctx, 8192);
+  assert.equal(planTier(3, tight, measured, catalog).ctx, 16384, 'a measured length is offered at the published minimum');
+  assert.equal(planTier(0, { ...hw, ramFree: 126 * GiB }, measured, catalog).ctx, 8192, 'but not on the CPU alone');
   const args = buildServerArgs(plan, { port: 1, apiKey: 'k', cfg: config, overrides: null });
   assert.equal(args[args.indexOf('--load-mode') + 1], 'mmap');
   assert.equal(args[args.indexOf('--lazy-mode') + 1], 'on');
