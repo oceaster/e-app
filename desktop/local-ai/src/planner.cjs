@@ -611,9 +611,12 @@ function buildServerArgs(plan, { port, apiKey, cfg, overrides } = {}) {
   // A large batch reads a long conversation about three times faster when the experts are in RAM.
   if (plan.expertSplit) args.push('--n-cpu-moe', '999', '-b', String(plan.expertSplit.batch), '-ub', String(plan.expertSplit.batch));
   if (plan.diskBacked) {
-    args.push('--load-mode', 'mmap', '--lazy-mode', 'on', '--override-tensor', 'per_layer_token_embd.weight=CPU');
-    if (plan.backend === 'cpu') args.push('--no-repack');
-    else args.push('--moe-cache-fit');
+    // No --override-tensor on a graphics card: any override turns the engine's memory fit off, and it
+    // then tries to load the whole model there (measured 2026-12-18: 138 GB onto a 12 GB card).
+    // The experts stay in system memory and the fit places the rest.
+    args.push('--load-mode', 'mmap', '--lazy-mode', 'on');
+    if (plan.backend === 'cpu') args.push('--override-tensor', 'per_layer_token_embd.weight=CPU', '--no-repack');
+    else args.push('--cpu-moe');
   }
   if (plan.speculativeMtp) args.push('--spec-type', 'draft-mtp');
   return args;

@@ -37,8 +37,8 @@ test('disk-backed DeepSeek fits combined RAM and CUDA memory without charging th
   const args = buildServerArgs(plan, { port: 1, apiKey: 'k', cfg: config, overrides: null });
   assert.equal(args[args.indexOf('--load-mode') + 1], 'mmap');
   assert.equal(args[args.indexOf('--lazy-mode') + 1], 'on');
-  assert.equal(args[args.indexOf('--override-tensor') + 1], 'per_layer_token_embd.weight=CPU');
-  assert.ok(args.includes('--moe-cache-fit'));
+  assert.ok(args.includes('--cpu-moe'));
+  assert.ok(!args.includes('--override-tensor'), 'an override turns the memory fit off');
   assert.equal(args[args.indexOf('-ngl') + 1], 'auto');
   assert.ok(!args.includes('--tensor-split'), 'explicit tensor splits prevent the engine fitting memory');
   assert.equal(planTier(0, hw, config, catalog).ok, false);
