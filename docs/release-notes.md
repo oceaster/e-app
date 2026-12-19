@@ -1,1 +1,1 @@
-Dexter's models now share this desktop by themselves, so the hosting mode setting is gone. Each model runs at its full size. Models that fit together stay loaded, and an idle one makes way when another needs its room.
+Dexter's models now share this desktop by themselves, so the hosting mode setting is gone. A model on its own runs at its full size. When you switch between two, they shorten how much conversation they hold so both can stay loaded, and a long conversation gets its full length back.

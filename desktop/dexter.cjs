@@ -96,6 +96,15 @@ const size = messages => messages.reduce((sum, message) => sum + 8 + weight(mess
   + (message.reasoning_content ? tokens(message.reasoning_content) : 0)
   + (message.tool_calls ? tokens(JSON.stringify(message.tool_calls)) : 0), 0);
 
+/** The shortest context that holds a whole request, with its reply and thinking, cutting nothing. */
+function contextNeeded(messages, tools, effort, includeReasoning = false) {
+  const asked = size((Array.isArray(messages) ? messages : []).map(message => localMessage(message, includeReasoning)).filter(Boolean))
+    + (tools?.length ? tokens(JSON.stringify(tools)) : 0);
+  let context = 8192;
+  while (context < 262144 && context - thinkingTokens(effort, context) - replyTokens(context) - 512 < asked) context += 4096;
+  return context;
+}
+
 /** What one picture takes of a conversation at most (local-ai config `imageTokens`, and its markers). */
 const IMAGE_TOKENS = 1100;
 const isPicture = part => part?.type === 'image_url' && /^data:image\//.test(part.image_url?.url ?? '');
@@ -207,6 +216,10 @@ function createDexterLink({ engine, models = {}, artifacts = {}, server, socket,
   let reconcilePending = false;
   // When a model that would not start beside another may try that again. Until then it runs alone.
   const shareAfter = new Map();
+  // Models loaded with a shorter conversation than they hold alone, and how long that one is. The
+  // server is told the full length: a conversation that outgrows the loaded one reloads it.
+  const trimmed = new Map();
+  const lastNeed = new Map();
   // Free system memory when nothing was loaded. Mapped weights do not show up in a later reading.
   let ramBudget = null;
   let savingHosting = false;
@@ -271,7 +284,7 @@ function createDexterLink({ engine, models = {}, artifacts = {}, server, socket,
     if (state.state !== 'ready') return state;
     const local = engines.get(id);
     const loaded = !!local.endpoint();
-    const contextTokens = (loaded && local.status().contextTokens) || windows.get(id);
+    const contextTokens = (loaded && (trimmed.get(id) || local.status().contextTokens)) || windows.get(id);
     const images = loaded ? !!local.sees?.() : vision.get(id) === true;
     return { ...state, ...(loaded ? { loaded } : {}), ...(images ? { images } : {}), ...(contextTokens ? { contextTokens } : {}) };
   }
@@ -446,6 +459,7 @@ function createDexterLink({ engine, models = {}, artifacts = {}, server, socket,
   async function stopIdle(id) {
     await engines.get(id).stop();
     lastUsed.delete(id);
+    trimmed.delete(id);
     report();
   }
 
@@ -466,8 +480,8 @@ function createDexterLink({ engine, models = {}, artifacts = {}, server, socket,
     return whole && { ...whole, ramFree: Math.min(whole.ramFree, ramBudget ?? Infinity) };
   }
 
-  /** Start a model beside the loaded ones, at the size it would have alone. null when it cannot. */
-  async function share(id, signal) {
+  /** Start a model beside the loaded ones, long enough for `need` tokens. null when it cannot. */
+  async function share(id, signal, need) {
     const local = engines.get(id);
     const whole = await wholeDesktop();
     if (!whole || !local.hostingPlans || Date.now() < (shareAfter.get(id) || 0)) return null;
@@ -476,8 +490,9 @@ function createDexterLink({ engine, models = {}, artifacts = {}, server, socket,
     const loaded = [...engines].filter(([other, peer]) => other !== id && peer.endpoint())
       .sort(([a], [b]) => (lastUsed.get(b) || 0) - (lastUsed.get(a) || 0));
     const peers = await Promise.all(loaded.map(async ([other, peer]) =>
-      ({ id: other, local: peer, cost: await peer.hostingAllocation(), busy: leases.has(other) })));
-    const found = await arrange(local, best.tier, whole, peers);
+      ({ id: other, local: peer, cost: await peer.hostingAllocation(), busy: leases.has(other),
+        tier: peer.status().tier, need: lastNeed.get(other) })));
+    const found = await arrange(local, { tier: best.tier, need }, whole, peers);
     if (!found) return null;
     signal.throwIfAborted();
     for (const other of found.evict) await stopIdle(other);
@@ -487,6 +502,9 @@ function createDexterLink({ engine, models = {}, artifacts = {}, server, socket,
         await local.start(hostingPlan.plan.tier, { signal, installedOnly: true, hostingPlan, hostingHardware: () => hardware(false) });
         signal.throwIfAborted();
         if (local.endpoint()) {
+          // An engine that had to start even shorter than planned would only do so again.
+          const { plan, alone } = hostingPlan;
+          if (plan.ctx < alone && local.status().contextTokens >= plan.ctx) trimmed.set(id, alone);
           report();
           return local.endpoint();
         }
@@ -501,7 +519,7 @@ function createDexterLink({ engine, models = {}, artifacts = {}, server, socket,
 
   // The allocator owns starts, stops and lease creation. Streaming runs outside it, so a second
   // model can answer concurrently. Only an idle engine may be evicted to make room.
-  async function acquire(id, signal) {
+  async function acquire(id, signal, need = 0) {
     for (;;) {
       const result = await allocate(async () => {
         signal.throwIfAborted();
@@ -513,7 +531,11 @@ function createDexterLink({ engine, models = {}, artifacts = {}, server, socket,
         }
         await releaseGpus();
         const others = [...engines].some(([other, local]) => other !== id && local.endpoint());
-        let endpoint = others ? engines.get(id).endpoint() || await share(id, signal) : null;
+        if (trimmed.has(id) && engines.get(id).endpoint() && need > engines.get(id).status().contextTokens) await stopIdle(id);
+        // A trimmed model with the desktop to itself stays as it is until a conversation outgrows it.
+        let endpoint = others || trimmed.has(id) ? engines.get(id).endpoint() : null;
+        if (!endpoint) trimmed.delete(id);
+        if (!endpoint && others) endpoint = await share(id, signal, need);
         if (!endpoint) {
           // It needs the desktop to itself. A model in the middle of a reply finishes first.
           if (leases.size) return { waiting: waitForRelease(signal) };
@@ -586,7 +608,9 @@ function createDexterLink({ engine, models = {}, artifacts = {}, server, socket,
       let shown = false;
       let share = 1;
       for (let attempt = 1; ; attempt += 1) {
-        const endpoint = await acquire(modelId, signal);
+        const need = contextNeeded(body?.messages, tools, effort, modelId.startsWith('ultra-'));
+        lastNeed.set(modelId, need);
+        const endpoint = await acquire(modelId, signal, need);
         leased = true;
         const status = engines.get(modelId).status();
         const contextTokens = status.contextTokens || 4096;
@@ -632,7 +656,7 @@ function createDexterLink({ engine, models = {}, artifacts = {}, server, socket,
   function expect(modelId) {
     if (running.size || !enabled(modelId) || modelState(modelId).state !== 'ready' || engines.get(modelId).endpoint()) return;
     const signal = lifecycle.signal;
-    void acquire(modelId, signal).then(() => { leases.delete(modelId); wake(); })
+    void acquire(modelId, signal, lastNeed.get(modelId)).then(() => { leases.delete(modelId); wake(); })
       .catch(error => { if (!signal.aborted) log.error('[Dexter] early load:', modelId, error.name); });
   }
 
@@ -801,6 +825,8 @@ function createDexterLink({ engine, models = {}, artifacts = {}, server, socket,
           await local.removeModel(quant(modelId));
           vision.delete(modelId);
           shareAfter.delete(modelId);
+          trimmed.delete(modelId);
+          lastNeed.delete(modelId);
           lastUsed.delete(modelId);
         });
         if (hosting.selected?.includes(modelId)) {

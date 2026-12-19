@@ -578,29 +578,35 @@ function reserveHosting(hw, cost, cfg) {
 }
 
 /**
- * Where a tier fits in `hw`, what the loaded models leave free, without being any worse than the
- * plan it gets from the `whole` desktop. Sharing never shortens the conversation, picks a smaller
- * file or moves work off the cards; a model that would need that has to run alone.
+ * Where a tier fits in `hw`, what the loaded models leave free, next to the plan it gets from the
+ * `whole` desktop. Only the conversation may be shorter: never below `floor`, nor below
+ * what `need` tokens ask for with room to grow. It never takes a smaller file or moves work off
+ * the cards. `slim` asks for the smallest such plan instead of the largest. Each result says the
+ * length it would have alone.
  */
-function sharePlans(tier, hw, whole, cfg, inv, limit = plan => plan) {
+function sharePlans(tier, hw, whole, cfg, inv, { limit = plan => plan, floor = Infinity, need = 0, slim = false } = {}) {
   const alone = limit(planTier(tier, whole, cfg, inv));
-  // A disk-backed model uses every byte it is given as cache, so it never shares.
-  if (!alone.ok || alone.diskBacked) return [];
-  const asGood = plan => plan.ok && plan.quant === alone.quant && plan.ctx >= alone.ctx && plan.loops >= alone.loops
+  // A disk-backed model uses every byte it is given as cache, and a partly offloaded one is slower the
+  // less of a card it gets. Neither shares.
+  if (!alone.ok || alone.diskBacked || alone.partialOffload) return [];
+  const least = Math.min(alone.ctx, Math.max(floor, need && Math.ceil(need * 1.25 / 1024) * 1024));
+  const sized = !slim ? cfg : { ...cfg, ctx: { ...cfg.ctx,
+    target: Object.fromEntries(Object.entries(cfg.ctx.target).map(([rung, ctx]) => [rung, Math.min(ctx, least)])) } };
+  const asGood = plan => plan.ok && plan.quant === alone.quant && plan.ctx >= least && plan.loops >= alone.loops
     && plan.kvq === alone.kvq && plan.cache === alone.cache && (plan.backend !== 'cpu' || alone.backend === 'cpu')
-    && (!plan.nkvo || alone.nkvo) && (!plan.partialOffload || (alone.partialOffload && plan.gpus.length >= alone.gpus.length)) && (!plan.expertSplit || !!alone.expertSplit);
+    && (!plan.nkvo || alone.nkvo) && !plan.partialOffload && (!plan.expertSplit || !!alone.expertSplit);
   const seen = new Set();
   const found = [];
   for (const gpus of [hw.gpus, ...hw.gpus.map(gpu => [gpu]), []]) {
-    const row = limit(planTier(tier, { ...hw, gpus }, cfg, inv));
+    const row = limit(planTier(tier, { ...hw, gpus }, sized, inv));
     const key = row.ok && row.backend + ':' + row.gpus.join(',');
     if (!asGood(row) || seen.has(key)) continue;
     seen.add(key);
     const plan = { ...row, sharedMemory: gpus.some(gpu => gpu.unified && gpu.backend === row.backend && row.gpus.includes(gpu.index)) };
     const cost = hostingCost(plan, cfg, inv);
-    if (reserveHosting(hw, cost, cfg)) found.push({ plan, cost });
+    if (reserveHosting(hw, cost, cfg)) found.push({ plan, cost, alone: alone.ctx });
   }
-  return found;
+  return found.sort((a, b) => b.plan.ctx - a.plan.ctx);
 }
 
 /* ---------------------------------- Launch arguments --------------------------------------- */

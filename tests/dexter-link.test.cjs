@@ -378,6 +378,52 @@ test('making room unloads only what is in the way, and waits for a reply instead
   } finally { await desk.close(); }
 });
 
+test('two models trim their conversations to share, and a longer one gets its length back', async () => {
+  // Each takes 2 units and one more per 16k of conversation; alone, either fills all ten.
+  const K = 1024, full = 128 * K;
+  const desk = await sharedDesktop({ nano: 2, pro: 2 }, 10);
+  try {
+    const { engines, ws, link } = desk;
+    const cost = ctx => ({ ram: 2 + ctx / (16 * K), devices: [] });
+    for (const engine of Object.values(engines)) {
+      let ctx = full;
+      const start = engine.start;
+      engine.start = async (tier, options) => { ctx = options.hostingPlan?.plan.ctx ?? full; return start(tier); };
+      engine.status = () => ({ contextTokens: ctx, tier: engine.running, placement: '' });
+      engine.hostingAllocation = async () => engine.endpoint() ? cost(ctx) : null;
+      engine.hostingPlans = async (hw, { floor, need = 0, slim }) => {
+        const least = Math.min(full, Math.max(floor, need));
+        const most = Math.min(full, (hw.ramFree - 2) * 16 * K);
+        if (most < least) return [];
+        const plan = { tier: 1, ctx: slim ? least : most };
+        return [{ plan, cost: cost(plan.ctx), alone: full }];
+      };
+    }
+    const probe = async () => ({ ramTotal: 10, gpus: [], ramFree: 10 - Object.values(engines)
+      .reduce((used, engine) => used + (engine.endpoint() ? cost(engine.status().contextTokens).ram : 0), 0) });
+    for (const engine of Object.values(engines)) engine.probeHostingHardware = probe;
+    const lengths = () => desk.loaded().map(id => [id, engines[id].status().contextTokens / K]);
+
+    await turn(ws, 'one');
+    assert.deepEqual(lengths(), [['nano', 128]], 'alone it has everything');
+    await turn(ws, 'two', 'pro');
+    assert.deepEqual(lengths(), [['pro', 64]], 'Pro leaves room for Nano to come back');
+    assert.equal(ws.sent.filter(m => m.type === 'state').at(-1).models.pro.contextTokens, full, 'the server still sees the full length');
+    await turn(ws, 'three');
+    assert.deepEqual(lengths(), [['nano', 32], ['pro', 64]]);
+    const starts = engines.nano.started.length;
+    await turn(ws, 'four');
+    await turn(ws, 'five', 'pro');
+    assert.equal(engines.nano.started.length, starts, 'neither is loaded again');
+
+    const long = [{ role: 'user', content: 'x'.repeat(3 * 90 * K) }];
+    ws.emit('message', { data: JSON.stringify({ type: 'complete', id: 'long', modelId: 'pro', body: { messages: long } }) });
+    await until(() => ws.sent.some(m => m.type === 'done' && m.id === 'long'));
+    assert.deepEqual(lengths(), [['pro', 128]]);
+    assert.equal(desk.servers.pro.seen.at(-1).messages[0].content.length, long[0].content.length, 'nothing was cut');
+  } finally { await desk.close(); }
+});
+
 test('a device without the model reports missing; with it, it streams the engine\'s payloads back', async () => {
   const delta = JSON.stringify({ choices: [{ delta: { content: 'Hi' } }] });
   const engine = await localEngine([delta, '[DONE]']);

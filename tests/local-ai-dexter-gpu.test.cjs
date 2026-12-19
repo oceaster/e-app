@@ -32,7 +32,7 @@ test('the best rung on two NVIDIA cards is CUDA on the free 3060 alone, every la
   assert.strictEqual(argv[argv.indexOf('-ngl') + 1], '999');
 });
 
-test('a model beside another is the model it would be alone, or it does not share', () => {
+test('with no floor, a model beside another is the model it would be alone, or it does not share', () => {
   let shared = 0;
   for (const tier of [0, 1, 2, 3]) {
     const alone = planTier(tier, hw, cfg, inv);
@@ -56,4 +56,11 @@ test('a model beside another is the model it would be alone, or it does not shar
   const tight = { ...hw, gpus: hw.gpus.map(card => ({ ...card, freeBytes: 6 * GiB })) };
   assert.ok(planTier(2, tight, cfg, inv).ctx < full.ctx);
   assert.deepStrictEqual(sharePlans(2, tight, hw, cfg, inv), []);
+  // With a floor it shares at what is left, unless the conversation needs more.
+  const [trimmed] = sharePlans(2, tight, hw, cfg, inv, { floor: 8192 });
+  assert.ok(trimmed.plan.ctx >= 8192 && trimmed.plan.ctx < full.ctx && trimmed.plan.quant === full.quant);
+  assert.strictEqual(trimmed.alone, full.ctx);
+  assert.deepStrictEqual(sharePlans(2, tight, hw, cfg, inv, { floor: 8192, need: full.ctx }), []);
+  const [slim] = sharePlans(2, hw, hw, cfg, inv, { floor: 32768, slim: true });
+  assert.ok(slim.plan.ctx >= 32768 && slim.plan.ctx < 34000, String(slim.plan.ctx));
 });

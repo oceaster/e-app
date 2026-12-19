@@ -273,12 +273,12 @@ function createLocalAI({ app, ipcMain, BrowserWindow, config = {}, manifest, man
       if (!api.endpoint() || !runtime.plan) return null;
       return hostingCost(runtime.plan, cfg, (await getStore()).inventory());
     },
-    /** Where a tier can start beside others without being worse than alone (planner.cjs). */
-    async hostingPlans(hardware, { tier, whole }) {
+    /** Where a tier can start beside others (planner.cjs `sharePlans`). */
+    async hostingPlans(hardware, { tier, whole, floor, need, slim }) {
       const storeNow = await storeOrNull();
       if (!storeNow) return [];
       const inv = storeNow.inventory();
-      return sharePlans(tier, hardwareForPacks(hardware, storeNow), hardwareForPacks(whole, storeNow), cfg, inv, withinCap)
+      return sharePlans(tier, hardwareForPacks(hardware, storeNow), hardwareForPacks(whole, storeNow), cfg, inv, { limit: withinCap, floor, need, slim })
         .filter(({ plan }) => {
           try { return inv[plan.quant].installed && storeNow.engineInfo(plan.backend).installed; } catch { return false; }
         });

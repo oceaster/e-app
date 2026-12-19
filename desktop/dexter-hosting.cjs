@@ -10,31 +10,58 @@ function settings(value, engines) {
   return { selected, gpus };
 }
 
+/** How short a conversation may get so that models can share: the second only when the first is not enough. */
+const FLOORS = [65536, 32768];
+
+/** `fitTogether` at the first floor where no loaded model is left without room to come back. */
+async function arrange(...args) {
+  let best = null;
+  for (const floor of FLOORS) {
+    const found = await fitTogether(floor, ...args);
+    if (found && !found.lost) return found;
+    best ||= found;
+  }
+  return best;
+}
+
 /**
- * Where a model can start beside the loaded ones, and which idle ones must leave first. Every plan
- * is as good as the model would get alone: one that would have to shrink to share is not offered.
- * `peers` are { id, local, cost, busy }, the most recently used first; those are kept the longest.
- * null when it cannot share, even with every idle model gone.
+ * Where a model can start beside the loaded ones, and which idle ones must leave first. Both it and
+ * they may hold a shorter conversation than alone, down to `floor`. When one has to leave,
+ * the new model is sized so that it can come back beside it.
+ * `peers` are { id, local, cost, busy, tier, need }, the most recently used first; those are kept the
+ * longest. null when it cannot share, even with every idle model gone.
  */
-async function arrange(local, tier, whole, peers) {
-  const beside = async kept => {
+async function fitTogether(floor, local, { tier, need }, whole, peers) {
+  const left = kept => {
     let room = whole;
     for (const peer of kept) {
       room = peer.cost && peer.local.reserveHosting(room, peer.cost);
-      if (!room) return [];
+      if (!room) return null;
     }
-    return local.hostingPlans(room, { tier, whole });
+    return room;
   };
+  const plansIn = room => room ? local.hostingPlans(room, { tier, whole, floor, need }) : [];
   let kept = peers.filter(peer => peer.busy);
-  let plans = await beside(kept);
+  let plans = await plansIn(left(kept));
   if (!plans.length) return null;
   const evict = [];
   for (const peer of peers.filter(row => !row.busy)) {
-    const fitting = await beside([...kept, peer]);
+    const fitting = await plansIn(left([...kept, peer]));
     if (fitting.length) { kept = [...kept, peer]; plans = fitting; }
-    else evict.push(peer.id);
+    else evict.push(peer);
   }
-  return { plans, evict };
+  let returning = 0;
+  if (evict.length) {
+    const room = left(kept);
+    const peer = evict[0];
+    let best = [];
+    for (const { cost } of await peer.local.hostingPlans(room, { tier: peer.tier, whole, floor, need: peer.need, slim: true })) {
+      const fitting = await plansIn(peer.local.reserveHosting(room, cost));
+      if ((fitting[0]?.plan.ctx || 0) > (best[0]?.plan.ctx || 0)) best = fitting;
+    }
+    if (best.length) { plans = best; returning = 1; }
+  }
+  return { plans, evict: evict.map(peer => peer.id), lost: evict.length - returning };
 }
 
 async function measurements(engines, probe, { reclaim = false } = {}) {
@@ -59,4 +86,4 @@ async function measurements(engines, probe, { reclaim = false } = {}) {
   };
 }
 
-module.exports = { MODE, settings, arrange, measurements };
+module.exports = { MODE, FLOORS, settings, arrange, measurements };
