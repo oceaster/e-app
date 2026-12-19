@@ -39,7 +39,7 @@ const tokens = text => Math.ceil(Buffer.byteLength(text) / 3);
  * The latest turn is always kept: when it alone is too long, its oldest tool results go first.
  * Only a system message larger than the whole budget is shortened.
  */
-function promptMessages(messages, contextTokens, tools, includeReasoning = false) {
+function promptMessages(messages, contextTokens, tools, includeReasoning = false, share = 1) {
   const list = (Array.isArray(messages) ? messages : []).map(message => localMessage(message, includeReasoning)).filter(Boolean);
   const system = list[0]?.role === 'system' ? list.shift() : null;
   const turns = [];
@@ -55,7 +55,7 @@ function promptMessages(messages, contextTokens, tools, includeReasoning = false
     if (message.role === 'tool' && !turn.some(m => m.tool_calls?.some(call => call.id === message.tool_call_id))) continue;
     turn.push(message);
   }
-  let budget = Math.max(0, contextTokens - replyTokens(contextTokens) - 512 - (tools?.length ? tokens(JSON.stringify(tools)) : 0));
+  let budget = Math.max(0, Math.floor((contextTokens - replyTokens(contextTokens) - 512) * share) - (tools?.length ? tokens(JSON.stringify(tools)) : 0));
   const latest = turns.at(-1) || [];
   let head = null;
   if (system) {
@@ -144,7 +144,8 @@ async function streamLocal(endpoint, messages, tools, { reply, thinking, modelId
     redirect: 'error',
     signal,
   });
-  if (!response.ok || !response.body) throw Error('Local inference returned HTTP ' + response.status);
+  if (!response.ok || !response.body) throw Object.assign(Error('Local inference returned HTTP ' + response.status), {
+    tooLong: response.status === 400 && /exceed_context_size|exceeds the available context/i.test(await response.text().catch(() => '')) });
   const decoder = new TextDecoder();
   let buffer = '';
   for await (const chunk of response.body) {
@@ -161,6 +162,20 @@ async function streamLocal(endpoint, messages, tools, { reply, thinking, modelId
   }
   throw Error('Local inference ended before returning a complete reply.');
 }
+
+/** Whether one payload carries something a person would see, so the turn can no longer start over. */
+function speaks(data) {
+  const delta = JSON.parse(data).choices?.[0]?.delta;
+  return !!(delta && (delta.content || delta.reasoning_content || delta.tool_calls?.length));
+}
+
+/** The server gives up on a desktop that says nothing for two minutes; loading and reading can take longer. */
+const ALIVE_MS = 20_000;
+const ALIVE = JSON.stringify({ object: 'chat.completion.chunk', choices: [{ index: 0, delta: {}, finish_reason: null }] });
+/** An engine silent for this long while it answers is stuck. */
+const STUCK_MS = 15 * 60_000;
+/** How often one turn may start over before anything was shown. */
+const TURN_ATTEMPTS = 4;
 
 /** How long an idle model that failed to start is left alone before it is warmed again. */
 const WARM_RETRY_MS = 30 * 60_000;
@@ -276,9 +291,11 @@ function createDexterLink({ engine, models = {}, artifacts = {}, server, socket,
   // TIERS, BEST FIRST. A tier the manifest can serve here is `offered`; one whose engine and model
   // are on disk is `installed`. A TURN ONLY EVER STARTS AN INSTALLED TIER: the GPU pack is hundreds
   // of MB, and a turn that began its download would outlive the relay's patience. The better pack
-  // arrives in the background (upgrade) and the next turn switches to it. A tier that failed here
-  // (a CUDA engine with no usable driver, say) is passed over for the rest of this launch.
-  const failed = new Set();
+  // arrives in the background (upgrade) and the next turn switches to it. Only when nothing installed
+  // will start does a turn fetch an engine itself. A tier that failed here is passed over for a while:
+  // a missing driver stays missing, but a game that held the card does not.
+  const failed = new Map();
+  const passedOver = (modelId, tier) => Date.now() < (failed.get(modelId + ':' + tier) || 0);
   const upgrading = new Map();
   const upgradeAborts = new Map();
   const downloadRetryAfter = new Map();
@@ -288,15 +305,16 @@ function createDexterLink({ engine, models = {}, artifacts = {}, server, socket,
 
   async function tiers(modelId, hardware) {
     const { tiers: all } = await engines.get(modelId).capabilities({ hardware });
-    const offered = all.filter(plan => plan.available && plan.download.state === 'ready' && !failed.has(modelId + ':' + plan.tier))
+    const offered = all.filter(plan => plan.available && plan.download.state === 'ready' && !passedOver(modelId, plan.tier))
       .sort((a, b) => b.tier - a.tier);
     const installed = offered.filter(plan => plan.download.engineBytes === 0 && plan.download.modelBytes === 0);
     return { offered, installed };
   }
 
   function passOver(modelId, tier, error) {
-    failed.add(modelId + ':' + tier);
-    engines.get(modelId).note?.(`dexter: tier ${tier} passed over for this launch: ${error.message}`);
+    failed.set(modelId + ':' + tier, Date.now() + WARM_RETRY_MS);
+    engines.get(modelId).stepDown?.(0);
+    engines.get(modelId).note?.(`dexter: tier ${tier} passed over for now: ${error.message}`);
     log.error('[Dexter] tier', modelId, tier, 'passed over:', error.name);
   }
 
@@ -411,11 +429,14 @@ function createDexterLink({ engine, models = {}, artifacts = {}, server, socket,
   async function prepare(modelId, signal) {
     signal.throwIfAborted();
     const local = engines.get(modelId);
-    const { installed } = await tiers(modelId);
+    const { offered, installed } = await tiers(modelId);
     const current = local.endpoint() ? local.status().tier : null;
     if (current !== null && (!installed.length || installed[0].tier <= current)) return local.endpoint();
-    for (const plan of installed) {
+    // The weights are here and only an engine is missing: fetch it now rather than fail this turn.
+    const fetchable = offered.filter(plan => !installed.includes(plan) && plan.download.modelBytes === 0);
+    for (const plan of [...installed, ...fetchable]) {
       try {
+        if (fetchable.includes(plan)) await local.install(plan.tier, { signal });
         await local.start(plan.tier, { signal, installedOnly: true });
         signal.throwIfAborted();
         const status = local.status();
@@ -575,6 +596,18 @@ function createDexterLink({ engine, models = {}, artifacts = {}, server, socket,
     });
   }
 
+  /** Whether the engine that was answering is gone; if so its next start is smaller, or another tier's. */
+  async function crashed(modelId, endpoint, tier) {
+    const local = engines.get(modelId);
+    // The connection drops a moment before the process is seen to have ended.
+    for (let wait = 0; wait < 20 && local.endpoint()?.baseUrl === endpoint.baseUrl; wait += 1) await new Promise(r => setTimeout(r, 100));
+    if (local.endpoint()?.baseUrl === endpoint.baseUrl) return false;
+    placements.delete(modelId);
+    if (!local.stepDown?.(Date.now() + WARM_RETRY_MS) && tier != null) passOver(modelId, tier, Error('it stopped while answering'));
+    local.note?.('dexter: the engine stopped while answering; it starts smaller next');
+    return true;
+  }
+
   function complete(id, body, modelId = 'nano', effort = 'off') {
     if (running.has(id)) return;
     if (warmingModel !== modelId) warmAbort?.abort();
@@ -582,26 +615,57 @@ function createDexterLink({ engine, models = {}, artifacts = {}, server, socket,
     const respond = message => { if (requester === ws) send(message); };
     const abort = new AbortController();
     running.set(id, abort);
-    const signal = AbortSignal.any([abort.signal, AbortSignal.timeout(60 * 60_000)]);
+    const stuck = new AbortController();
+    const signal = AbortSignal.any([abort.signal, stuck.signal, AbortSignal.timeout(60 * 60_000)]);
     // Each engine has one slot. Different engines can run independent turns.
     let leased = false;
+    let heard = 0;
+    let said = Date.now();
+    const say = data => { said = Date.now(); respond({ type: 'chunk', id, data }); };
+    const alive = setInterval(() => {
+      if (heard && Date.now() - heard > STUCK_MS) stuck.abort(Error('engine stuck'));
+      else if (Date.now() - said >= ALIVE_MS && !signal.aborted) say(ALIVE);
+    }, ALIVE_MS / 4);
+    alive.unref?.();
     const turn = (modelTurns.get(modelId) || Promise.resolve()).then(async () => {
       signal.throwIfAborted();
-      const endpoint = await acquire(modelId, signal);
-      leased = true;
-      const contextTokens = engines.get(modelId).status().contextTokens || 4096;
       const tools = Array.isArray(body?.tools) ? body.tools : [];
-      const thinking = thinkingTokens(effort, contextTokens);
-      await streamLocal(endpoint, promptMessages(body?.messages, contextTokens - thinking, tools, modelId.startsWith('ultra-')), tools,
-        { reply: replyTokens(contextTokens), thinking, modelId, effort }, signal, data => {
-        if (!signal.aborted) respond({ type: 'chunk', id, data });
-      });
+      let shown = false;
+      let share = 1;
+      for (let attempt = 1; ; attempt += 1) {
+        const endpoint = await acquire(modelId, signal);
+        leased = true;
+        const status = engines.get(modelId).status();
+        const contextTokens = status.contextTokens || 4096;
+        const thinking = thinkingTokens(effort, contextTokens);
+        heard = Date.now();
+        try {
+          await streamLocal(endpoint, promptMessages(body?.messages, contextTokens - thinking, tools, modelId.startsWith('ultra-'), share), tools,
+            { reply: replyTokens(contextTokens), thinking, modelId, effort }, signal, data => {
+            heard = Date.now();
+            shown ||= speaks(data);
+            if (!signal.aborted) say(data);
+          });
+          break;
+        } catch (error) {
+          if (signal.aborted) throw error;
+          // The next start must not repeat the one that died, whoever asks for it.
+          const died = !error.tooLong && await crashed(modelId, endpoint, status.tier);
+          if (shown || attempt === TURN_ATTEMPTS || !(died || error.tooLong)) throw error;
+          if (error.tooLong) share *= 0.7;
+          log.error('[Dexter] starting the turn over:', modelId, died ? 'engine stopped' : 'too long');
+          leases.delete(modelId);
+          leased = false;
+        } finally { heard = 0; }
+      }
       if (!signal.aborted) respond({ type: 'done', id });
     }).catch(error => {
       if (abort.signal.aborted) return;
       log.error('[Dexter] local turn:', error.name, error.code || '');
       respond({ type: 'error', id, message: error.sentence || 'Dexter could not finish the reply on this device.' });
-    }).finally(() => {
+    }).finally(async () => {
+      clearInterval(alive);
+      if (stuck.signal.aborted) await stopIdle(modelId).catch(() => {});
       if (leased) leases.delete(modelId);
       if (modelTurns.get(modelId) === turn) modelTurns.delete(modelId);
       running.delete(id);

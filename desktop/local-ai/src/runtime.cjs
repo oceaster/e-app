@@ -155,7 +155,8 @@ class Runtime extends EventEmitter {
     // this branch only covers an installed launcher/fixture; it is not a second execution path.
     const shell = process.platform === 'win32' && /\.(cmd|bat)$/i.test(binaryPath);
     const child = spawn(binaryPath, args, {
-      cwd: path.dirname(binaryPath), env: { ...process.env, ...buildEnv(plan), ...env },
+      cwd: path.dirname(binaryPath), // A crashing engine otherwise starts a debugger on itself, which takes seconds.
+      env: { ...process.env, GGML_NO_BACKTRACE: '1', ...buildEnv(plan), ...env },
       windowsHide: true, detached: process.platform !== 'win32', // own process group on POSIX -> killable as a tree
       shell, stdio: ['ignore', 'pipe', 'pipe'],
     });

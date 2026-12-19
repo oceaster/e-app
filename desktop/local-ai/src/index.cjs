@@ -251,6 +251,8 @@ function createLocalAI({ app, ipcMain, BrowserWindow, config = {}, manifest, man
     };
   }
 
+  let capped = { ctx: Infinity, until: 0 };
+  const withinCap = plan => plan.ctx > capped.ctx && Date.now() < capped.until ? { ...plan, ctx: capped.ctx } : plan;
   const api = {
     planningHardware: () => probeHardware().then(withOwnVramBack).then(permitted),
     allowGpus(ids) { allowedGpus = ids; },
@@ -330,10 +332,23 @@ function createLocalAI({ app, ipcMain, BrowserWindow, config = {}, manifest, man
           download.reason = manifestState.reason;
         }
         return { ...plan, download };
-      }).map(publicTier);
+      }).map(withinCap).map(publicTier);
       return { hardware: publicMachine(hw), manifest: { state: manifestState.state, reason: manifestState.reason }, tiers };
     },
 
+    /**
+     * The engine died while it was answering: its next start holds half the conversation, because the
+     * same start would die the same way. False when it is already at its smallest. `until` is when it
+     * may be planned at full size again; 0 forgets the crash.
+     */
+    stepDown(until) {
+      if (!until) { capped = { ctx: Infinity, until: 0 }; return true; }
+      const ctx = runtime.plan?.ctx;
+      const half = Math.floor((ctx || 0) / 2 / 1024) * 1024;
+      if (half < Math.max(cfg.server.minContext || 0, cfg.ctx.min[0])) return false;
+      capped = { ctx: half, until };
+      return true;
+    },
     start(tier, ctxOwner) {
       return serial(async () => {
         const signal = ctxOwner?.signal;
@@ -343,8 +358,9 @@ function createLocalAI({ app, ipcMain, BrowserWindow, config = {}, manifest, man
         const hw = permitted(ctxOwner?.hostingPlan ? await ctxOwner.hostingHardware() : await probeHardware());
         signal?.throwIfAborted();
         lastHw = hw;
-        const planned = ctxOwner?.hostingPlan?.plan
+        let planned = ctxOwner?.hostingPlan?.plan
           ?? planTier(Number(tier), hardwareForPacks(hw, storeNow), cfg, storeNow.inventory());
+        planned = withinCap(planned);
         const plan = planned.gpus?.length ? { ...planned, gpuIds: planned.gpus.map(index =>
           hw.gpus.find(gpu => gpu.index === index && gpu.backend === planned.backend)?.id) } : planned;
         if (!plan.ok) throw new Error(`Tier ${tier} is not available on this computer: ${plan.reason}`);

@@ -263,3 +263,14 @@ test('experts in system RAM: a small card holds the long conversation, and the w
   assert.equal(planner.planTier(2, machine(48, 128), cfg, inv).expertSplit, undefined, 'a card that holds it all does');
   assert.equal(planner.planTier(2, machine(12, 128), { ...cfg, expertSplit: null }, inv).ok, false);
 });
+
+test('Nano is planned with the conversation memory it was measured to use', () => {
+  const main = require('node:fs').readFileSync(require('node:path').join(__dirname, '../desktop/main.cjs'), 'utf8');
+  const nano = main.slice(main.indexOf("const localAI=createLocalAI("), main.indexOf('const qwenEngines'));
+  const [, recurrentLayers, fullEvery] = /arch:\{recurrentLayers:(\d+),fullEvery:(\d+)\}/.exec(nano).map(Number);
+  assert.match(nano, /flashAttention:'on'/);
+  const base = require('../desktop/local-ai/src/config.cjs');
+  const cfg = { ...base, arch: { ...base.arch, recurrentLayers, fullEvery }, server: { ...base.server, parallel: 1 } };
+  // The engine's own lines for 95,232 tokens at two loops: 5208 MiB in full and 252 MiB sliding.
+  assert.equal(kvBytes(cfg, { ctx: 95232, loops: 2, cache: 'per_loop', kvq: 'f16' }) / 1024 ** 2, 5208 + 252);
+});

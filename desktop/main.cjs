@@ -1697,9 +1697,14 @@ ipcMain.handle('client:back-to-servers',async event=>{
   config:{
    quant:{cpu:['q3'],t1:['q3'],t2:['q3'],t3:['q3']},loops:{0:2,1:2,2:2,3:2},
    candidates:{default:[{cache:'per_loop',kvq:'f16'}]},
-   memory:{cpuT1:{threadFraction:0.5}},
+   // Measured 2026-12-18 on this checkpoint at two loops: 56 layers hold a conversation, 14 of them in
+   // full. Counting 40 planned a window the card could not hold, and the engine died reading a prompt.
+   arch:{recurrentLayers:28,fullEvery:4},
+   // The whole conversation stays on the card: in system RAM it is longer, and slower to read and write.
+   memory:{cpuT1:{threadFraction:0.5},spillFraction:0},
    tier1:{cpuBoost:{cores:12,bytes:24*1024**3,loops:2}},
-   server:{parallel:1,flashAttention:'off',modelName:'dexter'},
+   // Off, its work memory grows with the window: 3.2 GB at 95,232 tokens, against 0.15 GB.
+   server:{parallel:1,flashAttention:'on',modelName:'dexter'},
   },
  });
  const qwenEngines={};

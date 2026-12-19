@@ -641,3 +641,111 @@ test('the file that lets a model see arrives in the background, and an idle engi
     assert.equal(reported().images, true);
   } finally { link.stop(); endpoint.server.close(); }
 });
+
+/** An engine whose server drops the first `crashes` turns the way a killed process does. */
+async function crashingEngine(crashes, { partial = '', stepDown = () => true } = {}) {
+  const reply = [JSON.stringify({ choices: [{ index: 0, delta: { content: 'Hello.' } }] }), '[DONE]'];
+  let left = crashes;
+  const engine = engineWith({ installed: true, baseUrl: 'pending' });
+  const server = http.createServer((req, res) => {
+    req.resume();
+    req.on('end', () => {
+      res.writeHead(200, { 'Content-Type': 'text/event-stream' });
+      if (left > 0) {
+        left -= 1;
+        res.write('data: ' + JSON.stringify({ choices: [{ index: 0, delta: { content: partial } }] }) + '\n\n', () => {
+          engine.running = null;
+          res.destroy();
+        });
+      } else res.end(reply.map(line => 'data: ' + line + '\n\n').join(''));
+    });
+  });
+  await new Promise(r => server.listen(0, '127.0.0.1', r));
+  engine.endpoint = () => engine.running === null ? null : { baseUrl: 'http://127.0.0.1:' + server.address().port, apiKey: 'local' };
+  engine.steps = 0;
+  engine.stepDown = until => { if (!until) return true; engine.steps += 1; return stepDown(); };
+  return { engine, server };
+}
+
+async function answer(engine) {
+  const ws = fakeSocket();
+  const link = createDexterLink({ engine, socket: () => ws, server: () => 'https://example.test', log: { error() {} } });
+  link.start('cookie');
+  ws.emit('open');
+  await until(() => link.state().state === 'ready');
+  ws.emit('message', { data: JSON.stringify({ type: 'complete', id: 't', body: { messages: [{ role: 'user', content: 'Hi' }] } }) });
+  for (let i = 0; i < 500 && !ws.sent.some(m => ['done', 'error'].includes(m.type)); i += 1) await new Promise(r => setTimeout(r, 10));
+  link.stop();
+  return ws.sent.filter(m => m.id === 't');
+}
+
+test('an engine that dies before it says anything starts smaller and finishes the same turn', async () => {
+  const { engine, server } = await crashingEngine(2);
+  try {
+    const sent = await answer(engine);
+    assert.equal(sent.at(-1).type, 'done');
+    assert.match(sent.map(m => m.data || '').join(''), /Hello/);
+    assert.equal(engine.steps, 2, 'each restart is smaller than the one that died');
+    assert.equal(engine.started.length, 3);
+  } finally { server.close(); }
+});
+
+test('a reply that was already being shown is never started over, but the next start is smaller', async () => {
+  const { engine, server } = await crashingEngine(1, { partial: 'Half a' });
+  try {
+    const sent = await answer(engine);
+    assert.equal(sent.at(-1).type, 'error');
+    assert.equal(engine.started.length, 1);
+    assert.equal(engine.steps, 1);
+  } finally { server.close(); }
+});
+
+test('an engine that dies at its smallest is passed over instead of started for ever', async () => {
+  const { engine, server } = await crashingEngine(9, { stepDown: () => false });
+  try {
+    const sent = await answer(engine);
+    assert.equal(sent.at(-1).type, 'error');
+    assert.equal(engine.started.length, 1);
+    assert.ok(engine.notes.some(note => /passed over/.test(note)));
+  } finally { server.close(); }
+});
+
+test('a turn fetches the missing engine when nothing installed will start', async () => {
+  const endpoint = await localEngine([JSON.stringify({ choices: [{ index: 0, delta: { content: 'Hello.' } }] }), '[DONE]']);
+  const engine = engineWith({ installed: true, baseUrl: endpoint.baseUrl, startFails: [2],
+    tiers: [{ tier: 2, installed: true }, { tier: 1, installed: false }] });
+  try {
+    const sent = await answer(engine);
+    assert.equal(sent.at(-1).type, 'done');
+    assert.deepEqual(engine.installs, [1]);
+    assert.deepEqual(engine.started, [2, 1]);
+  } finally { endpoint.server.close(); }
+});
+
+test('a prompt the engine counts as too long is shortened and sent again', async () => {
+  const seen = [];
+  const server = http.createServer((req, res) => {
+    let body = '';
+    req.on('data', c => { body += c; });
+    req.on('end', () => {
+      seen.push(body.length);
+      if (seen.length === 1) { res.writeHead(400); res.end('{"error":{"type":"exceed_context_size_error"}}'); return; }
+      res.writeHead(200, { 'Content-Type': 'text/event-stream' });
+      res.end('data: ' + JSON.stringify({ choices: [{ index: 0, delta: { content: 'Hello.' } }] }) + '\n\ndata: [DONE]\n\n');
+    });
+  });
+  await new Promise(r => server.listen(0, '127.0.0.1', r));
+  const engine = engineWith({ installed: true, baseUrl: 'http://127.0.0.1:' + server.address().port });
+  const ws = fakeSocket();
+  const link = createDexterLink({ engine, socket: () => ws, server: () => 'https://example.test', log: { error() {} } });
+  try {
+    link.start('cookie');
+    ws.emit('open');
+    await until(() => link.state().state === 'ready');
+    ws.emit('message', { data: JSON.stringify({ type: 'complete', id: 't', body: { messages: Array.from({ length: 40 }, (_, i) => ({ role: 'user', content: 'x'.repeat(600) + i })) } }) });
+    await until(() => ws.sent.some(m => ['done', 'error'].includes(m.type)));
+    assert.equal(ws.sent.at(-1).type === 'state' ? 'done' : ws.sent.at(-1).type, 'done');
+    assert.equal(seen.length, 2);
+    assert.ok(seen[1] < seen[0]);
+  } finally { link.stop(); server.close(); }
+});
