@@ -290,111 +290,92 @@ function addHostingBudget(engines, sizes, budget) {
   }
 }
 
-test('parallel hosting warms the selected models and streams from both at once', async () => {
+/** A link over fake engines that share `budget` units of memory; `sizes` is what each needs at full size. */
+async function sharedDesktop(sizes, budget, options = {}) {
   let release;
   const hold = new Promise(resolve => { release = resolve; });
-  const first = await localEngine(['[DONE]'], hold);
-  const second = await localEngine(['[DONE]']);
-  const lite = engineWith({ installed: true, baseUrl: first.baseUrl });
-  const pro = engineWith({ installed: true, baseUrl: second.baseUrl });
-  addHostingBudget({ lite, pro }, { lite: 4, pro: 6 }, 10);
+  const servers = {}, engines = {};
+  for (const id of Object.keys(sizes)) {
+    servers[id] = await localEngine(['[DONE]'], id === options.slow ? hold : undefined);
+    engines[id] = engineWith({ installed: true, baseUrl: servers[id].baseUrl });
+  }
+  addHostingBudget(engines, sizes, budget);
   const ws = fakeSocket();
+  const { nano, ...models } = engines;
+  const link = createDexterLink({ engine: nano, models, server: () => 'https://example.test', socket: () => ws,
+    log: { error() {} }, ...options });
+  link.start('cookie');
+  ws.emit('open');
+  await until(() => Object.keys(sizes).every(id => link.localModels()[id]?.state === 'ready'));
+  const loaded = () => Object.keys(engines).filter(id => engines[id].endpoint());
+  return { engines, servers, ws, link, loaded, release, async close() {
+    release();
+    await link.stop();
+    for (const { server } of Object.values(servers)) server.close();
+  } };
+}
+
+test('models that fit together stay loaded and answer at once, whatever mode was saved', async () => {
   const saved = [];
-  const link = createDexterLink({ engine: lite, models: { pro }, server: () => 'https://example.test',
-    socket: () => ws, saveHosting: async value => { saved.push(value); }, log: { error() {} } });
+  const desk = await sharedDesktop({ nano: 4, pro: 6 }, 10, { slow: 'nano',
+    readHosting: () => ({ mode: 'on-demand', selected: null }), saveHosting: async value => { saved.push(value); } });
   try {
-    link.start('cookie');
-    ws.emit('open');
-    await until(() => link.hostingStatus().available === 'parallel');
-    await assert.rejects(link.setHosting({ mode: 'dynamic', selected: null }), /does not fit/);
-    await link.setHosting({ mode: 'parallel', selected: null });
-    await until(() => lite.endpoint() && pro.endpoint());
-    assert.ok(lite.endpoint() && pro.endpoint(), 'both models warmed before a prompt');
-    assert.deepStrictEqual(saved, [{ mode: 'parallel', selected: null, gpus: null }]);
+    const { ws, link, engines } = desk;
+    const { mode, available, effective } = link.hostingStatus();
+    assert.deepEqual([mode, available, effective], ['dynamic', 'dynamic', 'dynamic'], 'what an earlier page reads');
+    const ongoing = turn(ws, 'nano-active');
+    await until(() => desk.servers.nano.seen.length === 1);
+    assert.deepEqual(desk.loaded(), ['nano'], 'nothing is loaded before it is wanted');
+    assert.deepEqual(await turn(ws, 'pro-active', 'pro'), { type: 'done', id: 'pro-active' });
+    assert.equal(ws.sent.some(m => m.type === 'done' && m.id === 'nano-active'), false);
 
-    const ongoing = turn(ws, 'lite-active');
-    await until(() => first.seen.length === 1);
-    assert.deepStrictEqual(await turn(ws, 'pro-active', 'pro'), { type: 'done', id: 'pro-active' });
-    assert.equal(ws.sent.some(m => m.type === 'done' && m.id === 'lite-active'), false);
-
-    await link.setHosting({ mode: 'parallel', selected: ['pro'] });
-    assert.equal(link.hostingStatus().effective, 'on-demand');
+    for (const old of ['parallel', 'on-demand']) await link.setHosting({ mode: old, selected: ['pro'] });
+    assert.deepEqual(saved.at(-1), { selected: ['pro'], gpus: null });
     assert.equal(ws.sent.filter(m => m.type === 'state').at(-1).models.nano.state, 'missing');
-    assert.ok(lite.endpoint(), 'deselecting a model leaves its active stream intact');
-    release();
-    assert.deepStrictEqual(await ongoing, { type: 'done', id: 'lite-active' });
-    await until(() => !lite.endpoint());
-    assert.equal(lite.endpoint(), null);
-  } finally {
-    release();
-    await link.stop();
-    first.server.close();
-    second.server.close();
-  }
+    assert.ok(engines.nano.endpoint(), 'deselecting a model leaves its active stream intact');
+    desk.release();
+    assert.deepEqual(await ongoing, { type: 'done', id: 'nano-active' });
+    await until(() => !engines.nano.endpoint());
+    assert.deepEqual(desk.loaded(), ['pro']);
+  } finally { await desk.close(); }
 });
 
-test('a model that cannot start is not started again on every check', async () => {
-  const good = await localEngine(['[DONE]']);
-  const lite = engineWith({ installed: true, baseUrl: good.baseUrl });
-  const pro = engineWith({ installed: true, baseUrl: good.baseUrl });
-  addHostingBudget({ lite, pro }, { lite: 4, pro: 6 }, 10);
-  let attempts = 0;
-  pro.start = async () => { attempts++; throw Error('E_EXIT: the model file is not supported'); };
-  const ws = fakeSocket();
-  const link = createDexterLink({ engine: lite, models: { pro }, server: () => 'https://example.test',
-    socket: () => ws, readHosting: () => ({ mode: 'parallel', selected: null }), log: { error() {} } });
+test('a model that fails to start beside another runs alone, and sharing is not tried again at once', async () => {
+  const desk = await sharedDesktop({ nano: 4, pro: 6 }, 10);
   try {
-    link.start('cookie');
-    for (let check = 0; check < 4; check++) {
-      ws.emit('open');
-      await until(() => attempts > 0 && lite.endpoint());
-      await new Promise(resolve => setTimeout(resolve, 60));
+    const { pro } = desk.engines;
+    const start = pro.start;
+    let shared = 0;
+    pro.start = async (tier, options) => {
+      if (options.hostingPlan) { shared += 1; throw Error('E_EXIT: not enough memory'); }
+      return start(tier, options);
+    };
+    for (const round of [1, 2]) {
+      assert.equal((await turn(desk.ws, 'nano-' + round)).type, 'done');
+      assert.equal((await turn(desk.ws, 'pro-' + round, 'pro')).type, 'done');
+      assert.deepEqual(desk.loaded().includes('pro'), true);
     }
-    assert.equal(attempts, 1);
-  } finally {
-    await link.stop();
-    good.server.close();
-  }
+    assert.equal(shared, 1);
+  } finally { await desk.close(); }
 });
 
-test('dynamic hosting retains a fitting pair and evicts only idle models', async () => {
-  let release;
-  const hold = new Promise(resolve => { release = resolve; });
-  const small = await localEngine(['[DONE]']);
-  const medium = await localEngine(['[DONE]'], hold);
-  const large = await localEngine(['[DONE]']);
-  const lite = engineWith({ installed: true, baseUrl: small.baseUrl });
-  const pro = engineWith({ installed: true, baseUrl: medium.baseUrl });
-  const ultra = engineWith({ installed: true, baseUrl: large.baseUrl });
-  addHostingBudget({ lite, pro, ultra }, { lite: 4, pro: 5, ultra: 6 }, 10);
-  const ws = fakeSocket();
-  const link = createDexterLink({ engine: lite, models: { pro, ultra }, server: () => 'https://example.test',
-    socket: () => ws, readHosting: () => ({ mode: 'dynamic', selected: null }), log: { error() {} } });
+test('making room unloads only what is in the way, and waits for a reply instead of shrinking', async () => {
+  const desk = await sharedDesktop({ nano: 4, pro: 5, ultra: 6 }, 10, { slow: 'pro' });
   try {
-    link.start('cookie');
-    ws.emit('open');
-    await until(() => link.hostingStatus().effective === 'dynamic');
-    assert.equal(link.hostingStatus().effective, 'dynamic');
-    await assert.rejects(link.setHosting({ mode: 'parallel', selected: null }), /does not fit/);
-    assert.deepStrictEqual(await turn(ws, 'keep-lite'), { type: 'done', id: 'keep-lite' });
-    const ongoing = turn(ws, 'keep-pro', 'pro');
-    await until(() => medium.seen.length === 1);
-    assert.ok(lite.endpoint() && pro.endpoint(), 'both models fit in memory');
-    const queued = turn(ws, 'queue-ultra', 'ultra');
-    await until(() => !lite.endpoint());
-    assert.equal(lite.endpoint(), null);
-    assert.ok(pro.endpoint(), 'Pro stays loaded while streaming');
-    assert.equal(ultra.endpoint(), null, 'Ultra still cannot fit alongside Pro');
-    release();
-    assert.deepStrictEqual(await ongoing, { type: 'done', id: 'keep-pro' });
-    assert.deepStrictEqual(await queued, { type: 'done', id: 'queue-ultra' });
-    assert.equal(pro.endpoint(), null);
-    assert.ok(ultra.endpoint());
-  } finally {
-    release();
-    await link.stop();
-    for (const endpoint of [small, medium, large]) endpoint.server.close();
-  }
+    const { ws, engines } = desk;
+    await turn(ws, 'nano');
+    const ongoing = turn(ws, 'pro', 'pro');
+    await until(() => desk.servers.pro.seen.length === 1);
+    assert.deepEqual(desk.loaded(), ['nano', 'pro']);
+    const queued = turn(ws, 'ultra', 'ultra');
+    await new Promise(resolve => setTimeout(resolve, 60));
+    assert.deepEqual(desk.loaded(), ['nano', 'pro'], 'unloading Nano would not have made enough room');
+    desk.release();
+    assert.deepEqual(await ongoing, { type: 'done', id: 'pro' });
+    assert.deepEqual(await queued, { type: 'done', id: 'ultra' });
+    assert.deepEqual(desk.loaded(), ['nano', 'ultra'], 'Nano was used longest ago, but it fits');
+    assert.equal(engines.nano.stopped, undefined);
+  } finally { await desk.close(); }
 });
 
 test('a device without the model reports missing; with it, it streams the engine\'s payloads back', async () => {
@@ -541,7 +522,7 @@ test('deleting a model stops a background upgrade, reports it missing, and is re
     assert.deepStrictEqual(events, ['upgrade', 'aborted', 'removed q4'], 'nothing downloads it again');
     assert.equal(link.localModels().pro.state, 'missing');
     assert.equal(ws.sent.filter(m => m.type === 'state').at(-1).models.pro.state, 'missing');
-    assert.deepStrictEqual(saved, [{ mode: 'on-demand', selected: ['nano'], gpus: null }]);
+    assert.deepStrictEqual(saved, [{ selected: ['nano'], gpus: null }]);
 
     const reply = turn(ws, 'busy');
     await until(() => local.seen.length === 1);

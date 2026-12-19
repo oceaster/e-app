@@ -13,7 +13,7 @@
 //   server -> device  {type:'complete', id, body, modelId, effort} | {type:'cancel', id}
 //                     | {type:'expect', modelId}  (that model is wanted next: load it early)
 const { serverRequest } = require('./security.cjs');
-const { ON_DEMAND, settings, assess, measurements } = require('./dexter-hosting.cjs');
+const { MODE, settings, arrange, measurements } = require('./dexter-hosting.cjs');
 
 /** The longest reply: an eighth of the window, so a small model keeps room and a large one can work. */
 const replyTokens = contextTokens => Math.max(1024, Math.min(8192, Math.floor(contextTokens / 8)));
@@ -177,7 +177,7 @@ const STUCK_MS = 15 * 60_000;
 /** How often one turn may start over before anything was shown. */
 const TURN_ATTEMPTS = 4;
 
-/** How long an idle model that failed to start is left alone before it is warmed again. */
+/** How long an idle model that failed to start is left alone before it is tried again. */
 const WARM_RETRY_MS = 30 * 60_000;
 
 /**
@@ -201,16 +201,14 @@ function createDexterLink({ engine, models = {}, artifacts = {}, server, socket,
   let refreshing = null;
   let refreshTimer = null;
   let hosting = settings(null, engines);
-  let capability = { mode: ON_DEMAND, cohort: null };
   let lifecycle = new AbortController();
   let placement = Promise.resolve();
-  let warming = null;
+  let reconciling = null;
   let reconcilePending = false;
-  let warmAbort = null;
-  let warmingModel = null;
-  // When a model that would not start may be warmed again. A turn that asks for it still tries.
-  const warmAfter = new Map();
-  let hostingBudget = null;
+  // When a model that would not start beside another may try that again. Until then it runs alone.
+  const shareAfter = new Map();
+  // Free system memory when nothing was loaded. Mapped weights do not show up in a later reading.
+  let ramBudget = null;
   let savingHosting = false;
   let key = '';
   let registration = null;
@@ -224,14 +222,12 @@ function createDexterLink({ engine, models = {}, artifacts = {}, server, socket,
   const modelTurns = new Map();
   const leases = new Set();
   const lastUsed = new Map();
-  const placements = new Map();
   const waiters = new Set();
-  const mode = () => hosting.mode === capability.mode ? hosting.mode : ON_DEMAND;
   const enabled = id => hosting.selected === null || hosting.selected.includes(id);
-  const readyModels = () => [...engines.keys()].filter(id => modelState(id).state === 'ready');
   // Every card in this desktop, for the settings page. Placement only ever sees the permitted ones.
   let cards = [];
-  async function hardware(reclaim, gpus = hosting.gpus) {
+  async function hardware(reclaim) {
+    const { gpus } = hosting;
     const hw = await measurements(engines, engine.probeHostingHardware, { reclaim });
     if (!hw) return hw;
     cards = await Promise.all(hw.gpus.map(async gpu => ({
@@ -275,8 +271,7 @@ function createDexterLink({ engine, models = {}, artifacts = {}, server, socket,
     if (state.state !== 'ready') return state;
     const local = engines.get(id);
     const loaded = !!local.endpoint();
-    const contextTokens = (loaded && local.status().contextTokens)
-      || (mode() !== ON_DEMAND && capability.cohort?.get(id)?.plan.ctx) || windows.get(id);
+    const contextTokens = (loaded && local.status().contextTokens) || windows.get(id);
     const images = loaded ? !!local.sees?.() : vision.get(id) === true;
     return { ...state, ...(loaded ? { loaded } : {}), ...(images ? { images } : {}), ...(contextTokens ? { contextTokens } : {}) };
   }
@@ -358,9 +353,6 @@ function createDexterLink({ engine, models = {}, artifacts = {}, server, socket,
           if (modelId !== downloadingModel) states.set(modelId, { state: 'missing' });
         }
       }
-      const current = hosting;
-      const result = await assess(engines, current.selected ?? readyModels(), snapshot && engine.probeHostingHardware ? snapshot : null);
-      if (hosting === current) capability = result;
       report();
       reconcileIdleModels();
     })().catch(error => log.error('[Dexter] hardware check:', error.name)).finally(() => { refreshing = null; });
@@ -454,7 +446,6 @@ function createDexterLink({ engine, models = {}, artifacts = {}, server, socket,
   async function stopIdle(id) {
     await engines.get(id).stop();
     lastUsed.delete(id);
-    placements.delete(id);
     report();
   }
 
@@ -468,49 +459,43 @@ function createDexterLink({ engine, models = {}, artifacts = {}, server, socket,
       .map(([id]) => id).sort((a, b) => (lastUsed.get(a) || 0) - (lastUsed.get(b) || 0));
   }
 
-  async function cohost(id, signal) {
+  /** Free memory as if none of our models were loaded. */
+  async function wholeDesktop() {
+    const whole = await hardware(true);
+    if (whole && ![...engines.values()].some(local => local.endpoint())) ramBudget = whole.ramFree;
+    return whole && { ...whole, ramFree: Math.min(whole.ramFree, ramBudget ?? Infinity) };
+  }
+
+  /** Start a model beside the loaded ones, at the size it would have alone. null when it cannot. */
+  async function share(id, signal) {
     const local = engines.get(id);
-    if (local.endpoint()) return local.endpoint();
-    const active = [...engines.values()].filter(engine => engine.endpoint());
-    const measured = await hardware(false);
-    if (!active.length) hostingBudget = measured;
-    else if (!hostingBudget) hostingBudget = await hardware(true);
-    let budget = hostingBudget;
-    for (const peer of active) {
-      const cost = await peer.hostingAllocation();
-      if (!cost || !budget) break;
-      budget = peer.reserveHosting(budget, cost);
-    }
-    if (!budget) return null;
-    const snapshot = budget ? {
-      ...measured,
-      ramFree: Math.min(measured.ramFree, budget.ramFree),
-      gpus: measured.gpus.map(gpu => {
-        const free = budget.gpus.find(row => row.index === gpu.index && row.backend === gpu.backend);
-        return free?.freeKnown ? { ...gpu, freeKnown: true,
-          freeBytes: Math.min(gpu.freeKnown ? gpu.freeBytes : Infinity, free.freeBytes) } : gpu;
-      }),
-    } : measured;
-    const planned = capability.cohort?.get(id);
-    const choices = planned ? [planned] : await local.hostingPlans(snapshot);
-    for (const hostingPlan of choices) {
+    const whole = await wholeDesktop();
+    if (!whole || !local.hostingPlans || Date.now() < (shareAfter.get(id) || 0)) return null;
+    const best = (await tiers(id, whole)).installed[0];
+    if (!best) return null;
+    const loaded = [...engines].filter(([other, peer]) => other !== id && peer.endpoint())
+      .sort(([a], [b]) => (lastUsed.get(b) || 0) - (lastUsed.get(a) || 0));
+    const peers = await Promise.all(loaded.map(async ([other, peer]) =>
+      ({ id: other, local: peer, cost: await peer.hostingAllocation(), busy: leases.has(other) })));
+    const found = await arrange(local, best.tier, whole, peers);
+    if (!found) return null;
+    signal.throwIfAborted();
+    for (const other of found.evict) await stopIdle(other);
+    for (const hostingPlan of found.plans) {
       signal.throwIfAborted();
-      if (!local.reserveHosting(snapshot, hostingPlan.cost)) continue;
       try {
         await local.start(hostingPlan.plan.tier, { signal, installedOnly: true, hostingPlan, hostingHardware: () => hardware(false) });
         signal.throwIfAborted();
         if (local.endpoint()) {
-          placements.set(id, hostingPlan);
-          warmAfter.delete(id);
           report();
           return local.endpoint();
         }
       } catch (error) {
         if (signal.aborted) throw error;
         log.error('[Dexter] cohosting:', id, error.name);
-        warmAfter.set(id, Date.now() + WARM_RETRY_MS);
       }
     }
+    shareAfter.set(id, Date.now() + WARM_RETRY_MS);
     return null;
   }
 
@@ -527,22 +512,14 @@ function createDexterLink({ engine, models = {}, artifacts = {}, server, socket,
           throw Object.assign(Error('not ready'), { sentence: 'Dexter’s model is not downloaded on this device yet.' });
         }
         await releaseGpus();
-        const idle = idleModels(id);
-        let endpoint;
-        if (mode() === ON_DEMAND) {
+        const others = [...engines].some(([other, local]) => other !== id && local.endpoint());
+        let endpoint = others ? engines.get(id).endpoint() || await share(id, signal) : null;
+        if (!endpoint) {
+          // It needs the desktop to itself. A model in the middle of a reply finishes first.
           if (leases.size) return { waiting: waitForRelease(signal) };
-          for (const other of idle) await stopIdle(other);
+          for (const other of idleModels(id)) await stopIdle(other);
+          if (!engines.get(id).endpoint()) await wholeDesktop();
           endpoint = await prepare(id, signal);
-        } else {
-          endpoint = await cohost(id, signal);
-          for (const other of idle) {
-            if (endpoint) break;
-            await stopIdle(other);
-            endpoint = await cohost(id, signal);
-          }
-          if (!endpoint && leases.size) return { waiting: waitForRelease(signal) };
-          // A large tier can still run by itself if its on-demand placement differs.
-          if (!endpoint) endpoint = await prepare(id, signal);
         }
         if (!endpoint) throw Error('engine did not start');
         leases.add(id);
@@ -554,41 +531,19 @@ function createDexterLink({ engine, models = {}, artifacts = {}, server, socket,
     }
   }
 
+  /** Unload idle models this desktop no longer offers, or that hold a card it may no longer use. */
   function reconcileIdleModels() {
-    if (warming || closed || ws?.readyState !== 1) return;
+    if (closed || ws?.readyState !== 1) return;
+    if (reconciling) { reconcilePending = true; return; }
     const signal = lifecycle.signal;
-    warming = allocate(async () => {
+    reconciling = allocate(async () => {
       if (signal.aborted) return;
-      for (const id of idleModels()) {
-        if (!enabled(id)) await stopIdle(id);
-      }
+      for (const id of idleModels()) if (!enabled(id)) await stopIdle(id);
       await releaseGpus();
-      if (running.size) return;
-      if (mode() === ON_DEMAND) {
-        for (const id of idleModels().slice(0, -1)) await stopIdle(id);
-        return;
-      }
-      if (mode() !== 'parallel') return;
-      const cohort = capability.cohort;
-      for (const id of idleModels()) {
-        const current = placements.get(id)?.plan;
-        const planned = cohort.get(id)?.plan;
-        if (!current || !planned || current.tier !== planned.tier
-            || current.backend !== planned.backend || current.gpus.join() !== planned.gpus.join()) await stopIdle(id);
-      }
-      for (const id of cohort.keys()) {
-        if (signal.aborted || running.size || mode() !== 'parallel') return;
-        if (Date.now() < (warmAfter.get(id) || 0)) continue;
-        warmAbort = new AbortController();
-        warmingModel = id;
-        try { await cohost(id, AbortSignal.any([signal, warmAbort.signal])); }
-        catch (error) { if (!warmAbort.signal.aborted) throw error; }
-        finally { warmingModel = null; warmAbort = null; }
-      }
     }).catch(error => {
-      if (!signal.aborted) log.error('[Dexter] warmup:', error.name);
+      if (!signal.aborted) log.error('[Dexter] idle models:', error.name);
     }).finally(() => {
-      warming = null;
+      reconciling = null;
       if (reconcilePending) {
         reconcilePending = false;
         reconcileIdleModels();
@@ -602,7 +557,6 @@ function createDexterLink({ engine, models = {}, artifacts = {}, server, socket,
     // The connection drops a moment before the process is seen to have ended.
     for (let wait = 0; wait < 20 && local.endpoint()?.baseUrl === endpoint.baseUrl; wait += 1) await new Promise(r => setTimeout(r, 100));
     if (local.endpoint()?.baseUrl === endpoint.baseUrl) return false;
-    placements.delete(modelId);
     if (!local.stepDown?.(Date.now() + WARM_RETRY_MS) && tier != null) passOver(modelId, tier, Error('it stopped while answering'));
     local.note?.('dexter: the engine stopped while answering; it starts smaller next');
     return true;
@@ -610,7 +564,6 @@ function createDexterLink({ engine, models = {}, artifacts = {}, server, socket,
 
   function complete(id, body, modelId = 'nano', effort = 'off') {
     if (running.has(id)) return;
-    if (warmingModel !== modelId) warmAbort?.abort();
     const requester = ws;
     const respond = message => { if (requester === ws) send(message); };
     const abort = new AbortController();
@@ -759,7 +712,6 @@ function createDexterLink({ engine, models = {}, artifacts = {}, server, socket,
         lifecycle = new AbortController();
         hosting = settings(readHosting?.(), engines);
         applyGpus();
-        capability = { mode: ON_DEMAND, cohort: null };
         for (const abort of running.values()) abort.abort();
         if (changedAccount) void allocate(async () => {
           for (const [id, local] of engines) {
@@ -840,7 +792,6 @@ function createDexterLink({ engine, models = {}, artifacts = {}, server, socket,
         // A background engine upgrade would download the model again after it is deleted.
         upgradeAborts.get(modelId)?.abort();
         if (seeing?.modelId === modelId) { seeing.abort.abort(); await seeing.done; }
-        if (warmingModel === modelId) warmAbort?.abort();
         await upgrading.get(modelId);
         await allocate(async () => {
           // A turn can arrive while this waits for the allocator.
@@ -849,9 +800,8 @@ function createDexterLink({ engine, models = {}, artifacts = {}, server, socket,
           report();
           await local.removeModel(quant(modelId));
           vision.delete(modelId);
-          warmAfter.delete(modelId);
+          shareAfter.delete(modelId);
           lastUsed.delete(modelId);
-          placements.delete(modelId);
         });
         if (hosting.selected?.includes(modelId)) {
           const next = { ...hosting, selected: hosting.selected.filter(id => id !== modelId) };
@@ -898,13 +848,12 @@ function createDexterLink({ engine, models = {}, artifacts = {}, server, socket,
     state: () => modelState('nano'),
     localModels: () => Object.fromEntries([...states].map(([id, state]) => [id,
       currentArtifact(id) ? state : { state: 'update-required', reason: 'Update e-app to install this model version.' }])),
-    hostingStatus: () => ({ ...hosting, available: capability.mode, effective: mode(),
+    hostingStatus: () => ({ ...hosting, mode: MODE, available: MODE, effective: MODE,
       cards: cards.map(card => ({ ...card, allowed: hosting.gpus === null || hosting.gpus.includes(card.id) })) }),
     async setHosting(value) {
       if (closed || ws?.readyState !== 1) throw Error('Connect to your e-server first');
       if (savingHosting) throw Error('Hosting settings are already being saved on this desktop');
-      if (!value || ![ON_DEMAND, 'dynamic', 'parallel'].includes(value.mode)
-          || (value.selected !== null && (!Array.isArray(value.selected)
+      if (!value || (value.selected !== null && (!Array.isArray(value.selected)
             || value.selected.length > engines.size || value.selected.some(id => !engines.has(id))))
           || (value.gpus != null && (!Array.isArray(value.gpus) || value.gpus.length > 64
             || value.gpus.some(id => typeof id !== 'string' || id.length > 200)))) {
@@ -915,11 +864,6 @@ function createDexterLink({ engine, models = {}, artifacts = {}, server, socket,
         // A page from before this setting does not send it: keep what is saved.
         const next = settings({ ...value, gpus: value.gpus === undefined ? hosting.gpus : value.gpus }, engines);
         const expectedSession = session;
-        const nextCapability = await assess(engines, next.selected ?? readyModels(), await hardware(true, next.gpus));
-        if (session !== expectedSession) throw Error('The e-server connection changed');
-        if (next.mode !== hosting.mode && next.mode !== ON_DEMAND && next.mode !== nextCapability.mode) {
-          throw Error('This mode does not fit the selected models');
-        }
         await saveHosting?.(next);
         if (session !== expectedSession) throw Error('The e-server connection changed');
         if (String(next.gpus) !== String(hosting.gpus)) failed.clear();
@@ -927,11 +871,7 @@ function createDexterLink({ engine, models = {}, artifacts = {}, server, socket,
         hosting = next;
         if (wasEnabled && downloadingModel && !enabled(downloadingModel)) downloadAbort?.abort();
         applyGpus();
-        hostingBudget = null;
-        capability = nextCapability;
-        warmAfter.clear();
-        if (warming) reconcilePending = true;
-        warmAbort?.abort();
+        shareAfter.clear();
         report();
         wake();
         reconcileIdleModels();

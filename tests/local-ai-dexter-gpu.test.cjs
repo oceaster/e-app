@@ -7,7 +7,7 @@
 const test = require('node:test');
 const assert = require('node:assert');
 const base = require('../desktop/local-ai/src/config.cjs');
-const { planAll, buildServerArgs, buildEnv } = require('../desktop/local-ai/src/planner.cjs');
+const { planAll, buildServerArgs, buildEnv, planTier, sharePlans, hostingCost, reserveHosting } = require('../desktop/local-ai/src/planner.cjs');
 
 const GiB = 1024 ** 3;
 // The app's own overrides (desktop/main.cjs): one quant, Dory's loops.
@@ -30,4 +30,30 @@ test('the best rung on two NVIDIA cards is CUDA on the free 3060 alone, every la
   assert.deepStrictEqual(buildEnv(best), { CUDA_DEVICE_ORDER: 'PCI_BUS_ID', CUDA_VISIBLE_DEVICES: '1' });
   const argv = buildServerArgs(best, { cfg, overrides: { loops: 'dory.num_loops', cache: 'dory.recurrent_kv_cache_mode' }, family: 'dory', modelArgs: ['-m', 'model'] });
   assert.strictEqual(argv[argv.indexOf('-ngl') + 1], '999');
+});
+
+test('a model beside another is the model it would be alone, or it does not share', () => {
+  let shared = 0;
+  for (const tier of [0, 1, 2, 3]) {
+    const alone = planTier(tier, hw, cfg, inv);
+    if (!alone.ok) continue;
+    // With both cards free it starts exactly as it would alone.
+    const free = sharePlans(tier, hw, hw, cfg, inv);
+    assert.deepStrictEqual([free[0]?.plan.ctx, free[0]?.plan.gpus], [alone.ctx, alone.gpus], `tier ${tier}`);
+    for (const other of [0, 1, 2, 3]) {
+      const peer = planTier(other, hw, cfg, inv);
+      const left = peer.ok && reserveHosting(hw, hostingCost(peer, cfg, inv), cfg);
+      for (const { plan } of left ? sharePlans(tier, left, hw, cfg, inv) : []) {
+        shared += 1;
+        assert.ok(plan.ctx >= alone.ctx && plan.quant === alone.quant && plan.loops >= alone.loops, `tier ${tier} beside ${other}`);
+        assert.ok(plan.backend !== 'cpu' || alone.backend === 'cpu');
+      }
+    }
+  }
+  assert.ok(shared > 0, 'two models can share this desk');
+  // Room for the model at its smallest, but not for the conversation it holds alone.
+  const full = planTier(2, hw, cfg, inv);
+  const tight = { ...hw, gpus: hw.gpus.map(card => ({ ...card, freeBytes: 6 * GiB })) };
+  assert.ok(planTier(2, tight, cfg, inv).ctx < full.ctx);
+  assert.deepStrictEqual(sharePlans(2, tight, hw, cfg, inv), []);
 });

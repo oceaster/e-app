@@ -23,7 +23,7 @@ const fs = require('fs');
 const path = require('path');
 const defaults = require('./config.cjs');
 const { detect } = require('./hardware.cjs');
-const { planTier, planAll, hostingCost, reserveHosting } = require('./planner.cjs');
+const { planTier, planAll, hostingCost, reserveHosting, sharePlans } = require('./planner.cjs');
 const { Store } = require('./store.cjs');
 const { Runtime } = require('./runtime.cjs');
 const { runSelfTest } = require('./selftest.cjs');
@@ -273,31 +273,15 @@ function createLocalAI({ app, ipcMain, BrowserWindow, config = {}, manifest, man
       if (!api.endpoint() || !runtime.plan) return null;
       return hostingCost(runtime.plan, cfg, (await getStore()).inventory());
     },
-    async hostingPlans(hardware) {
+    /** Where a tier can start beside others without being worse than alone (planner.cjs). */
+    async hostingPlans(hardware, { tier, whole }) {
       const storeNow = await storeOrNull();
       if (!storeNow) return [];
       const inv = storeNow.inventory();
-      const installed = Object.fromEntries(Object.entries(inv).filter(([, row]) => row.installed));
-      if (!Object.keys(installed).length) return [];
-      const compact = { ...cfg, ctx: { ...cfg.ctx, target: cfg.ctx.min } };
-      const hw = hardwareForPacks(hardware, storeNow);
-      const placements = [hw.gpus, ...hw.gpus.map(gpu => [gpu]), []];
-      const seen = new Set();
-      const candidates = [];
-      for (const gpus of placements) {
-        for (const plan of planAll({ ...hw, gpus }, compact, inv).reverse()) {
-          if (!plan.ok || !installed[plan.quant]) continue;
-          try { if (!storeNow.engineInfo(plan.backend).installed) continue; } catch { continue; }
-          const key = [plan.tier, plan.backend, plan.gpus.join(','), plan.quant, plan.nkvo].join(':');
-          if (seen.has(key)) continue;
-          seen.add(key);
-          const sharedMemory = gpus.some(gpu => gpu.unified && gpu.backend === plan.backend && plan.gpus.includes(gpu.index));
-          const launch = { ...plan, sharedMemory };
-          const cost = hostingCost(launch, compact, inv);
-          if (reserveHosting(hw, cost, compact)) candidates.push({ plan: launch, cost });
-        }
-      }
-      return candidates;
+      return sharePlans(tier, hardwareForPacks(hardware, storeNow), hardwareForPacks(whole, storeNow), cfg, inv, withinCap)
+        .filter(({ plan }) => {
+          try { return inv[plan.quant].installed && storeNow.engineInfo(plan.backend).installed; } catch { return false; }
+        });
     },
     reserveHosting: (hardware, cost) => reserveHosting(hardware, cost, cfg),
     async modelDownloadBytes(quant) {

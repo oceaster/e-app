@@ -541,7 +541,7 @@ function planTier(tier, hw, cfg, inv = {}) {
 
 const planAll = (hw, cfg, inv) => [0, 1, 2, 3].map((t) => planTier(t, hw, cfg, inv));
 
-// Cohosting uses the minimum context of each rung. Keep process buffers and the operating
+// What a plan takes from the desktop. Keep process buffers and the operating
 // system outside the weights and KV budget. Unified memory is charged once to the shared pool.
 function hostingCost(plan, cfg, inv) {
   if (plan.memoryAllocation) return plan.memoryAllocation;
@@ -575,6 +575,32 @@ function reserveHosting(hw, cost, cfg) {
       gpu.unified ? Math.min(free - Math.max(bytes, cost.ram), ramFree) : free - bytes) };
   });
   return { ...hw, ramFree, gpus };
+}
+
+/**
+ * Where a tier fits in `hw`, what the loaded models leave free, without being any worse than the
+ * plan it gets from the `whole` desktop. Sharing never shortens the conversation, picks a smaller
+ * file or moves work off the cards; a model that would need that has to run alone.
+ */
+function sharePlans(tier, hw, whole, cfg, inv, limit = plan => plan) {
+  const alone = limit(planTier(tier, whole, cfg, inv));
+  // A disk-backed model uses every byte it is given as cache, so it never shares.
+  if (!alone.ok || alone.diskBacked) return [];
+  const asGood = plan => plan.ok && plan.quant === alone.quant && plan.ctx >= alone.ctx && plan.loops >= alone.loops
+    && plan.kvq === alone.kvq && plan.cache === alone.cache && (plan.backend !== 'cpu' || alone.backend === 'cpu')
+    && (!plan.nkvo || alone.nkvo) && (!plan.partialOffload || (alone.partialOffload && plan.gpus.length >= alone.gpus.length)) && (!plan.expertSplit || !!alone.expertSplit);
+  const seen = new Set();
+  const found = [];
+  for (const gpus of [hw.gpus, ...hw.gpus.map(gpu => [gpu]), []]) {
+    const row = limit(planTier(tier, { ...hw, gpus }, cfg, inv));
+    const key = row.ok && row.backend + ':' + row.gpus.join(',');
+    if (!asGood(row) || seen.has(key)) continue;
+    seen.add(key);
+    const plan = { ...row, sharedMemory: gpus.some(gpu => gpu.unified && gpu.backend === row.backend && row.gpus.includes(gpu.index)) };
+    const cost = hostingCost(plan, cfg, inv);
+    if (reserveHosting(hw, cost, cfg)) found.push({ plan, cost });
+  }
+  return found;
 }
 
 /* ---------------------------------- Launch arguments --------------------------------------- */
@@ -636,7 +662,7 @@ function buildEnv(plan) {
 }
 
 module.exports = {
-  planTier, planAll, buildServerArgs, buildEnv, hostingCost, reserveHosting,
+  planTier, planAll, buildServerArgs, buildEnv, hostingCost, reserveHosting, sharePlans,
   kvBytes, maxCtx, weightsBytes, chooseQuant, gpuRoom, ramRoom, usableGpus, fitKv,
   RUNGS, GiB, MiB,
 };

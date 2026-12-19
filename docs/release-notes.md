@@ -1,1 +1,1 @@
-Dexter answers the first message again. Nano could run out of graphics memory on a longer conversation and fail every attempt; it now fits. If a model stops while Dexter is working, it restarts smaller and finishes the same reply. Slow models no longer time out while they load or read.
+Dexter's models now share this desktop by themselves, so the hosting mode setting is gone. Each model runs at its full size. Models that fit together stay loaded, and an idle one makes way when another needs its room.
