@@ -1,1 +1,1 @@
-Playing video keeps the connected e-server window active, including muted video in embedded players. The idle PIN screen has a Music island with play and pause for the current track.
+Dexter's Ultra-Max model starts on a graphics card again. It could run out of graphics memory and fall back to the much slower processor.
