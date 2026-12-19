@@ -801,3 +801,97 @@ test('a prompt the engine counts as too long is shortened and sent again', async
     assert.ok(seen[1] < seen[0]);
   } finally { link.stop(); server.close(); }
 });
+
+/** A link on a window that can be unlocked, locked and moved, and the sockets it opens. */
+function nodeLink() {
+  const sockets = [];
+  const saved = {};
+  const window = { origin: 'https://one.test' };
+  const engine = engineWith({ installed: true });
+  const link = createDexterLink({ engine, deviceId: 'fixture-device', server: () => window.origin,
+    saveCredential: (origin, token) => { saved[origin] = token; },
+    socket: (url, signIn) => {
+      const ws = fakeSocket();
+      sockets.push(Object.assign(ws, { origin: new URL(url).origin.replace('wss:', 'https:'), signIn }));
+      return ws;
+    } });
+  const say = (ws, message) => ws.emit('message', { data: JSON.stringify(message) });
+  return { link, sockets, saved, window, engine, say };
+}
+
+test('a node keeps serving when the window leaves its server, and another server is served beside it', async () => {
+  const { link, sockets, saved, window, engine, say } = nodeLink();
+  try {
+    link.start('pin');
+    const [first] = sockets;
+    assert.deepEqual(first.signIn, { cookie: 'pin' });
+    first.emit('open');
+    say(first, { type: 'credential', token: 'node-one' });
+    await until(() => saved['https://one.test'] === 'node-one');
+    link.leave();
+    assert.equal(first.readyState, 1, 'the open connection is untouched');
+    assert.equal(engine.stopped, undefined);
+    window.origin = 'https://two.test';
+    link.start('other-pin');
+    assert.equal(sockets[1].origin, 'https://two.test');
+    sockets[1].emit('open');
+    link.leave();
+    assert.equal(sockets[1].readyState, 3, 'a server this desktop is not a node of is left');
+    assert.equal(first.readyState, 1);
+    assert.ok(link.serving());
+  } finally { link.stop(); }
+});
+
+test('a node connects with its own credential before any PIN, and an unlock does not disturb it', async () => {
+  const { link, sockets, window } = nodeLink();
+  try {
+    window.origin = '';
+    link.resume({ 'https://one.test': 'node-one', 'https://two.test': 'node-two' });
+    assert.deepEqual(sockets.map(ws => [ws.origin, ws.signIn]),
+      [['https://one.test', { token: 'node-one' }], ['https://two.test', { token: 'node-two' }]]);
+    sockets.forEach(ws => ws.emit('open'));
+    window.origin = 'https://one.test';
+    link.start('pin');
+    assert.equal(sockets.length, 2);
+    assert.ok(sockets.every(ws => ws.readyState === 1));
+  } finally { link.stop(); }
+});
+
+test('a removed node forgets its credential, and only an unlocked window connects again', async () => {
+  const { link, sockets, saved, window } = nodeLink();
+  const refuse = ws => { ws.readyState = 3; ws.emit('close', { code: 4401 }); };
+  try {
+    link.resume({ 'https://one.test': 'node-one' });
+    refuse(sockets[0]);
+    await until(() => saved['https://one.test'] === null);
+    assert.equal(sockets.length, 1);
+    assert.ok(!link.serving());
+    window.origin = 'https://two.test';
+    link.resume({ 'https://two.test': 'node-two' });
+    link.start('pin');
+    refuse(sockets[1]);
+    assert.deepEqual(sockets[2].signIn, { cookie: 'pin' });
+  } finally { link.stop(); }
+});
+
+test('losing one server ends its own reply and not the one another server is waiting for', async () => {
+  let release;
+  const { server, baseUrl } = await localEngine([
+    JSON.stringify({ choices: [{ index: 0, delta: { content: 'Hi' }, finish_reason: 'stop' }] }), '[DONE]'],
+  new Promise(resolve => { release = resolve; }));
+  const { link, sockets, say, engine } = nodeLink();
+  engine.endpoint = () => (engine.running !== null ? { baseUrl, apiKey: 'local' } : null);
+  try {
+    link.resume({ 'https://one.test': 'a', 'https://two.test': 'b' });
+    sockets.forEach(ws => ws.emit('open'));
+    await until(() => link.state().state === 'ready');
+    say(sockets[1], { type: 'complete', id: 'same', body: { messages: [{ role: 'user', content: 'hi' }] } });
+    say(sockets[0], { type: 'complete', id: 'same', body: { messages: [{ role: 'user', content: 'hi' }] } });
+    await until(() => link.answering() && engine.running !== null);
+    sockets[0].close();
+    release();
+    await until(() => sockets[1].sent.some(message => message.type === 'done'));
+    assert.ok(sockets[1].sent.some(message => message.type === 'done' && message.id === 'same'));
+    assert.ok(!sockets[0].sent.some(message => message.type === 'done'));
+  } finally { link.stop(); server.close(); }
+});

@@ -171,7 +171,8 @@ function show(){
  // A VISIBLE CHOOSER WINS THE WAKE, AND IT TAKES THE CONNECTION WITH IT. Raising the connection
  // beside a visible chooser is the same double bar from the other direction.
  const chooser=setup&&!setup.isDestroyed()&&setup.isVisible()?setup:null;
- showWindow(chooser||win||setup);
+ const raised=chooser||win||setup;
+ if(raised)showWindow(raised);else void openServers();
 }
 /** THE DEVICE-INSTANCE PERMISSION RELATIONSHIP IS PERSISTENT. Owen, 2026-11-06: "the
  *  device-instance permission relationship should be persistent and the user should not be
@@ -227,7 +228,7 @@ function changeServer(){if(!company?.authorized()){setupWindow();return;}void op
 // destructive action.
 function endCompanySession(){
  const leaving=company?.authorized()?String(company.key()):'';
- if(leaving)void keepList(leaving,null);
+ if(leaving){void keepList(leaving,null);void keepNodes(leaving,null).catch(()=>{});}
  dexter?.stop();
  const origin=config.server,connected=activeSession;
  // THE CONNECTED WINDOW OUTLIVES A SIGN-OUT, but the shell attach does not: it is one-shot per
@@ -559,7 +560,7 @@ async function refreshTailnet(){
  publish({});
 }
 async function openServers(){
- dexter?.stop();
+ dexter?.leave();
  if(!company?.authorized()){accountChanged();return;}
  // The account's theme is read on the way in, so the list and the card are never painted in the
  // wrong palette while the person looks at them.
@@ -619,7 +620,7 @@ async function connectTo(value){
  // CHOOSING A SERVER IS A NEW ENTRY, NOT A WINDOW TO UNHIDE. A remembered PIN session used to
  // make this branch show the cached dashboard: measured 2026-11-12, the window had a valid
  // session and no PIN was asked. Forget it and reload through the server's gate.
- if(win&&origin===config.server){dexter?.stop();closeChooser();await forgetPin();await win.loadURL(origin.replace(/\/+$/,'')+'/?entry='+Date.now());showWindow(win);return {ok:true,same:true,reentered:true};}
+ if(win&&origin===config.server){dexter?.leave();closeChooser();await forgetPin();await win.loadURL(origin.replace(/\/+$/,'')+'/?entry='+Date.now());showWindow(win);return {ok:true,same:true,reentered:true};}
  if(win){
   const choice=await dialog.showMessageBox(win,{buttons:['Cancel','Switch server'],defaultId:0,cancelId:0,message:'Switch your e-server connection?',detail:'Finish transfers and save your work first.'});
   if(choice.response!==1)return {ok:false,cancelled:true};
@@ -633,6 +634,7 @@ async function connectTo(value){
 }
 async function afterCompany(){
  if(!company.authorized())return;
+ resumeNodes();
  // A sign-in is the one moment the account's document is certainly this person's and certainly
  // new: read it before the window is built, so the cached answer is in place for the next launch
  // and the published one arrives with the first state this window receives.
@@ -727,6 +729,29 @@ function feedSocket(cookie){
   // what lets the socket present a cookie that belongs to the app's jar rather than the page's.
   return new WebSocket(url,{headers:cookie?{Cookie:'sec_session='+cookie}:{}});
  };
+}
+// ── THE SERVERS THIS DESKTOP IS A DEXNET NODE OF ────────────────────────────────────────────────
+// One credential per account and server, encrypted by the OS keyring, so the node serves from the
+// moment the account is restored: before a PIN, behind a locked window, or on another server's page.
+// Without a keyring they are kept for this run only.
+let nodeCredentials={};
+async function keepNodes(account,origin,token){
+ const rows={...nodeCredentials[account]};
+ if(origin===null)for(const key of Object.keys(rows))delete rows[key];
+ else if(token)rows[origin]=token;else delete rows[origin];
+ nodeCredentials={...nodeCredentials,[account]:rows};
+ const saved={...config.dexNodes};
+ if(Object.keys(rows).length&&persistent())saved[account]=safeStorage.encryptString(JSON.stringify(rows)).toString('base64');else delete saved[account];
+ config.dexNodes=saved;await save();
+}
+function resumeNodes(){
+ if(!dexter||!company?.authorized())return;
+ const account=company.key(),saved=config.dexNodes?.[account];
+ if(!nodeCredentials[account]&&saved&&persistent()){
+  try{nodeCredentials={...nodeCredentials,[account]:JSON.parse(safeStorage.decryptString(Buffer.from(saved,'base64')))};}
+  catch(error){console.error('[Dexter] node credentials:',error.name);}
+ }
+ dexter.resume(nodeCredentials[account]||{});
 }
 async function sessionCookie(){
  try{
@@ -1118,7 +1143,8 @@ function setupWindow(){
   // A chooser that closed without a new connection leaves the old one exactly as it was.
   const back=chooserHides;chooserHides=null;
   if(back&&!back.isDestroyed()&&back===win&&!quitting){showWindow(back);return;}
-  if(!win&&!quitting)app.quit();
+  // A NODE SERVES WITHOUT A WINDOW: closing the list then leaves the app in the tray.
+  if(!win&&!quitting&&!(tray&&dexter?.serving()))app.quit();
  });return setup;
 }
 function persistent(){return safeStorage.isEncryptionAvailable()&&(!safeStorage.getSelectedStorageBackend||safeStorage.getSelectedStorageBackend()!=='basic_text');}
@@ -1268,8 +1294,8 @@ async function connect(){
   void loadServerPage(current,config.server+'/').catch(()=>{});
  });
  current.webContents.on('did-fail-load',(_,code,message,url,mainFrame)=>{if(mainFrame&&code!==-3){publish({phase:'offline',...connectionFailure(code,config.server),error:message});setupWindow();current.hide();}});
- current.webContents.on('render-process-gone',()=>{if(win===current)dexter?.stop();stopFeed('the renderer went away');publish({phase:'offline',title:'Your e-server view stopped',message:'Reconnect to restore the server view.',error:''});setupWindow();current.hide();});
- current.once('closed',()=>{if(win===current)dexter?.stop();});
+ current.webContents.on('render-process-gone',()=>{if(win===current)dexter?.leave();stopFeed('the renderer went away');publish({phase:'offline',title:'Your e-server view stopped',message:'Reconnect to restore the server view.',error:''});setupWindow();current.hide();});
+ current.once('closed',()=>{if(win===current)dexter?.leave();});
  current.once('ready-to-show',()=>{boot('ready-to-show');if(!company.authorized()){current.hide();return;}closeChooser();if(!process.argv.includes('--hidden-to-tray'))showWindow(current);});
  function reportActivity(){
   const now=Date.now();
@@ -1380,7 +1406,7 @@ async function microsoft(){
 async function cancelSignIn(){auth?.abort();externalAuth=false;await ask('/desktop/auth/cancel',{method:'POST',body:{}}).catch(()=>{});await ask('/profiles/providers/cancel',{method:'POST',body:{}}).catch(()=>{});if(win)win.loadURL(config.server+'/account');}
 function probe(){return new Promise((resolve,reject)=>{const request=https.get(installer,{timeout:15000},response=>{response.resume();const prefix='https://github.com/oceaster/e-app/releases/tag/client-v';if(response.statusCode!==302||!response.headers.location?.startsWith(prefix))return reject(Error('Update service did not return a release.'));const version=response.headers.location.slice(prefix.length);try{updater.version(version);resolve(version);}catch(error){reject(error);}});request.on('error',reject);request.on('timeout',()=>request.destroy(Error('Update check timed out.')));});}
 async function mayRestart(){
- if(!win||setup?.isVisible()||win.isFocused()||win.webContents.isCurrentlyAudible()||captureGranted||Date.now()-activity<60000||auth||externalAuth||company?.busy||downloads||requests.size)return false;
+ if(!win||dexter?.answering()||setup?.isVisible()||win.isFocused()||win.webContents.isCurrentlyAudible()||captureGranted||Date.now()-activity<60000||auth||externalAuth||company?.busy||downloads||requests.size)return false;
  try{return await win.webContents.executeJavaScript("(()=>{const e=new Event('beforeunload',{cancelable:true});window.dispatchEvent(e);return !e.defaultPrevented;})()");}catch{return false;}
 }
 async function applyStaged(manual=false){
@@ -1521,7 +1547,7 @@ async function start(){
 // asks for the PIN again exactly as before.
 ipcMain.handle('client:back-to-servers',async event=>{
  serverFrame(event);
- dexter?.stop();
+ dexter?.leave();
  const current=win;
  win=null;windowAccount=null;activeSession=null;
  if(current&&!current.isDestroyed())current.destroy();
@@ -1766,17 +1792,18 @@ ipcMain.handle('client:back-to-servers',async event=>{
   onCatalogMismatch:()=>updateSoon(),
   deviceId:(await device()).id,
   deviceName:label(),
-  socket:(url,cookie)=>feedSocket(cookie)(url),
+  socket:(url,{token,cookie})=>token?new WebSocket(url,{headers:{Authorization:'Bearer '+token}}):feedSocket(cookie)(url),
+  saveCredential:(origin,token)=>keepNodes(company.key(),origin,token),
   onDownload:progress=>{if(win&&!win.isDestroyed())win.webContents.send('dexter:download-progress',progress);},
   readHosting:()=>{
-   const saved=config.dexterHosting?.[windowAccount];
+   const saved=config.dexterHosting?.[company.key()];
    if(!saved||saved.catalogVersion===2)return saved;
    const oldModels={lite:'nano',pro:'lite',ultra:'plus','ultra-max':'pro'};
    return {...saved,selected:Array.isArray(saved.selected)?saved.selected.map(id=>oldModels[id]).filter(Boolean):null};
   },
   saveHosting:async value=>{
    const previous=config.dexterHosting;
-   const updated={...previous,[windowAccount]:{...value,catalogVersion:2}};
+   const updated={...previous,[company.key()]:{...value,catalogVersion:2}};
    config.dexterHosting=updated;
    try{await save();}
    catch(error){if(config.dexterHosting===updated)config.dexterHosting=previous;throw error;}
@@ -1791,6 +1818,7 @@ ipcMain.handle('client:back-to-servers',async event=>{
   await runtime.stop();
  })).catch(()=>{});
  boot('local-ai-recovered');
+ resumeNodes();
  ready=true;const link=process.argv.find(v=>v.startsWith('e-server:'));
  if(link){await receiveLink(link);if(!config.server)return;}
  boot('update-check-start');

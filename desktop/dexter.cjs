@@ -3,15 +3,21 @@
 //
 // His conversation is one Agent Harness conversation on the e-server, shared by everyone there
 // like every agent's. Only his model runs here, and it may answer any of them: this module keeps one
-// socket open to the server (`/api/dexter/device`, authenticated by the app's own session cookie),
-// tells it whether the model is downloaded, and answers each `complete` request by running the
-// local engine and streaming its `data:` payloads back. No transcript is kept on this device.
+// socket open to each server it serves (`/api/dexter/device`), tells it whether the model is
+// downloaded, and answers each `complete` request by running the local engine and streaming its
+// `data:` payloads back. No transcript is kept on this device.
+//
+// A NODE DOES NOT DEPEND ON THE WINDOW. Owen, 2026-12-19: acting as a node must not be affected "by
+// automatic pin locking or even if the e-app disconnects from that server". The first connection
+// presents the window's PIN session; once this desktop is a node the server gives it a credential of
+// its own, and with that it serves until the person signs out of e-app or removes the node.
 //
 // Protocol (the server's core/dexter_devices.py owns it):
 //   device -> server  {type:'state', model:{state, progress?, images?}} | {type:'chunk', id, data}
 //                     | {type:'done', id} | {type:'error', id, message}
 //   server -> device  {type:'complete', id, body, modelId, effort} | {type:'cancel', id}
 //                     | {type:'expect', modelId}  (that model is wanted next: load it early)
+//                     | {type:'credential', token}  (how this node signs in from now on)
 const { serverRequest } = require('./security.cjs');
 const { MODE, settings, arrange, measurements } = require('./dexter-hosting.cjs');
 
@@ -190,10 +196,11 @@ const TURN_ATTEMPTS = 4;
 const WARM_RETRY_MS = 30 * 60_000;
 
 /**
- * The link. `socket(url, cookie)` opens an authenticated WebSocket (main.cjs's feedSocket); `server()`
- * names the connected e-server or '' when there is none.
+ * The link. `socket(url, {token} | {cookie})` opens an authenticated WebSocket; `server()` names the
+ * e-server the window is on, or '' when there is none. `saveCredential(origin, token | null)` keeps
+ * or forgets how this node signs in to one server.
  */
-function createDexterLink({ engine, models = {}, artifacts = {}, server, socket, deviceId, deviceName, readHosting, saveHosting, onDownload, onCatalogMismatch, log = console }) {
+function createDexterLink({ engine, models = {}, artifacts = {}, server, socket, deviceId, deviceName, readHosting, saveHosting, saveCredential, onDownload, onCatalogMismatch, log = console }) {
   const engines = new Map(Object.entries({ nano: engine, ...models }));
   const states = new Map([...engines.keys()].map(id => [id, { state: 'missing' }]));
   // What each model's best installed placement can hold, in tokens.
@@ -201,8 +208,11 @@ function createDexterLink({ engine, models = {}, artifacts = {}, server, socket,
   // Which models hold the part that reads pictures.
   const vision = new Map();
   const modelState = id => states.get(id) || { state: 'unsupported' };
-  let ws = null;
-  let retry = null;
+  // One connection per server, by origin: the window's, and every server this desktop is a node of.
+  const peers = new Map();
+  const here = () => peers.get(server());
+  const live = peer => peer?.ws?.readyState === 1;
+  const connected = () => [...peers.values()].some(live);
   let closed = true;
   let downloading = null;
   let downloadingModel = null;
@@ -233,15 +243,12 @@ function createDexterLink({ engine, models = {}, artifacts = {}, server, socket,
   // Free system memory when nothing was loaded. Mapped weights do not show up in a later reading.
   let ramBudget = null;
   let savingHosting = false;
-  let key = '';
-  let registration = null;
   let session = 0;
-  let dexNet = false;
-  let catalogAccepted = false;
-  let expectedArtifacts = null;
   let lastCatalogMismatch = '';
-  const currentArtifact = id => expectedArtifacts === null || expectedArtifacts[id] === artifacts[id];
-  const running = new Map();
+  const accepts = (peer, id) => !peer?.expected || peer.expected[id] === artifacts[id];
+  /** Whether any server still wants the version of this model that this e-app has. */
+  const currentArtifact = id => !peers.size || [...peers.values()].some(peer => accepts(peer, id));
+  const running = new Set();
   const modelTurns = new Map();
   const leases = new Set();
   const lastUsed = new Map();
@@ -286,8 +293,8 @@ function createDexterLink({ engine, models = {}, artifacts = {}, server, socket,
     });
   }
 
-  function send(value) {
-    if (ws && ws.readyState === 1) ws.send(JSON.stringify(value));
+  function send(peer, value) {
+    if (live(peer)) peer.ws.send(JSON.stringify(value));
   }
   /** A ready model as the server sees it: whether it is loaded and how long a conversation it holds. */
   function offer(id, state) {
@@ -299,11 +306,14 @@ function createDexterLink({ engine, models = {}, artifacts = {}, server, socket,
     return { ...state, ...(loaded ? { loaded } : {}), ...(images ? { images } : {}), ...(contextTokens ? { contextTokens } : {}) };
   }
   function report() {
-    if (!catalogAccepted) return;
+    for (const peer of peers.values()) reportTo(peer);
+  }
+  function reportTo(peer) {
+    if (!peer.dexNet) return;
     const offered = Object.fromEntries([...states].map(([id, state]) => [
-      id, enabled(id) && currentArtifact(id) ? offer(id, state) : { state: 'missing' },
+      id, enabled(id) && accepts(peer, id) ? offer(id, state) : { state: 'missing' },
     ]));
-    send({ type: 'state', catalogVersion: 2, artifacts, model: offered.nano, models: offered, efforts: Object.keys(EFFORT_TOKENS) });
+    send(peer, { type: 'state', catalogVersion: 2, artifacts, model: offered.nano, models: offered, efforts: Object.keys(EFFORT_TOKENS) });
   }
 
   // TIERS, BEST FIRST. A tier the manifest can serve here is `offered`; one whose engine and model
@@ -533,11 +543,11 @@ function createDexterLink({ engine, models = {}, artifacts = {}, server, socket,
 
   // The allocator owns starts, stops and lease creation. Streaming runs outside it, so a second
   // model can answer concurrently. Only an idle engine may be evicted to make room.
-  async function acquire(id, signal, need = 0) {
+  async function acquire(id, signal, need = 0, peer = null) {
     for (;;) {
       const result = await allocate(async () => {
         signal.throwIfAborted();
-        if (!enabled(id) || !currentArtifact(id)) {
+        if (!enabled(id) || !accepts(peer, id)) {
           throw Object.assign(Error('not ready'), { sentence: 'This desktop is not offering the selected Dexter model.' });
         }
         if (modelState(id).state !== 'ready') {
@@ -569,7 +579,7 @@ function createDexterLink({ engine, models = {}, artifacts = {}, server, socket,
 
   /** Unload idle models this desktop no longer offers, or that hold a card it may no longer use. */
   function reconcileIdleModels() {
-    if (closed || ws?.readyState !== 1) return;
+    if (closed || !connected()) return;
     if (reconciling) { reconcilePending = true; return; }
     const signal = lifecycle.signal;
     reconciling = allocate(async () => {
@@ -598,12 +608,13 @@ function createDexterLink({ engine, models = {}, artifacts = {}, server, socket,
     return true;
   }
 
-  function complete(id, body, modelId = 'nano', effort = 'off') {
-    if (running.has(id)) return;
-    const requester = ws;
-    const respond = message => { if (requester === ws) send(message); };
+  function complete(peer, id, body, modelId = 'nano', effort = 'off') {
+    if (peer.turns.has(id)) return;
+    const requester = peer.ws;
+    const respond = message => { if (requester === peer.ws) send(peer, message); };
     const abort = new AbortController();
-    running.set(id, abort);
+    peer.turns.set(id, abort);
+    running.add(abort);
     const stuck = new AbortController();
     const signal = AbortSignal.any([abort.signal, stuck.signal, AbortSignal.timeout(60 * 60_000)]);
     // Each engine has one slot. Different engines can run independent turns.
@@ -625,7 +636,7 @@ function createDexterLink({ engine, models = {}, artifacts = {}, server, socket,
       for (let attempt = 1; ; attempt += 1) {
         const need = contextNeeded(body?.messages, tools, effort, modelId.startsWith('ultra-'));
         lastNeed.set(modelId, need);
-        const endpoint = await acquire(modelId, signal, Math.max(need, least));
+        const endpoint = await acquire(modelId, signal, Math.max(need, least), peer);
         leased = true;
         const status = engines.get(modelId).status();
         const contextTokens = status.contextTokens || 4096;
@@ -662,7 +673,8 @@ function createDexterLink({ engine, models = {}, artifacts = {}, server, socket,
       if (stuck.signal.aborted) await stopIdle(modelId).catch(() => {});
       if (leased) leases.delete(modelId);
       if (modelTurns.get(modelId) === turn) modelTurns.delete(modelId);
-      running.delete(id);
+      running.delete(abort);
+      if (peer.turns.get(id) === abort) peer.turns.delete(id);
       wake();
       if (!running.size) reconcileIdleModels();
     });
@@ -677,110 +689,168 @@ function createDexterLink({ engine, models = {}, artifacts = {}, server, socket,
       .catch(error => { if (!signal.aborted) log.error('[Dexter] early load:', modelId, error.name); });
   }
 
-  function receive(raw) {
+  function receive(peer, raw) {
     let message;
     try { message = JSON.parse(String(raw)); } catch { return; }
+    if (message?.type === 'credential' && typeof message.token === 'string' && message.token) {
+      peer.token = message.token;
+      keep(peer.origin, message.token);
+      return;
+    }
     if (message?.type === 'dexnet') {
-      catalogAccepted = message.catalogVersion === 2;
-      expectedArtifacts = message.artifacts ?? null;
-      const mismatch = expectedArtifacts && Object.entries(expectedArtifacts).filter(([id, artifact]) => artifacts[id] !== artifact);
+      peer.dexNet = message.catalogVersion === 2;
+      peer.expected = message.artifacts ?? null;
+      const mismatch = peer.expected && Object.entries(peer.expected).filter(([id, artifact]) => artifacts[id] !== artifact);
       if (mismatch?.length) {
         const key = JSON.stringify(mismatch);
         if (key !== lastCatalogMismatch) { lastCatalogMismatch = key; onCatalogMismatch?.(); }
       }
-      dexNet = catalogAccepted;
-      report();
+      reportTo(peer);
       return;
     }
-    if (!catalogAccepted) return;
+    if (!peer.dexNet) return;
     if (message?.type === 'expect' && engines.has(message.modelId)) expect(message.modelId);
-    else if (message?.type === 'complete' && typeof message.id === 'string') complete(message.id, message.body, message.modelId, message.effort);
-    else if (message?.type === 'cancel') running.get(String(message.id))?.abort();
-    else if (message?.type === 'registered') registration?.(message.ok === true);
+    else if (message?.type === 'complete' && typeof message.id === 'string') complete(peer, message.id, message.body, message.modelId, message.effort);
+    else if (message?.type === 'cancel') peer.turns.get(String(message.id))?.abort();
+    else if (message?.type === 'registered') peer.registration?.(message.ok === true);
   }
 
-  function connect() {
-    clearTimeout(retry);
-    const origin = server();
-    if (closed || !origin || !serverRequest(origin, origin)) return;
-    const url = new URL('/api/dexter/device', origin);
+  function keep(origin, token) {
+    (async () => saveCredential?.(origin, token))().catch(error => log.error('[Dexter] node credential:', error.name));
+  }
+
+  function connect(peer) {
+    clearTimeout(peer.retry);
+    if (closed || peers.get(peer.origin) !== peer || !serverRequest(peer.origin, peer.origin)) return;
+    const url = new URL('/api/dexter/device', peer.origin);
     if (deviceId) url.searchParams.set('device', deviceId);
     if (deviceId && deviceName) url.searchParams.set('name', deviceName);
     url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
+    const { token, cookie } = peer;
     let opened;
-    try { opened = socket(url.href, key); } catch (error) { log.error('[Dexter] link:', error.name); return schedule(); }
-    ws = opened;
-    dexNet = false;
-    catalogAccepted = false;
-    expectedArtifacts = null;
+    try { opened = socket(url.href, token ? { token } : { cookie }); }
+    catch (error) { log.error('[Dexter] link:', error.name); return schedule(peer); }
+    peer.ws = opened;
+    peer.dexNet = false;
+    peer.expected = null;
     opened.addEventListener('open', () => {
-      if (ws === opened) {
-        if (lifecycle.signal.aborted) lifecycle = new AbortController();
-        report();
-        void refresh();
-        clearInterval(refreshTimer);
-        refreshTimer = setInterval(() => { if (!running.size) void refresh(); }, 15000);
-        refreshTimer.unref?.();
-      }
-    });
-    opened.addEventListener('message', event => { if (ws === opened) receive(event.data); });
-    opened.addEventListener('close', () => {
-      if (ws !== opened) return;
-      ws = null;
-      lifecycle.abort();
+      if (peer.ws !== opened) return;
+      peer.failures = 0;
+      if (lifecycle.signal.aborted) lifecycle = new AbortController();
+      report();
+      void refresh();
       clearInterval(refreshTimer);
-      registration?.(false);
-      for (const abort of running.values()) abort.abort();
-      schedule();
+      refreshTimer = setInterval(() => { if (!running.size) void refresh(); }, 15000);
+      refreshTimer.unref?.();
+    });
+    opened.addEventListener('message', event => { if (peer.ws === opened) receive(peer, event.data); });
+    opened.addEventListener('close', event => {
+      if (peer.ws !== opened) return;
+      drop(peer);
+      if (event?.code === 4401 && token) {
+        // The node was removed. An unlocked window may still connect, and can be added again.
+        peer.token = '';
+        keep(peer.origin, null);
+        if (peer.cookie) connect(peer);
+        else forget(peer);
+        return;
+      }
+      schedule(peer);
     });
     opened.addEventListener('error', () => {});
   }
-  function schedule() {
-    if (!closed) retry = setTimeout(connect, 5000);
+  function schedule(peer) {
+    if (closed || peers.get(peer.origin) !== peer) return;
+    // A server that has been away for a minute is asked once a minute.
+    peer.failures += 1;
+    peer.retry = setTimeout(() => connect(peer), peer.failures > 12 ? 60000 : 5000);
+    peer.retry.unref?.();
+  }
+  /** End what one connection was doing. What it shared with the others goes on while one is open. */
+  function drop(peer) {
+    const current = peer.ws;
+    peer.ws = null;
+    peer.registration?.(false);
+    for (const abort of peer.turns.values()) abort.abort();
+    if (!connected()) {
+      lifecycle.abort();
+      clearInterval(refreshTimer);
+    }
+    return current;
+  }
+  function forget(peer) {
+    clearTimeout(peer.retry);
+    peers.delete(peer.origin);
+    session++;
+    drop(peer)?.close();
+    if (!peers.size) void link.stop();
+  }
+  function add(origin, signIn) {
+    if (closed) {
+      closed = false;
+      session++;
+      lifecycle.abort();
+      lifecycle = new AbortController();
+      hosting = settings(readHosting?.(), engines);
+      applyGpus();
+    }
+    const peer = { origin, token: '', cookie: '', ws: null, retry: null, failures: 0, dexNet: false,
+      expected: null, registration: null, turns: new Map(), ...signIn };
+    peers.set(origin, peer);
+    connect(peer);
   }
 
   const link = {
     /**
-     * Open the link for this session cookie. The same cookie keeps the open socket (a page
-     * reload is not a new connection); a new one replaces it.
+     * The window is unlocked on `server()`. A node already signed in there, and a page that reloads
+     * on the same session, keep their open socket.
      */
     start(cookie) {
-      if (!closed && cookie === key && ws) return;
-      if (closed || cookie !== key) {
-        const changedAccount = key && cookie !== key;
-        session++;
-        lifecycle.abort();
-        lifecycle = new AbortController();
-        hosting = settings(readHosting?.(), engines);
-        applyGpus();
-        for (const abort of running.values()) abort.abort();
-        if (changedAccount) void allocate(async () => {
-          for (const [id, local] of engines) {
-            if (local.endpoint()) await stopIdle(id);
-          }
-        }).catch(error => log.error('[Dexter] engine shutdown:', error.name));
-      }
-      closed = false; key = cookie;
-      const previous = ws; ws = null; previous?.close();
-      connect();
+      const origin = server();
+      if (!origin) return;
+      const peer = peers.get(origin);
+      if (!peer) return add(origin, { cookie });
+      const same = peer.cookie === cookie;
+      peer.cookie = cookie;
+      if (peer.ws && (peer.token || same)) return;
+      session++;
+      drop(peer)?.close();
+      connect(peer);
     },
-    /** Close the link, stop any running turn, and release the engine (and its VRAM). */
+    /** Serve the servers this desktop is a node of, whatever the window shows: `{origin: token}`. */
+    resume(nodes) {
+      for (const [origin, token] of Object.entries(nodes)) if (token && !peers.has(origin)) add(origin, { token });
+    },
+    /** The window has left its server. Servers this desktop is a node of are still served. */
+    leave() {
+      for (const peer of [...peers.values()]) {
+        peer.cookie = '';
+        if (!peer.token) forget(peer);
+      }
+    },
+    /** Whether this desktop is a node of any server. */
+    serving: () => [...peers.values()].some(peer => !!peer.token),
+    /** Whether a reply is being written here now. */
+    answering: () => running.size > 0,
+    /** Close every connection, stop any running turn, and release the engine (and its VRAM). */
     stop() {
       closed = true;
       lifecycle.abort();
       downloadAbort?.abort();
       session++;
-      registration?.(false);
-      clearTimeout(retry);
       clearInterval(refreshTimer);
-      for (const abort of running.values()) abort.abort();
-      const current = ws; ws = null; current?.close();
+      const open = [...peers.values()];
+      peers.clear();
+      for (const peer of open) {
+        clearTimeout(peer.retry);
+        drop(peer)?.close();
+      }
       return allocate(() => Promise.all([...engines.values()].map(local => local.stop())))
         .catch(error => log.error('[Dexter] engine shutdown:', error.name));
     },
     /** Download the model (the locked page's button). Resolves when it is ready. */
     async download(modelId = 'nano', { automatic = false } = {}) {
-      if (!currentArtifact(modelId)) throw Error('Update e-app to install this model version.');
+      if (!automatic && !accepts(here(), modelId)) throw Error('Update e-app to install this model version.');
       const local = engines.get(modelId);
       if (!local) throw Error('This model is unavailable on this desktop');
       if (downloading) {
@@ -859,22 +929,20 @@ function createDexterLink({ engine, models = {}, artifacts = {}, server, socket,
       }
     },
     async register({ required = true, modelId = 'nano' } = {}) {
-      const originalSession = session;
-      const origin = server();
+      const peer = here();
       await this.download(modelId);
-      if (closed || session !== originalSession || server() !== origin) throw Error('The e-server connection changed');
-      if (!dexNet && !required) return;
-      if (!deviceId || !dexNet ||
-          ws?.readyState !== 1 || registration) throw Error('DexNet is unavailable');
+      if (closed || !peer || here() !== peer) throw Error('The e-server connection changed');
+      if (!peer.dexNet && !required) return;
+      if (!deviceId || !peer.dexNet || !live(peer) || peer.registration) throw Error('DexNet is unavailable');
       await new Promise((resolve, reject) => {
-        const timeout = setTimeout(() => registration?.(false), 10000);
-        registration = ok => {
+        const timeout = setTimeout(() => peer.registration?.(false), 10000);
+        peer.registration = ok => {
           clearTimeout(timeout);
-          registration = null;
+          peer.registration = null;
           if (ok) resolve();
           else reject(Error('DexNet registration failed'));
         };
-        send({ type: 'register' });
+        send(peer, { type: 'register' });
       });
     },
     /** The engine's install progress. */
@@ -890,11 +958,11 @@ function createDexterLink({ engine, models = {}, artifacts = {}, server, socket,
     },
     state: () => modelState('nano'),
     localModels: () => Object.fromEntries([...states].map(([id, state]) => [id,
-      currentArtifact(id) ? state : { state: 'update-required', reason: 'Update e-app to install this model version.' }])),
+      accepts(here(), id) ? state : { state: 'update-required', reason: 'Update e-app to install this model version.' }])),
     hostingStatus: () => ({ ...hosting, mode: MODE, available: MODE, effective: MODE,
       cards: cards.map(card => ({ ...card, allowed: hosting.gpus === null || hosting.gpus.includes(card.id) })) }),
     async setHosting(value) {
-      if (closed || ws?.readyState !== 1) throw Error('Connect to your e-server first');
+      if (closed || !live(here())) throw Error('Connect to your e-server first');
       if (savingHosting) throw Error('Hosting settings are already being saved on this desktop');
       if (!value || (value.selected !== null && (!Array.isArray(value.selected)
             || value.selected.length > engines.size || value.selected.some(id => !engines.has(id))))

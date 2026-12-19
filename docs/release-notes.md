@@ -1,1 +1,1 @@
-Switching Dexter to a large model no longer fails while that model is still loading.
+A computer added to DexNet keeps serving Dexter when the PIN locks, when you open another e-server, and after a restart.

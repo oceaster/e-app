@@ -49,13 +49,13 @@ test('a chooser that closes without connecting brings the connection back', () =
   assert.match(handler, /const back=chooserHides;chooserHides=null;/, 'the remembered window is taken once');
   assert.match(handler, /back===win/, 'only the window that is still the connection is restored');
   assert.match(handler, /showWindow\(back\)/, 'the connection comes back through the same door');
-  assert.match(handler, /if\(!win&&!quitting\)app\.quit\(\);/, 'with no connection at all the app still quits with its last window');
+  assert.match(handler, /if\(!win&&!quitting&&!\(tray&&dexter\?\.serving\(\)\)\)app\.quit\(\);/, 'with no connection the app quits with its last window, unless this desktop is serving DexNet');
 });
 
 test('the chooser wins over a connection for focus, and the door puts the other away', () => {
   const show = body('show');
   assert.match(show, /setup\.isVisible\(\)\?setup:null/, 'a visible chooser is the window to raise');
-  assert.match(show, /showWindow\(chooser\|\|win\|\|setup\)/, 'the chooser is preferred, then the connection, through one line');
+  assert.match(show, /const raised=chooser\|\|win\|\|setup;\s*if\(raised\)showWindow\(raised\);else void openServers\(\);/, 'the chooser is preferred, then the connection; a node left in the tray gets the list');
 });
 
 test('only the chooser loads the launcher document: the connected window is the chrome', () => {
