@@ -32,4 +32,8 @@ function relaunchOptions({platform=process.platform,env=process.env,execPath=pro
  const args=packaged?[]:[appPath];if(argv.includes('--no-sandbox'))args.push('--no-sandbox');if(hidden)args.push('--hidden-to-tray');
  return {execPath:platform==='linux'&&env.APPIMAGE?env.APPIMAGE:execPath,args};
 }
-module.exports={HEADER,CLIENT,serverRequest,serverOrigin,externalURL,connectionLink,trusted,localFrame,voiceFrame,updateLevel,relaunchOptions};
+/** The handshake headers of a socket this process opens to an e-server: this client, and one sign-in. */
+function socketHeaders({token,cookie}={}){
+ return {[HEADER]:CLIENT,...(token?{Authorization:'Bearer '+token}:cookie?{Cookie:'sec_session='+cookie}:{})};
+}
+module.exports={HEADER,CLIENT,socketHeaders,serverRequest,serverOrigin,externalURL,connectionLink,trusted,localFrame,voiceFrame,updateLevel,relaunchOptions};

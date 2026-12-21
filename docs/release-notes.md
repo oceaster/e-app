@@ -1,1 +1,1 @@
-A computer added to DexNet keeps serving Dexter when the PIN locks, when you open another e-server, and after a restart.
+The camera feed and the DexNet connection now tell your e-server that they come from e-app.

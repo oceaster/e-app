@@ -2,7 +2,7 @@
 const {app,BrowserWindow,Menu,Tray,ipcMain,shell,dialog,session,protocol,safeStorage,desktopCapturer,nativeTheme,nativeImage,powerMonitor}=require('electron');
 const fs=require('node:fs/promises'),path=require('node:path'),crypto=require('node:crypto'),https=require('node:https'),os=require('node:os');
 const {pathToFileURL}=require('node:url');
-const {HEADER,CLIENT,serverRequest,serverOrigin,externalURL,connectionLink,trusted,localFrame,voiceFrame,updateLevel,relaunchOptions}=require('./security.cjs');
+const {HEADER,CLIENT,socketHeaders,serverRequest,serverOrigin,externalURL,connectionLink,trusted,localFrame,voiceFrame,updateLevel,relaunchOptions}=require('./security.cjs');
 const updater=require('./updater.cjs');
 const bridge=require('./bridge.cjs');
 const {Connections}=require('./connections.cjs');
@@ -722,13 +722,11 @@ function feedSender(event){
  remote(event);
 }
 
-/** A WebSocket factory that presents the connection's own PIN session cookie on the upgrade. */
-function feedSocket(cookie){
- return function(url){
-  // Electron 44's WebSocket (undici) takes the handshake's headers as its second argument, which is
-  // what lets the socket present a cookie that belongs to the app's jar rather than the page's.
-  return new WebSocket(url,{headers:cookie?{Cookie:'sec_session='+cookie}:{}});
- };
+/** Opens a socket to an e-server with a node's own token or the connection's PIN session cookie. */
+function serverSocket(url,signIn){
+ // Electron 44's WebSocket (undici) takes the handshake's headers as its second argument, which is
+ // what lets the socket present a cookie that belongs to the app's jar rather than the page's.
+ return new WebSocket(url,{headers:socketHeaders(signIn)});
 }
 // ── THE SERVERS THIS DESKTOP IS A DEXNET NODE OF ────────────────────────────────────────────────
 // One credential per account and server, encrypted by the OS keyring, so the node serves from the
@@ -937,7 +935,7 @@ async function startFeed(window){
    grab:()=>rendererFrame(feedWindow),
    end:()=>{answerStates({});tellFeed(feedWindow,'client:feed-stop');},
   },
-  WebSocketImpl:feedSocket(cookie),
+  WebSocketImpl:function(url){return serverSocket(url,{cookie});},
   // The app's own log, one prefix for every line the publisher writes: a refusal, a reconnect and
   // a dropped frame are all findable beside the app's other lines, and none of them is chrome.
   log:line=>{const text=String(line).startsWith('[live-feed]')?String(line):'[live-feed] '+String(line);console.log(text);feedLog(text);},
@@ -1792,7 +1790,7 @@ ipcMain.handle('client:back-to-servers',async event=>{
   onCatalogMismatch:()=>updateSoon(),
   deviceId:(await device()).id,
   deviceName:label(),
-  socket:(url,{token,cookie})=>token?new WebSocket(url,{headers:{Authorization:'Bearer '+token}}):feedSocket(cookie)(url),
+  socket:serverSocket,
   saveCredential:(origin,token)=>keepNodes(company.key(),origin,token),
   onDownload:progress=>{if(win&&!win.isDestroyed())win.webContents.send('dexter:download-progress',progress);},
   readHosting:()=>{
