@@ -1,1 +1,1 @@
-Your camera is on only while someone on your e-server, or one of its agents, is looking at your feed. An update now puts e-app back as it was: the same e-server, with the window still hidden, minimised or behind your other windows.
+Call people on your e-server one to one, right in e-app, and answer a request to see your camera. When an update is ready, e-app now asks you to install it, and you are back where you were in a moment.
