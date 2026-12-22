@@ -152,6 +152,67 @@ if(location.protocol==='file:'||chromeDocument){
  // what owns the frame and its navigation state (and what keeps a nav from loading this document).
  // The sign-out crosses as the app's own IPC, unchanged. contextIsolation stays on, the renderer
  // never sees the Company session, and the CSP of the chrome is not widened for any of it.
+ // ── A READY UPDATE IS A WINDOW THAT CANNOT BE CLOSED (Owen, 2026-12-22: "same as e-app-android") ──
+ // Over every screen of this window, in a closed shadow root so no page can style or remove it, the
+ // same card the Android app draws: the app's icon, one sentence, the installed version and a gold
+ // "Update now". The press answers at once (a spinner and "Installing…") and the app restarts into
+ // the new version, back where it was. Nothing behind the scrim can be reached; Escape does nothing.
+ if(window.top===window&&!location.pathname.endsWith('permission.html')){
+  let host=null,button=null,working=null,version=null;
+  const CSS=`:host{all:initial}
+  .scrim{position:fixed;inset:0;z-index:2147483647;display:grid;place-items:center;background:#071419d9;
+   backdrop-filter:blur(6px);opacity:0;transition:opacity .22s ease;font-family:Inter,system-ui,sans-serif}
+  .scrim.in{opacity:1}
+  .card{width:min(380px,calc(100vw - 40px));box-sizing:border-box;padding:32px 28px 28px;border-radius:22px;
+   background:#11252d;border:1px solid #ffffff24;box-shadow:0 24px 60px #0008;text-align:center;color:#edf1e9;
+   transform:translateY(24px) scale(.96);transition:transform .32s cubic-bezier(.2,.8,.2,1)}
+  .in .card{transform:none}
+  img{width:68px;height:68px;border-radius:16px}
+  h1{margin:20px 0 0;font:400 24px/1.25 Georgia,"Times New Roman",serif}
+  p{margin:10px 0 0;font-size:15px;line-height:1.5;color:#a8b9b4}
+  .version{margin-top:14px;font-size:13px;opacity:.75}
+  button{margin-top:24px;width:100%;height:52px;border:0;border-radius:14px;background:#e4c486;color:#14262e;
+   font:700 16px Inter,system-ui,sans-serif;cursor:pointer}
+  button:hover{filter:brightness(1.06)}button:focus-visible{outline:3px solid #e4c48666;outline-offset:3px}
+  .working{margin-top:24px;display:grid;justify-items:center;gap:6px}
+  .working[hidden],button[hidden]{display:none}
+  .spin{width:36px;height:36px;border-radius:50%;border:3px solid #e4c48633;border-top-color:#e4c486;animation:s 1s linear infinite}
+  @keyframes s{to{transform:rotate(360deg)}}
+  .working strong{margin-top:8px;font-size:16px;font-weight:500}
+  @media (prefers-reduced-motion:reduce){.scrim,.card{transition:none}.spin{animation-duration:3s}}`;
+  const build=()=>{
+   host=document.createElement('e-app-update');
+   const root=host.attachShadow({mode:'closed'});
+   // A constructed sheet, not a <style>: the chrome's CSP refuses inline style (measured 2026-12-22).
+   const sheet=new CSSStyleSheet();sheet.replaceSync(CSS);root.adoptedStyleSheets=[sheet];
+   root.innerHTML=`<div class="scrim" role="alertdialog" aria-modal="true" aria-labelledby="t" aria-describedby="d">
+    <div class="card"><img alt=""><h1 id="t">A new e-app is ready</h1>
+    <p id="d">Update now to keep using e-app. It takes a moment, and you will be right back where you were.</p>
+    <p class="version"></p><button type="button">Update now</button>
+    <div class="working" hidden><div class="spin"></div><strong>Installing…</strong><p>e-app restarts on its own.</p></div></div></div>`;
+   const scrim=root.querySelector('.scrim');button=root.querySelector('button');working=root.querySelector('.working');version=root.querySelector('.version');
+   ipcRenderer.invoke('client:update-art').then(src=>{const img=root.querySelector('img');if(src)img.src=src;else img.remove();}).catch(()=>{});
+   // Nothing behind it is reachable: keys stop here, and focus is held on the button.
+   for(const type of ['keydown','keyup','keypress'])host.addEventListener(type,event=>{if(event.key!=='Enter'&&event.key!==' ')event.preventDefault();event.stopPropagation();},true);
+   document.addEventListener('focusin',()=>{if(host.isConnected&&!button.hidden)button.focus();},true);
+   button.addEventListener('click',async()=>{
+    button.hidden=true;working.hidden=false;
+    try{if(!await ipcRenderer.invoke('client:install-update'))throw Error('not installed');}
+    catch{working.hidden=true;button.hidden=false;button.textContent='Try again';}
+   });
+   (document.body||document.documentElement).appendChild(host);
+   for(const element of document.querySelectorAll('body > :not(e-app-update)'))element.inert=true;
+   requestAnimationFrame(()=>requestAnimationFrame(()=>scrim.classList.add('in')));
+   button.focus();
+  };
+  const paintUpdate=next=>{
+   if(!next||next.update!=='ready'||host)return;
+   const show=()=>{build();version.textContent=next.version?'Installed: '+next.version:'';};
+   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',show,{once:true});else show();
+  };
+  ipcRenderer.on('client:state',(_event,next)=>paintUpdate(next));
+  ipcRenderer.invoke('client:state').then(paintUpdate).catch(()=>{});
+ }
  ipcRenderer.on('dexter:download-progress',(_event,progress)=>window.postMessage({type:'e-app:download',progress},'*'));
  contextBridge.exposeInMainWorld('eServerChrome',{
   profile:()=>window.postMessage({type:'e-app:chrome-row',surface:'profile'},'*'),

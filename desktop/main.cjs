@@ -1430,10 +1430,10 @@ async function mayRestart(){
  if(!win||dexter?.answering()||setup?.isVisible()||win.isFocused()||win.webContents.isCurrentlyAudible()||captureGranted||Date.now()-activity<60000||auth||externalAuth||company?.busy||downloads||requests.size)return false;
  try{return await win.webContents.executeJavaScript("(()=>{const e=new Event('beforeunload',{cancelable:true});window.dispatchEvent(e);return !e.defaultPrevented;})()");}catch{return false;}
 }
-async function applyStaged(manual=false){
+async function applyStaged(manual=false,forced=false){
  if(!updater.staged(UPDATES,{current:VERSION,runtime:RUNTIME}))return false;
- if(!manual&&!await mayRestart())return false;
- if(manual&&win){const result=await dialog.showMessageBox(win,{buttons:['Restart','Cancel'],defaultId:1,cancelId:1,message:'Restart e-server to install the verified update?',detail:'Finish active transfers and save your work first.'});if(result.response!==0)return false;}
+ if(!manual&&!forced&&!await mayRestart())return false;
+ if(manual&&!forced&&win){const result=await dialog.showMessageBox(win,{buttons:['Restart','Cancel'],defaultId:1,cancelId:1,message:'Restart e-server to install the verified update?',detail:'Finish active transfers and save your work first.'});if(result.response!==0)return false;}
  const record=await updater.activateStaged({root:UPDATES,current:VERSION,runtime:RUNTIME,inspect});if(!record)return false;
  quitting=true;restartOnClosed=true;restartingHidden=!!win&&!win.isVisible();
  // AN UPDATE PUTS E-APP BACK AS IT WAS (Owen, 2026-12-21: updates install in place, without the
@@ -1457,6 +1457,7 @@ async function checkUpdate(startup=false,manual=false){
    await updater.update({current:VERSION,root:UPDATES,runtime:RUNTIME,inspect,apply:false,notify:startup?value=>publish({...value,title:'Updating e-app'}):()=>{}});
    failures=0;
    if(startup){await updater.activateStaged({root:UPDATES,current:VERSION,runtime:RUNTIME,inspect});quitting=true;restart();return true;}
+   publish({});   // the window learns an update is ready: it raises the update window (preload)
    await applyStaged(manual);
   }else if(manual){
    await dialog.showMessageBox(win||setup||undefined,{type:'info',message:'e-server is up to date.',detail:'Installed client: '+VERSION,buttons:['OK']});
@@ -1647,6 +1648,10 @@ ipcMain.handle('client:back-to-servers',async event=>{
  // window's own door (`local`), the same verified `applyStaged` the poller uses, and the same dialog
  // that asks before a restart.
  ipcMain.handle('client:apply-update',async event=>{local(event);return applyStaged(true);});
+ // THE UPDATE WINDOW'S BUTTON (Owen, 2026-12-22: "same as e-app-android"): the press is the
+ // consent, so no second dialog. Answered by the window's own main frame, setup or chrome.
+ ipcMain.handle('client:install-update',async event=>{if(!localFrame(event)&&!chromeFrame(event))throw Error('This action is only available in e-server.');return applyStaged(true,true);});
+ ipcMain.handle('client:update-art',event=>{if(!localFrame(event)&&!chromeFrame(event))return '';try{return nativeImage.createFromPath(path.join(__dirname,'icon.png')).resize({width:136,height:136}).toDataURL();}catch{return '';}});
  ipcMain.handle('client:retry',async event=>{local(event);company.require();if(state.phase==='update-error')await checkUpdate(true);else if(win){win.reload();closeChooser();showWindow(win);}else await connect();});
  // The two things a person may do about a stale build. `remote(event)` is the existing
  // main-frame-only guard, so the page itself cannot press these: only this preload's buttons
