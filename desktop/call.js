@@ -121,7 +121,10 @@
    if(!call)return;                                   /* hung up while asking for the camera */
    call=placed;
    if(placed.state==='ended')end(WORDS[placed.reason]||'Call ended',false);
-  }catch(error){end(error.message||'The call could not be placed.',false);}
+  }catch(error){
+   if(isMedia(error)){var again={to:to,name:name,kind:kind};call=null;help(error,kind,function(){place(again.to,again.name,again.kind);});return;}
+   end(error.message||'The call could not be placed.',false);
+  }
  }
  async function pickUp(){
   if(!call)return;
@@ -131,7 +134,92 @@
    await media(call.kind);
    await post('/'+call.id+'/answer',{connection:me});
    connect();
-  }catch(error){end(error.message||'The call could not be answered.',true);}
+  }catch(error){
+   /* The call keeps ringing on the server while the person fixes it, so "Try again" can still answer. */
+   if(isMedia(error)&&call){help(error,call.kind,function(){if(call)void pickUp();else{show('ended','All set. Your microphone works now.');closing=setTimeout(hide,3000);}});return;}
+   end(error.message||'The call could not be answered.',true);
+  }
+ }
+
+ /* ── when the camera or microphone will not open ─────────────────────────────────────────────
+    Owen, 2026-12-22: "assume users are dumb and need simple beautiful prompts". A raw browser
+    error ("Permission denied by system") is replaced by one card: what is wrong in plain words,
+    at most three steps, and one button that does the next thing. The desktop app (eServerChrome)
+    can say whether Windows or macOS is blocking it, open that exact Settings page, and ask again. */
+ var MEDIA=['NotAllowedError','PermissionDeniedError','SecurityError','NotFoundError','DevicesNotFoundError',
+  'OverconstrainedError','NotReadableError','TrackStartError','AbortError'];
+ function isMedia(error){return !!error&&MEDIA.indexOf(error.name)>=0;}
+ var bridge=window.eServerChrome&&window.eServerChrome.mediaHelp?window.eServerChrome:null;
+ var ICON={
+  microphone:'<path d="M12 3a3 3 0 0 1 3 3v6a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3ZM6 11a6 6 0 0 0 12 0M12 17v4M9 21h6"/>',
+  camera:'<path d="M3 7h11a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2ZM16 10.5l6-3.5v10l-6-3.5"/>'
+ };
+ var card=null;
+ function build(){
+  card=document.createElement('div');card.className='sf-call-help';
+  card.innerHTML='<div class="sf-call-help-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="34" height="34" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"></svg><span class="sf-call-help-slash"></span></div>'+
+   '<h2 class="sf-call-help-title"></h2><p class="sf-call-help-lead"></p><ol class="sf-call-help-steps"></ol>'+
+   '<div class="sf-call-help-actions"><button type="button" class="sf-call-help-main"></button><button type="button" class="sf-call-help-retry">Try again</button><button type="button" class="sf-call-help-close">Not now</button></div>';
+  root.appendChild(card);
+ }
+ function platformName(info){
+  var p=info&&info.platform||'';var ua=navigator.userAgent;
+  if(p==='win32'||(!p&&/Windows/.test(ua)))return 'windows';
+  if(p==='darwin'||(!p&&/Mac OS X/.test(ua)&&!/Mobile/.test(ua)))return 'mac';
+  if(/Android/.test(ua))return 'android';
+  return 'other';
+ }
+ async function help(error,kind,retry){
+  ring(false);
+  if(!card)build();
+  var info=null;
+  if(bridge){try{info=await bridge.mediaHelp();}catch(e){info=null;}}
+  var os=platformName(info);
+  var blockedOS=function(d){return info&&(info[d]==='denied'||info[d]==='restricted');};
+  var device=kind==='video'&&(blockedOS('camera')&&!blockedOS('microphone')||/video|camera/i.test(error.message||''))?'camera':'microphone';
+  var word=device==='camera'?'camera':'microphone';
+  var system=os==='windows'?'Windows':os==='mac'?'Your Mac':'Your device';
+  var t='',lead='',steps=[],main='',act=null;
+  if(error.name==='NotFoundError'||error.name==='DevicesNotFoundError'||error.name==='OverconstrainedError'){
+   t='No '+word+' found';lead='We could not find a '+word+' on this '+(os==='android'?'phone':'computer')+'.';
+   steps=['Plug in a '+word+' or headset.','Press Try again.'];
+  }else if(error.name==='NotReadableError'||error.name==='TrackStartError'||error.name==='AbortError'){
+   t='Your '+word+' is busy';lead='Another app is using it right now.';
+   steps=['Close apps like Zoom, Teams or Discord.','Press Try again.'];
+  }else if(os==='android'){
+   t='e-app needs your '+word;lead='Your phone is not letting e-app use it.';
+   steps=['Open your phone\u2019s Settings, then Apps, then e-app.','Tap Permissions and allow the Microphone'+(kind==='video'?' and Camera':'')+'.','Come back and press Try again.'];
+  }else if(/system/i.test(error.message||'')||blockedOS(device)){
+   t=system+' is blocking your '+word;lead='It\u2019s a quick fix in Settings.';
+   if(os==='windows'){
+    steps=['Press Open Settings.','Turn on \u201c'+(device==='camera'?'Camera':'Microphone')+' access\u201d and \u201cLet desktop apps access your '+word+'\u201d.','Come back and press Try again.'];
+   }else if(os==='mac'){
+    steps=['Press Open Settings.','Turn on the switch next to e-app.','Come back and press Try again.'];
+   }else{
+    steps=['Open your system\u2019s privacy settings.','Allow apps to use the '+word+'.','Come back and press Try again.'];
+   }
+   if(bridge&&(os==='windows'||os==='mac')){main='Open Settings';act=function(){void bridge.mediaSettings(device);};}
+  }else{
+   t='e-app needs your '+word;lead='You\u2019ll be asked once. Choose Allow.';
+   steps=['Press Try again.','Choose Allow.'];
+  }
+  card.querySelector('svg').innerHTML=ICON[device];
+  card.querySelector('.sf-call-help-title').textContent=t;
+  card.querySelector('.sf-call-help-lead').textContent=lead;
+  var list=card.querySelector('.sf-call-help-steps');list.textContent='';
+  steps.forEach(function(step){var li=document.createElement('li');li.textContent=step;list.appendChild(li);});
+  var mainButton=card.querySelector('.sf-call-help-main'),retryButton=card.querySelector('.sf-call-help-retry'),close=card.querySelector('.sf-call-help-close');
+  mainButton.hidden=!act;mainButton.textContent=main;mainButton.onclick=act;
+  retryButton.className='sf-call-help-retry'+(act?'':' sf-call-help-primary');
+  retryButton.onclick=async function(){
+   retryButton.disabled=true;
+   if(bridge){try{await bridge.mediaRetry();}catch(e){}}
+   retryButton.disabled=false;
+   retry();
+  };
+  close.onclick=function(){if(call)end('',true);else hide();};
+  if(call)show('help','');else{clearTimeout(closing);root.hidden=false;root.dataset.mode='help';}
+  (act?mainButton:retryButton).focus();
  }
 
  /* ── the stream ──────────────────────────────────────────────────────────────────────────── */

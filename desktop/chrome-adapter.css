@@ -641,3 +641,29 @@ body:not([data-navigation-style="list"]) #nav-home [data-list-icon] { display: n
 .app-floor-card .app-floor-version{margin-top:14px;font-size:13px;opacity:.75}
 .app-floor-action{display:grid;place-items:center;box-sizing:border-box;margin-top:24px;width:100%;height:52px;border:0;border-radius:14px;
  background:#e4c486;color:#14262e;font:700 16px Inter,system-ui,sans-serif;text-decoration:none;cursor:pointer}
+/* CALL HELP CARD (call.js help()): the camera or microphone would not open. One plain sentence,
+   at most three numbered steps, one obvious button. Owen, 2026-12-22. */
+.sf-call-help{display:none;position:relative;width:min(420px,calc(100vw - 32px));box-sizing:border-box;padding:32px 28px 24px;border-radius:20px;
+ background:linear-gradient(180deg,#ffffff14,#ffffff08);border:1px solid #ffffff1f;box-shadow:0 24px 60px #0008;text-align:center;
+ animation:sf-call-help-in .22s ease-out}
+.sf-call[data-mode="help"] .sf-call-help{display:block}
+.sf-call[data-mode="help"] :is(.sf-call-who,.sf-call-controls,.sf-call-local,.sf-call-remote){display:none!important}
+@keyframes sf-call-help-in{from{opacity:0;transform:translateY(8px) scale(.98)}to{opacity:1;transform:none}}
+.sf-call-help-icon{position:relative;display:grid;place-items:center;width:76px;height:76px;margin:0 auto 18px;border-radius:50%;background:#e5484d24;color:#ff8a8d;box-shadow:0 0 0 8px #e5484d12}
+.sf-call-help-slash{position:absolute;width:46px;height:2.5px;border-radius:2px;background:currentColor;transform:rotate(-45deg);box-shadow:0 0 0 2px #1a1c22}
+.sf-call-help-title{margin:0 0 6px;font-size:21px;font-weight:650;line-height:1.25}
+.sf-call-help-lead{margin:0 0 18px;font-size:14.5px;color:#ffffffb8}
+.sf-call-help-steps{list-style:none;counter-reset:step;margin:0 0 22px;padding:0;display:grid;gap:10px;text-align:left}
+.sf-call-help-steps li{counter-increment:step;display:grid;grid-template-columns:26px 1fr;align-items:center;gap:12px;padding:10px 14px;border-radius:12px;background:#ffffff0d;font-size:14.5px;line-height:1.4}
+.sf-call-help-steps li::before{content:counter(step);display:grid;place-items:center;width:26px;height:26px;border-radius:50%;background:var(--sf-accent);color:#fff;font-size:13px;font-weight:700}
+.sf-call-help-actions{display:grid;gap:8px}
+.sf-call-help-actions button{min-height:44px;border:0;border-radius:12px;font:inherit;font-size:15px;font-weight:600;cursor:pointer;color:#fff;background:#ffffff1f}
+.sf-call-help-actions button:hover{background:#ffffff33}
+.sf-call-help-actions button:focus-visible{outline:2px solid #fff;outline-offset:2px}
+.sf-call-help-actions button[hidden]{display:none}
+.sf-call-help-main,.sf-call-help-actions .sf-call-help-primary{background:var(--sf-accent)!important}
+.sf-call-help-main:hover,.sf-call-help-actions .sf-call-help-primary:hover{filter:brightness(1.1)}
+.sf-call-help-close{background:transparent!important;color:#ffffffa6!important;font-weight:500!important}
+.sf-call-help-close:hover{color:#fff!important}
+.sf-call-help-retry:disabled{opacity:.6;cursor:progress}
+@media (prefers-reduced-motion:reduce){.sf-call-help{animation:none}}

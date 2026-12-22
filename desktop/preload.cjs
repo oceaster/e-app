@@ -219,6 +219,7 @@ if(location.protocol==='file:'||chromeDocument){
   accounts:()=>window.postMessage({type:'e-app:chrome-row',surface:'accounts'},'*'),
   settings:()=>window.postMessage({type:'e-app:chrome-row',surface:'settings'},'*'),
   hasPlayingEmbeddedVideo:()=>ipcRenderer.invoke('client:embedded-video-playing'),
+  mediaHelp:()=>ipcRenderer.invoke('client:media-help'),mediaSettings:kind=>ipcRenderer.invoke('client:media-settings',String(kind||'')),mediaRetry:()=>ipcRenderer.invoke('client:media-retry'),
   signOut:()=>ipcRenderer.invoke('company:signout')
  });
 

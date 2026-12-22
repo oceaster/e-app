@@ -1,5 +1,5 @@
 'use strict';
-const {app,BrowserWindow,Menu,Tray,ipcMain,shell,dialog,session,protocol,safeStorage,desktopCapturer,nativeTheme,nativeImage,powerMonitor}=require('electron');
+const {app,BrowserWindow,Menu,Tray,ipcMain,shell,dialog,session,protocol,safeStorage,desktopCapturer,nativeTheme,nativeImage,powerMonitor,systemPreferences}=require('electron');
 const fs=require('node:fs/promises'),path=require('node:path'),crypto=require('node:crypto'),https=require('node:https'),os=require('node:os');
 const {pathToFileURL}=require('node:url');
 const {HEADER,CLIENT,socketHeaders,serverRequest,serverOrigin,externalURL,connectionLink,trusted,localFrame,voiceFrame,updateLevel,relaunchOptions}=require('./security.cjs');
@@ -1686,6 +1686,34 @@ ipcMain.handle('client:back-to-servers',async event=>{
  ipcMain.handle('client:installer',event=>{local(event);return shell.openExternal(installer);});
  ipcMain.handle('client:external',(event,value)=>{remote(event);return openExternal(value);});
  ipcMain.handle('client:embedded-video-playing',hasPlayingEmbeddedVideo);
+ // CALL HELP (Owen, 2026-12-22: "assume users are dumb and need simple beautiful prompts"). When a
+ // call cannot open the camera or microphone the call window asks why, opens the one Settings page
+ // that fixes it, and asks again. The Settings addresses are a fixed list: nothing from the page
+ // becomes a URL. A saved "denied" for this server is forgotten only when the person presses
+ // "Try again" in that window, and they are asked again in this app's own words.
+ ipcMain.handle('client:media-help',event=>{
+  if(!chromeFrame(event))throw Error('This action is only available in e-server.');
+  const os=kind=>{try{return systemPreferences.getMediaAccessStatus?systemPreferences.getMediaAccessStatus(kind):'unknown';}catch{return 'unknown';}};
+  return {platform:process.platform,microphone:os('microphone'),camera:os('camera'),saved:mediaDecision(config.server)||''};
+ });
+ ipcMain.handle('client:media-settings',(event,kind)=>{
+  if(!chromeFrame(event))throw Error('This action is only available in e-server.');
+  const camera=kind==='camera';
+  const page={win32:camera?'ms-settings:privacy-webcam':'ms-settings:privacy-microphone',
+   darwin:'x-apple.systempreferences:com.apple.preference.security?'+(camera?'Privacy_Camera':'Privacy_Microphone')}[process.platform];
+  if(!page)return false;
+  return shell.openExternal(page).then(()=>true,()=>false);
+ });
+ ipcMain.handle('client:media-retry',async event=>{
+  if(!chromeFrame(event))throw Error('This action is only available in e-server.');
+  if(process.platform==='darwin'){for(const kind of ['microphone','camera'])await systemPreferences.askForMediaAccess(kind).catch(()=>false);}
+  if(mediaDecision(config.server)!=='granted'||mediaGrant.microphone!==true){
+   mediaGrant={camera:null,microphone:null};
+   const answer=await askMedia();
+   await rememberMediaDecision(config.server,answer.camera?'granted':'denied');
+  }
+  return {...mediaGrant};
+ });
  ipcMain.handle('client:provider',(event,value)=>{remote(event);externalAuth=true;return openExternal(value);});
  ipcMain.handle('client:microsoft',event=>{remote(event);return microsoft();});
  ipcMain.handle('client:cancel-signin',event=>{remote(event);return cancelSignIn();});
