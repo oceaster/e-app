@@ -122,9 +122,9 @@ function initialsOf(title){
  const last=words.length>1?Array.from(words[words.length-1])[0]||"":"";
  return (first+last).toLocaleUpperCase();
 }
+var PERSON_ROUTES=new Set(["agents","messages"]);
 function paintViewAvatar(route,title,avatar){
- if(route==="swarm"||route==="processes"||route==="storage")avatarGlyph.innerHTML=viewIcon(route);
- else avatarGlyph.textContent=initialsOf(title);
+ avatarGlyph.textContent=initialsOf(title);
  if(avatar===(avatarImage.getAttribute("src")||""))return;
  avatarImage.hidden=true;
  if(avatar)avatarImage.src=avatar;
@@ -147,9 +147,12 @@ function paintMobileView(){
  var rail=detail&&RAILS[mobileView.route];
  toolbar.setAttribute("aria-label",mobileView.label+" toolbar");
  viewTitle.textContent=(detail&&state.title)||mobileView.label;
- viewAvatar.hidden=!detail;
+ /* A picture belongs to a person or an agent: a conversation in Agents or Messages. A page like
+    Events > System Log is not somebody, so it gets no picture and no letters (Owen, 2026-12-22). */
+ var person=detail&&PERSON_ROUTES.has(mobileView.route);
+ viewAvatar.hidden=!person;
  railButton.hidden=!rail;
- if(detail){
+ if(person){
   paintViewAvatar(mobileView.route,state.title,state.avatar);
  }
  if(rail){
