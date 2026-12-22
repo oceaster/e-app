@@ -11,7 +11,7 @@
 /* ── her copy, verbatim; the tests read it out of api/shell.py's COPY ───────────────────── */
 var COPY={"opening_heading": "Opening {destination}…", "opening_detail": "Waiting for the page.", "502": ["Page unavailable", "The e-server could not load this page. Try again in a moment."], "403": ["Access denied", "This account does not have permission to open this page."], "404": ["Page not found", "This page is not available at this address."], "timeout": ["Page did not open", "The page has not reported that it is ready. Try again or choose another destination."], "network": ["Page unavailable", "The page could not be loaded. Check your connection and try again."], "signin": ["Sign-in required", "Open Account to sign in again."]};
 var RETRY_LABEL="Try again",SIGNIN_LABEL="Open Account",TIMEOUT_MS=15000;
-var DESTINATIONS=[["agents", "Agents", "/agent/harness"], ["swarm", "Swarm", "/agent/harness/epsilons"], ["processes", "Processes", "/agent/harness/processes"], ["messages", "Messages", "/agent/harness/people"], ["storage", "File Storage", "/system/file-storage"], ["media", "Media", "/media"], ["system", "System", "/system"], ["security", "Security", "/security/monitors"], ["events", "Events", "/system/events"]];
+var DESTINATIONS=[["agents", "Agents", "/agent/harness"], ["swarm", "Swarm", "/agent/harness/epsilons"], ["processes", "Processes", "/agent/harness/processes"], ["messages", "Messages", "/agent/harness/people"], ["storage", "File Storage", "/system/file-storage"], ["media", "Media", "/media"], ["pages", "Pages", "/pages"], ["system", "System", "/system"], ["security", "Security", "/security/monitors"], ["events", "Events", "/system/events"]];
 var ASKED=String(new URLSearchParams(location.search).get("route")||"");
 
 var bar=document.getElementById("shell-bar");
@@ -34,7 +34,7 @@ function destinations(){return document.querySelectorAll("[data-destination], [d
 /* Keep one Harness, File Storage and Media document per connected window.
    Other destinations get a fresh document, staged behind the visible one. */
 var harnessRoutes={agents:"inbox",swarm:"epsilons",processes:"processes",messages:"people"};
-var workspaceRoutes=new Set(["storage","media","system","security","events","settings"]);
+var workspaceRoutes=new Set(["storage","media","pages","system","security","events","settings"]);
 var resident=new Map();
 var scrollPositions=new Map();
 var active=null,pending=null,sequence=0,lastRoute=null;
