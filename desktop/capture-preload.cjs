@@ -74,19 +74,10 @@ const {ipcRenderer}=require('electron');
     result.detail='camera: '+((error&&error.name)||'error')+(error&&error.message?': '+error.message:'');
    }
   }
-  if(answer.microphone){
-   // The server records video only today (`-an` in e_server/streaming/client_feed.py, a named
-   // follow-up), so the microphone is PROVEN and then released rather than held open by an app
-   // that is not sending it: the report says what the person allowed, and no device stays busy.
-   try{
-    const mic=await navigator.mediaDevices.getUserMedia({audio:true});
-    try{mic.getTracks().forEach(track=>track.stop());}catch{}
-    result.microphone='granted';
-   }catch(error){
-    result.microphone=error&&error.name==='NotAllowedError'?'denied':'granted-no-device';
-    result.detail=(result.detail?result.detail+'; ':'')+'microphone: '+((error&&error.name)||'error');
-   }
-  }
+  // THE MICROPHONE IS NOT OPENED TO PROVE IT. The feed carries video only, and the camera now
+  // opens every time somebody looks (Owen, 2026-12-21), so a probe here would switch the
+  // microphone on with it each time. The person's own answer is the report.
+  result.microphone=answer.microphone?'granted':'denied';
   mediaStates=result;
   return result;
  }
