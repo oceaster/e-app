@@ -164,14 +164,18 @@ test('the controller is the app’s OWN — the destinations and her copy live h
   assert.ok(table, 'the controller declares the destination table');
   const rows = JSON.parse(table[1]);
   const home = fs.readFileSync(path.join(ROOT, 'desktop', 'home.js'), 'utf8');
-  // desktop/home.js owns the tile list; every tile must have exactly one destination.
+  // desktop/home.js owns the tile list; every tile must have exactly one destination. Two
+  // destinations are the top bar's alone: Owen, 2026-12-22, "remove the processes and sub-agents
+  // tiles from the home screen, keep the epsilon and zeta icons in the e-server top nav".
+  const BAR_ONLY = new Set(['swarm', 'processes']);
   const tiles = [...home.matchAll(/^ \["([^"]+)","([^"]+)","([^"]+)",/gm)];
-  assert.equal(rows.length, tiles.length, 'one destination for each Home tile');
+  assert.equal(rows.filter(([key]) => !BAR_ONLY.has(key)).length, tiles.length, 'one destination for each Home tile');
   for (const [key, label, href] of rows) {
-    assert.ok(home.includes(`["${key}","${label}","${href}",`),
-      `Home still carries ${key} → ${href}`);
+    assert.equal(home.includes(`["${key}","${label}","${href}",`), !BAR_ONLY.has(key),
+      BAR_ONLY.has(key) ? `${key} is the top bar's only, not a Home tile` : `Home still carries ${key} → ${href}`);
     assert.ok(label && href.startsWith('/'), `${key} carries a label and an absolute path`);
   }
+  for (const key of BAR_ONLY) assert.ok(rows.some(([row]) => row === key), `${key} stays a top-bar destination`);
   // The keys are unique and the hub is one of them: two rows naming one page is two designs again.
   assert.equal(new Set(rows.map(([key]) => key)).size, rows.length, 'the destination keys are unique');
   assert.ok(rows.some(([key, , href]) => key === 'system' && href === '/system'), 'the hub is a destination');
