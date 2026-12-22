@@ -173,6 +173,9 @@ function paintMobileView(){
  callButton.hidden=!calling;
  callButton.title=calling?"Audio call "+(state.call.name||""):"Audio call";
  callButton.setAttribute("aria-label",callButton.title);
+ /* Disabled, never hidden, with the reason, exactly as the drawer's own call button. */
+ callButton.disabled=calling&&!state.call.callable;
+ if(callButton.disabled&&state.call.why)callButton.title=state.call.why;
  railButton.setAttribute("aria-expanded",String(Boolean(detail&&state.railOpen)));
  paintInstanceLabels();
 }
@@ -266,7 +269,7 @@ navigationMenu.addEventListener("close",function(){
 railButton.addEventListener("click",function(){mobileCommand(active,"rail");});
 callButton.addEventListener("click",function(){
  var state=active&&active.mobile;
- if(state&&state.call)window.postMessage({type:"easter:call",to:state.call.to,name:state.call.name,kind:"audio"},location.origin);
+ if(state&&state.call&&state.call.callable)window.postMessage({type:"easter:call",to:state.call.to,name:state.call.name,kind:"audio"},location.origin);
 });
 toolbar.addEventListener("keydown",function(event){if(event.key==="Escape")mobileCommand(active,"close");});
 window.eServerMobileBack=function(){
@@ -712,7 +715,8 @@ window.addEventListener("message",function(event){
    view:data.view==="detail"?"detail":"list",railOpen:data.railOpen===true,railAvailable:data.railAvailable===true,
    presence:Object.prototype.hasOwnProperty.call(PRESENCE_WORDS,data.presence)?data.presence:"",
    call:data.call&&typeof data.call.to==="string"&&/^[A-Za-z0-9_-]{1,64}$/.test(data.call.to)
-    ?{to:data.call.to,name:typeof data.call.name==="string"?data.call.name.slice(0,200):""}:null
+    ?{to:data.call.to,name:typeof data.call.name==="string"?data.call.name.slice(0,200):"",
+      callable:data.call.callable!==false,why:typeof data.call.why==="string"?data.call.why.slice(0,200):""}:null
   };
   if(entry===active)paintMobileView();
   return;

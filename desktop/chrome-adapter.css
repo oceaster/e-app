@@ -679,3 +679,6 @@ body:not([data-navigation-style="list"]) #nav-home [data-list-icon] { display: n
 .sf-call #call-camera[aria-pressed]{position:relative;background:#ffffff26;color:#fff}
 .sf-call #call-camera[aria-pressed]:hover{background:#ffffff3d}
 .sf-call #call-camera[aria-pressed="false"]::after{content:"";position:absolute;width:28px;height:2px;border-radius:1px;background:currentColor;transform:rotate(-45deg);box-shadow:0 0 0 2px #3a3c44}
+
+/* The top bar's call shortcut, disabled with its reason when nothing of theirs can ring. */
+#shell-call:disabled { opacity: .4; cursor: default; }
