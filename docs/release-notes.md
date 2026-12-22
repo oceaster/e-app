@@ -1,1 +1,1 @@
-Call people on your e-server one to one, right in e-app, and answer a request to see your camera. When an update is ready, e-app now asks you to install it, and you are back where you were in a moment.
+Which Dexter models this computer hosts is now one choice for the whole computer, so signing in to another account no longer downloads more models.
