@@ -386,12 +386,119 @@ function createPanel({seam, doc, win, host}) {
   reportsRow.append(reportsText, reportsSwitch);
   reportsSection.append(reportsRow);
 
+  // PRIVACY (Owen, 2026-12-22; e-cloud api/privacy.py). Public by default. Private: nobody finds
+  // or invites this account except with its connection key, 32 characters, made here and good for
+  // 30 minutes. It acts at once, outside Save and Discard, because it is a fact about who can
+  // reach you rather than a preference waiting to be saved. A host without the two seam calls
+  // shows the section disabled and says why (controls that cannot act are disabled, not hidden).
+  const privacySection = el('section', 'es-privacy');
+  privacySection.id = 'account-privacy';
+  const privacyFieldset = el('fieldset');
+  const privacyLegend = el('legend', null, 'Privacy');
+  const privacyHelp = el('p', 'es-help', 'Public accounts can be found by username and invited to servers. A private account can only be found by someone who types its connection key exactly.');
+  const privacySegments = el('div', 'es-segments');
+  const privacyInputs = new Map();
+  for (const [value, label] of [['public', 'Public'], ['private', 'Private']]) {
+    const wrapper = el('label');
+    const input = el('input');
+    input.type = 'radio';
+    input.name = 'es-privacy';
+    input.value = value;
+    wrapper.append(input, el('span', null, label));
+    privacySegments.append(wrapper);
+    privacyInputs.set(value, input);
+  }
+  const keyBox = el('div', 'es-key');
+  const keyHelp = el('p', 'es-help', 'Give your connection key to someone you want to find you. It lasts 30 minutes. If it leaks, expire it now: invitations sent with it are withdrawn too.');
+  const keyValue = el('output', 'es-key-value');
+  keyValue.setAttribute('aria-label', 'Connection key');
+  const keyMeta = el('p', 'es-help es-key-meta');
+  const keyActions = el('div', 'es-key-actions');
+  const keyGenerate = button('es-key-make', 'Generate key');
+  const keyCopy = button('es-key-plain', 'Copy');
+  const keyExpire = button('es-key-plain es-danger', 'Expire now');
+  keyActions.append(keyGenerate, keyCopy, keyExpire);
+  keyBox.append(keyHelp, keyValue, keyMeta, keyActions);
+  const privacyNote = el('p', 'es-help es-privacy-note');
+  privacyNote.setAttribute('role', 'status');
+  privacyFieldset.append(privacyLegend, privacyHelp, privacySegments, keyBox, privacyNote);
+  privacySection.append(privacyFieldset);
+  const privacyAble = typeof seam.privacyRead === 'function' && typeof seam.privacyAct === 'function';
+  let privacy = {mode: 'public', key: null};
+  let shownKey = null;
+  let privacyBusy = false;
+  const clock = iso => { try { return new Date(iso).toLocaleTimeString([], {hour: 'numeric', minute: '2-digit'}); } catch { return iso; } };
+  const paintPrivacy = () => {
+    const disabled = !privacyAble || privacyBusy;
+    for (const [value, input] of privacyInputs) {
+      input.checked = privacy.mode === value;
+      input.disabled = disabled;
+    }
+    const isPrivate = privacy.mode === 'private';
+    keyBox.hidden = !isPrivate;
+    const live = privacy.key && Date.parse(privacy.key.expiresAt) > Date.now();
+    if (!live) shownKey = null;
+    keyValue.textContent = shownKey ? shownKey.match(/.{1,4}/g).join(' ') : live ? 'A key is active. It is shown only when it is made.' : 'No active key.';
+    keyValue.classList.toggle('es-key-shown', Boolean(shownKey));
+    keyMeta.textContent = live ? `Expires at ${clock(privacy.key.expiresAt)}.` : '';
+    keyGenerate.textContent = live ? 'Make a new key' : 'Generate key';
+    keyGenerate.disabled = disabled;
+    keyCopy.disabled = disabled || !shownKey;
+    keyExpire.disabled = disabled || !live;
+    if (!privacyAble) privacyNote.textContent = 'This app cannot change privacy yet. Use the Easter Company website or update the app.';
+  };
+  const privacyCall = async (work, done) => {
+    if (!privacyAble || privacyBusy) return;
+    privacyBusy = true; privacyNote.textContent = ''; paintPrivacy();
+    try {
+      const answer = await work();
+      if (answer?.ok && isObject(answer.value)) {
+        done(answer.value);
+      } else {
+        privacyNote.textContent = answer?.error || 'That did not work. Try again.';
+      }
+    } catch (error) {
+      privacyNote.textContent = error?.message || 'That did not work. Try again.';
+    }
+    privacyBusy = false; paintPrivacy();
+  };
+  const readPrivacy = () => privacyCall(() => seam.privacyRead(), value => { privacy = {mode: value.mode, key: value.key}; });
+  for (const [value, input] of privacyInputs) {
+    input.onchange = async () => {
+      // The choice shows at once; a refused write puts the stored one back.
+      const before = privacy.mode;
+      privacy = {...privacy, mode: value};
+      let saved = false;
+      await privacyCall(() => seam.privacyAct({action: 'mode', mode: value}), answer => {
+        saved = true;
+        privacy = {mode: answer.mode, key: answer.key}; shownKey = null;
+        announce(value === 'private' ? 'Your account is private.' : 'Your account is public.');
+      });
+      if (!saved) { privacy = {...privacy, mode: before}; paintPrivacy(); }
+    };
+  }
+  keyGenerate.onclick = () => privacyCall(() => seam.privacyAct({action: 'key'}), answer => {
+    shownKey = answer.key; privacy = {mode: 'private', key: {expiresAt: answer.expiresAt}};
+    announce('New connection key made.');
+  });
+  keyCopy.onclick = async () => {
+    if (!shownKey) return;
+    try { await win.navigator.clipboard.writeText(shownKey); privacyNote.textContent = 'Copied.'; }
+    catch { privacyNote.textContent = 'Copy did not work. Select the key and copy it.'; }
+  };
+  keyExpire.onclick = () => privacyCall(() => seam.privacyAct({action: 'expire'}), answer => {
+    shownKey = null; privacy = {mode: answer.mode, key: answer.key};
+    const n = Number(answer.withdrawn) || 0;
+    privacyNote.textContent = n ? `Key expired. ${n} pending invitation${n === 1 ? ' was' : 's were'} withdrawn.` : 'Key expired.';
+    announce(privacyNote.textContent);
+  });
+
   // THE INSTANCE ROW TAKES THE THEME ROW'S PLACE, and nothing else moves: with no instance group
   // this is Diana's order exactly (Language, Theme, Chat, Editor), which the launcher's own suite
   // asserts word for word.
   body.append(...(instanceSection
-    ? [instanceSection, languageSection, navigationSection, chatSection, editorSection, computeSection, reportsSection]
-    : [languageSection, themeSection, navigationSection, chatSection, editorSection, computeSection, reportsSection]));
+    ? [instanceSection, languageSection, navigationSection, chatSection, editorSection, computeSection, reportsSection, privacySection]
+    : [languageSection, themeSection, navigationSection, chatSection, editorSection, computeSection, reportsSection, privacySection]));
 
   // The footer: status and the two conditional actions, pinned outside the scrolling body. -----
   foot.classList.add('es-foot');foot.hidden=false;
@@ -852,6 +959,9 @@ function createPanel({seam, doc, win, host}) {
     // its first control, and a typist's first Tab is the close button.
     try { title.focus(); } catch { /* no focus ring is not a failure */ }
     void readSettings();
+    shownKey = null;
+    paintPrivacy();
+    void readPrivacy();
     if (catalogueState !== 'ready') void loadCatalogue().then(() => renderLanguages());
     return api;
   };

@@ -14,6 +14,13 @@ async function accountAction({company,client,link,refreshTheme},method,...args){
    case 'settings': return {ok:true,value:await client.settings(token)};
    case 'saveSettings': {const value=await client.saveSettings(token,args[0],args[1]);await refreshTheme();return {ok:true,value};}
    case 'languages': return await client.settingsLanguages();
+   // Privacy (vendor/account-ui/user-settings.mjs; e-cloud api/privacy.py).
+   case 'privacy': return {ok:true,value:await client.privacy(token)};
+   case 'privacyAct': {
+    const body=args[0];
+    if(!body||typeof body!=='object'||!['mode','key','expire'].includes(body.action))throw Error('Choose a privacy action.');
+    return {ok:true,value:await client.privacyAct(token,{action:body.action,...(body.action==='mode'?{mode:body.mode}:{})})};
+   }
    case 'profile': {
     const body=args[0];
     if(!body||typeof body!=='object'||Object.keys(body).some(key=>!['displayName','picture'].includes(key)))throw Error('Invalid profile change.');

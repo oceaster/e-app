@@ -168,3 +168,14 @@ html dialog.desktop-profile-menu[data-account-drawer]::backdrop{background:var(-
 @media(max-width:380px){.company-provider-grid{grid-template-columns:1fr}.company-signin-divider{white-space:normal;text-align:center}}
 @media(max-width:340px){.es-actions{grid-template-columns:1fr}}
 @media(prefers-reduced-motion:reduce){.account-dialog,.account-dialog *,.account-panel *,.wait-feedback-mark{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+/* Privacy (user-settings.mjs, e-cloud api/privacy.py): two choices, and the connection key. */
+.es-privacy .es-segments{grid-template-columns:repeat(2,minmax(0,1fr))}
+.es-key{display:grid;gap:8px;margin-top:14px}.es-key[hidden]{display:none}.es-key .es-help{margin:0}
+.es-key-value{display:block;padding:12px 14px;border:1px dashed var(--ac-line);border-radius:var(--ac-radius);background:var(--ac-field);color:var(--ac-muted);font-size:12px;overflow-wrap:anywhere}
+.es-key-value.es-key-shown{border-style:solid;color:var(--ac-ink);font:600 15px/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;letter-spacing:.04em;user-select:all;text-align:center}
+.es-key-actions{display:flex;flex-wrap:wrap;gap:8px}
+.account-dialog .es-key-actions button{min-height:36px;padding:0 14px;border:1px solid var(--ac-line);border-radius:10px;background:var(--ac-surface);color:var(--ac-ink);font:inherit;font-size:13px;font-weight:600;cursor:pointer}
+.account-dialog .es-key-actions button:disabled{opacity:.45;cursor:not-allowed}
+.account-dialog .es-key-actions .es-key-make{background:var(--ac-accent);border-color:var(--ac-accent);color:var(--ac-on-accent)}
+.account-dialog .es-key-actions .es-danger:not(:disabled){color:var(--ac-danger);border-color:color-mix(in srgb,var(--ac-danger) 40%,var(--ac-line))}
+.account-dialog .es-privacy-note:empty{display:none}.account-dialog .es-privacy-note{margin:10px 0 0}

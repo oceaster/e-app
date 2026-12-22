@@ -82,6 +82,10 @@ const OPERATIONS={
  // loses nothing that matters: a declared database_unavailable is still waited out, which is the
  // only failure a cold account service produces here.
  '/v2/accounts/settings':{repeat:false,wakeSafe:true,kind:'write',why:'the PUT is a compare-and-set on the revision the caller holds, so a repeat may be answered with a conflict against this very client\'s own write; the GET beside it changes nothing'},
+ // Public or private, and the private account's connection key (api/privacy.py in the cloud
+ // repository). The GET is a read; the POST makes or ends a key or changes the mode, and a repeat
+ // of "make a key" would end the key the first answer carried, so it is never repeated.
+ '/v2/accounts/privacy':{repeat:false,wakeSafe:true,kind:'write',why:'a repeated key request ends the key the lost answer carried; the GET beside it changes nothing'},
  // The picker's catalogue: a constant the service builds at import time, needing no session and
  // touching no database or cache. A read on the ordinary ladder.
  '/v2/accounts/settings/languages':{repeat:true,kind:'read',budgetMs:READ_RETRY_BUDGET_MS,why:'a read of a constant: it changes nothing server side, and it needs no session'},
@@ -617,6 +621,13 @@ class AccountClient{
    return {...current,conflict:true};
   }
   return {...settingsProjection(found),conflict:false};
+ }
+ // Privacy: {mode, key:{expiresAt}|null}; act({action:'mode'|'key'|'expire', mode}).
+ async privacy(token,signal){
+  return this.attempt('/v2/accounts/privacy',{token,signal,timeout:Math.min(this.timeout,15000)});
+ }
+ async privacyAct(token,body,signal){
+  return this.attempt('/v2/accounts/privacy',{method:'POST',token,body,signal,timeout:Math.min(this.timeout,15000)});
  }
  // The picker's catalogue. It needs no session (the route answers before authorization, on
  // purpose: it is a fact about the game, not about an account), so this call carries no token.
