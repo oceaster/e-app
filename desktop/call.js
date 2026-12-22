@@ -34,6 +34,7 @@
   clearTimeout(closing);
   root.hidden=false;
   root.dataset.mode=mode;                     /* ringing | calling | live | ended */
+  tellApp(mode==='ringing'||mode==='calling'||mode==='live');
   root.dataset.kind=call?call.kind:'audio';
   title.textContent=call?call.with:'';
   var parts=(call?call.with:'').trim().split(/\s+/).filter(Boolean);
@@ -54,7 +55,21 @@
   img.onerror=function(){img.remove();};
   img.src=src;face.appendChild(img);
  }
- function hide(){root.hidden=true;root.dataset.mode='';}
+ function hide(){root.hidden=true;root.dataset.mode='';tellApp(false);}
+ /* THE ANDROID APP WAITS FOR A CALL (2026-12-22): its updater restarts the app when it is left,
+    which is exactly what a person does mid-call. The page says when a call starts and ends. */
+ var ANDROID=/EasterAndroid\//.test(navigator.userAgent),toldApp=false;
+ /* And whether this page hears calls right now: only then does the phone skip its own ring
+    while this page is on screen (Calls.incoming), so a dropped connection never means silence. */
+ function tellListening(on){
+  if(!ANDROID)return;
+  try{window.prompt('easter-android',JSON.stringify({action:'callsListening',active:on}));}catch(e){}
+ }
+ function tellApp(active){
+  if(!ANDROID||toldApp===active)return;
+  toldApp=active;
+  try{window.prompt('easter-android',JSON.stringify({action:'inCall',active:active}));}catch(e){}
+ }
  function tick(){
   var started=Date.now();
   clearInterval(clock);
@@ -339,7 +354,7 @@
    open();
    return api;
   })();
-  source.addEventListener('ready',function(event){var value=JSON.parse(event.data);me=value.connection;ice=value.ice||[];});
+  source.addEventListener('ready',function(event){var value=JSON.parse(event.data);me=value.connection;ice=value.ice||[];tellListening(true);});
   source.addEventListener('ring',function(event){
    var value=JSON.parse(event.data).call;
    if(call)return;                                    /* the server answers "busy" for us */
@@ -364,7 +379,7 @@
    var value=JSON.parse(event.data).call;
    if(call&&call.id===value.id)end(WORDS[value.reason]||'Call ended',false);
   });
-  source.onerror=function(){me=null;};               /* the socket reconnects by itself */
+  source.onerror=function(){me=null;tellListening(false);};               /* the socket reconnects by itself */
  }
 
  accept.addEventListener('click',function(){void pickUp();});
