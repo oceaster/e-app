@@ -127,6 +127,11 @@ class LiveFeed {
   this.stopped = false;
   this.sending = false;
   this.capturing = false;
+  // ON DEMAND (Owen, 2026-12-21): the camera is opened only while the e-server says somebody is
+  // watching or taking a picture. `onDemand` is whether this server works that way (its welcome
+  // says so); `wanted` is its latest answer. A server that never says so gets frames as before.
+  this.onDemand = false;
+  this.wanted = false;
  }
 
  /** What this app can be asked about its feed (main.cjs keeps the last one it was told). */
@@ -200,7 +205,8 @@ class LiveFeed {
    this.reconnects = 0;
    // `epoch: null` is the protocol's "you name it": the server mints one per socket
    // ({device_id}:{session_seq}), so a reconnect is a new session by construction.
-   this._send({type: 'hello', device_id: this.device.id, device_name: this.device.name, epoch: null});
+   this._send({type: 'hello', device_id: this.device.id, device_name: this.device.name, epoch: null,
+               on_demand: true});
   };
 
   socket.onmessage = event => {
@@ -279,7 +285,19 @@ class LiveFeed {
    // ASKED, NEVER ASSUMED: pending is reported BEFORE the question is put to the person, so the
    // dashboard can never show "denied" (or silence) while the app is still waiting on an answer.
    this._report({camera: 'pending', microphone: 'pending'});
-   void this._beginCapture(generation);
+   this.onDemand = message.on_demand === true;
+   if (!this.onDemand) { void this._beginCapture(generation); return; }
+   // The camera stays off until the server asks; the permission is still reported, without it.
+   // A capture still open from before a drop waits for the demand that follows this welcome.
+   void this._reportPermission(generation);
+   return;
+  }
+  if (type === 'demand') {
+   if (!this.onDemand || String(message.epoch || '') !== this.epoch) return;
+   this.wanted = message.on === true;
+   this.log('the e-server ' + (this.wanted ? 'wants the camera: opening it' : 'no longer wants the camera: releasing it'));
+   if (this.wanted) void this._beginCapture(generation);
+   else this._releaseCapture();
    return;
   }
   if (type === 'ack') {
@@ -333,6 +351,18 @@ class LiveFeed {
 
  // ── the device ────────────────────────────────────────────────────────────
 
+ /** The person's answer about the camera and microphone, reported without opening either. */
+ async _reportPermission(generation) {
+  if (!this.capture || typeof this.capture.permissions !== 'function') return;
+  let result;
+  try { result = await this.capture.permissions(); } catch { return; }
+  if (generation !== this.generation || this.stopped || !result) return;
+  const channels = {};
+  if (result.camera !== undefined) channels.camera = result.camera;
+  if (result.microphone !== undefined) channels.microphone = result.microphone;
+  if (Object.keys(channels).length) this._report(channels);
+ }
+
  async _beginCapture(generation) {
   if (!this.capture || typeof this.capture.begin !== 'function') return;
   // ONE DEVICE PER DOCUMENT, NOT ONE PER SOCKET. A reconnect re-uses the capture that is already
@@ -377,6 +407,7 @@ class LiveFeed {
   this.frames = 0;
   this._clearFrameTimer();
   this.log('re-binding the capture to the reloaded document (epoch ' + (this.epoch || 'pending') + ')');
+  if (this.onDemand && !this.wanted) return this;
   void this._beginCapture(this.generation);
   return this;
  }

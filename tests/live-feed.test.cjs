@@ -91,7 +91,7 @@ class Connection {
  * `welcome` whose epoch it mints per socket, an `ack` after a report — and it records every byte
  * this client sent, so an assertion can be about the wire rather than about the client's mood.
  */
-async function fakeServer({onHello = null, onReport = null, frameCap = MAX_FRAME_BYTES, deviceName = 'Test device'} = {}) {
+async function fakeServer({onHello = null, onReport = null, frameCap = MAX_FRAME_BYTES, deviceName = 'Test device', onDemand = false} = {}) {
  const connections = [];
  let seq = 0;
  const server = http.createServer((request, response) => { response.writeHead(404); response.end('no such route'); });
@@ -110,7 +110,9 @@ async function fakeServer({onHello = null, onReport = null, frameCap = MAX_FRAME
      const epoch = String(message.device_id || deviceName) + ':' + connection.seq;
      connection.epochAssigned = epoch;
      connection.send({type: 'welcome', epoch, feed_id: 'u3-' + String(message.device_id || 'x') + '-' + connection.seq,
-                      account_id: '3', device_id: String(message.device_id || ''), max_frame_bytes: frameCap});
+                      account_id: '3', device_id: String(message.device_id || ''), max_frame_bytes: frameCap,
+                      ...(onDemand ? {on_demand: true} : {})});
+     if (onDemand && message.on_demand === true) connection.send({type: 'demand', epoch, on: false});
      if (onHello) onHello(message, connection);
     }
     if (message.type === 'report' && onReport) onReport(message, connection);
@@ -406,4 +408,65 @@ test('a channel the device has not answered yet stays pending and is never inven
   assert.equal(connection.frames.length, 0, 'no camera answer means no frames');
   assert.equal(feed.status().camera, 'pending', 'the camera is still what the server was told: pending');
  } finally { feed.stop(); await server.close(); }
+});
+
+// ON DEMAND (Owen, 2026-12-21): the camera is opened only while the e-server says it is wanted.
+function counted(server, permissions = {camera: 'granted', microphone: 'granted'}) {
+ const device = {opened: 0, released: 0, asked: 0};
+ const feed = new LiveFeed({
+  origin: server.origin,
+  device: {id: 'device-7f3a', name: 'Desk machine'},
+  capture: {
+   begin: async () => { device.opened += 1; return {camera: 'granted', microphone: 'granted'}; },
+   permissions: async () => { device.asked += 1; return {...permissions}; },
+   grab: async () => JPEG,
+   end: () => { device.released += 1; },
+  },
+ });
+ return {feed, device};
+}
+
+test('on a server that works on demand, the camera opens only when asked and closes when released', async () => {
+ const server = await fakeServer({onDemand: true});
+ const {feed, device} = counted(server);
+ try {
+  feed.start();
+  await until(() => server.connection && server.connection.hello, 'the hello');
+  assert.equal(server.connection.hello.on_demand, true, 'the hello says this app can wait to be asked');
+  await until(() => server.connection.reports.some(report => report.camera === 'granted'), 'the permission report');
+  await wait(150);
+  assert.equal(device.asked, 1, 'the permission is reported without the camera');
+  assert.equal(device.opened, 0, 'nobody is watching, so the camera stays off');
+  assert.equal(server.connection.frames.length, 0, 'and no frame is sent');
+  server.connection.send({type: 'demand', epoch: server.connection.epoch, on: true});
+  await until(() => server.connection.frames.length > 0, 'frames once the camera is wanted');
+  assert.equal(device.opened, 1);
+  server.connection.send({type: 'demand', epoch: server.connection.epoch, on: false});
+  await until(() => device.released > 0, 'the camera released');
+  const sent = server.connection.frames.length;
+  await wait(250);
+  assert.equal(server.connection.frames.length, sent, 'no frame after the camera is released');
+ } finally { feed.stop('test over'); await server.close(); }
+});
+
+test('a demand naming another socket is ignored', async () => {
+ const server = await fakeServer({onDemand: true});
+ const {feed, device} = counted(server);
+ try {
+  feed.start();
+  await until(() => server.connection && server.connection.epoch && server.connection.reports.length, 'the welcome');
+  server.connection.send({type: 'demand', epoch: 'someone-else:9', on: true});
+  await wait(200);
+  assert.equal(device.opened, 0);
+ } finally { feed.stop('test over'); await server.close(); }
+});
+
+test('a server that never says it works on demand gets the camera at once, as before', async () => {
+ const server = await fakeServer();
+ const {feed, device} = counted(server);
+ try {
+  feed.start();
+  await until(() => server.connection && server.connection.frames.length > 0, 'frames from an older server');
+  assert.equal(device.opened, 1);
+ } finally { feed.stop('test over'); await server.close(); }
 });

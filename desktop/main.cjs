@@ -932,6 +932,9 @@ async function startFeed(window){
    // `feedWindow`, not the constructor's `window`: a retarget after a reload moves this to the
    // document that is now live, without touching the socket.
    begin:()=>rendererStates(feedWindow),
+   // The person's answer only: no device is opened until the e-server asks for the camera.
+   permissions:async()=>{const granted=await askMedia();
+    return {camera:granted.camera?'granted':'denied',microphone:granted.microphone?'granted':'denied'};},
    grab:()=>rendererFrame(feedWindow),
    end:()=>{answerStates({});tellFeed(feedWindow,'client:feed-stop');},
   },
@@ -992,7 +995,7 @@ function askMedia(){
   mediaAsking=(async()=>{
    const choice=await dialog.showMessageBox(win||setup||undefined,{type:'question',buttons:['Allow','Deny'],defaultId:1,cancelId:1,title:'e-server camera and microphone',
     message:'Allow e-server to use your camera and microphone?',
-    detail:'Your camera becomes a live user feed on '+config.server+', recorded by that server for as long as this window is connected to it.'});
+    detail:'Your camera becomes a live user feed on '+config.server+'. It switches on only while someone on that server, or one of its agents, looks at your feed.'});
    const granted=choice.response===0;
    mediaGrant={camera:granted,microphone:granted};
    console.log('[live-feed] camera and microphone: '+(granted?'allowed':'denied')+' by the person');
