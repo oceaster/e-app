@@ -609,7 +609,8 @@ body:not([data-navigation-style="list"]) #nav-home [data-list-icon] { display: n
 .sf-call-who{position:relative;display:grid;justify-items:center;gap:6px;text-align:center;padding:24px}
 .sf-call[data-kind="video"][data-mode="live"] .sf-call-who{position:absolute;top:18px;left:0;right:0;padding:0;text-shadow:0 1px 3px #000a}
 .sf-call[data-kind="video"][data-mode="live"] .sf-call-face{display:none}
-.sf-call-face{display:grid;place-items:center;width:96px;height:96px;border-radius:50%;background:var(--sf-accent);font-size:32px;font-weight:600;box-shadow:0 0 0 8px #ffffff14}
+.sf-call-face{position:relative;overflow:hidden;display:grid;place-items:center;width:96px;height:96px;border-radius:50%;background:var(--sf-accent);font-size:32px;font-weight:600;box-shadow:0 0 0 8px #ffffff14}
+.sf-call-face img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border-radius:50%;background:var(--sf-accent)}
 .sf-call[data-mode="ringing"] .sf-call-face{animation:sf-call-pulse 1.6s ease-out infinite}
 @keyframes sf-call-pulse{0%{box-shadow:0 0 0 0 #ffffff40}100%{box-shadow:0 0 0 26px #ffffff00}}
 .sf-call-who h2{margin:8px 0 0;font-size:24px;font-weight:600}

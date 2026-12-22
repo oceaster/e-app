@@ -38,7 +38,21 @@
   title.textContent=call?call.with:'';
   var parts=(call?call.with:'').trim().split(/\s+/).filter(Boolean);
   root.querySelector('.sf-call-face').textContent=(parts.length>1?parts[0][0]+parts[parts.length-1][0]:(parts[0]||'').slice(0,2)).toUpperCase();
+  paintFace();
   state.textContent=words;
+ }
+ /* THE PERSON'S OWN PICTURE over their initials (Owen, 2026-12-22). The server names the one
+    face route for the other person; the letters stay underneath until it loads, and stay if it
+    cannot (a 404 or a broken image removes the picture, never the letters). */
+ function paintFace(){
+  var face=root.querySelector('.sf-call-face');
+  var src=call&&typeof call.face==='string'&&call.face.charAt(0)==='/'?call.face:'';
+  var img=face.querySelector('img');
+  if(!src){if(img)img.remove();return;}
+  if(img&&img.getAttribute('src')===src)return;
+  img=document.createElement('img');img.alt='';img.decoding='async';
+  img.onerror=function(){img.remove();};
+  img.src=src;face.appendChild(img);
  }
  function hide(){root.hidden=true;root.dataset.mode='';}
  function tick(){
@@ -120,6 +134,7 @@
    var placed=await post('',{to:to,kind:kind,connection:me});
    if(!call)return;                                   /* hung up while asking for the camera */
    call=placed;
+   paintFace();
    if(placed.state==='ended')end(WORDS[placed.reason]||'Call ended',false);
   }catch(error){
    if(isMedia(error)){var again={to:to,name:name,kind:kind};call=null;help(error,kind,function(){place(again.to,again.name,again.kind);});return;}
