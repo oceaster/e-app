@@ -62,6 +62,9 @@ var PRESENCE_WORDS={online:"Online",away:"Away",mobile:"Offline · reachable on 
 avatarImage.addEventListener("load",function(){avatarImage.hidden=false;});
 avatarImage.addEventListener("error",function(){avatarImage.hidden=true;});
 var railButton=document.getElementById("shell-open-rail");
+/* AUDIO CALL from a private chat's top bar (Owen, 2026-12-22): just left of the drawer toggle.
+   Messages names the other person; the call itself is call.js's, in this same window. */
+var callButton=document.getElementById("shell-call");
 var mobileView=null;
 var reducedMotion=window.matchMedia("(prefers-reduced-motion: reduce)");
 var surfaceAnimation=null,openingTile=null;
@@ -166,6 +169,10 @@ function paintMobileView(){
   if(!state.railAvailable)railButton.title="Details unavailable";
  }
  railButton.disabled=!state?.railAvailable;
+ var calling=Boolean(detail&&mobileView.route==="messages"&&state.call);
+ callButton.hidden=!calling;
+ callButton.title=calling?"Audio call "+(state.call.name||""):"Audio call";
+ callButton.setAttribute("aria-label",callButton.title);
  railButton.setAttribute("aria-expanded",String(Boolean(detail&&state.railOpen)));
  paintInstanceLabels();
 }
@@ -257,6 +264,10 @@ navigationMenu.addEventListener("close",function(){
  if(navigationStyle==="list")homeLink.setAttribute("aria-expanded","false");
 });
 railButton.addEventListener("click",function(){mobileCommand(active,"rail");});
+callButton.addEventListener("click",function(){
+ var state=active&&active.mobile;
+ if(state&&state.call)window.postMessage({type:"easter:call",to:state.call.to,name:state.call.name,kind:"audio"},location.origin);
+});
 toolbar.addEventListener("keydown",function(event){if(event.key==="Escape")mobileCommand(active,"close");});
 window.eServerMobileBack=function(){
  if(!phone.matches)return null;
@@ -699,7 +710,9 @@ window.addEventListener("message",function(event){
    title:typeof data.title==="string"?data.title.slice(0,200):"",
    avatar:typeof data.avatar==="string"&&/^\/(?:v1\/browser\/inbox\/avatars|profiles\/avatar)\/[A-Za-z0-9_-]+$/.test(data.avatar)?data.avatar:"",
    view:data.view==="detail"?"detail":"list",railOpen:data.railOpen===true,railAvailable:data.railAvailable===true,
-   presence:Object.prototype.hasOwnProperty.call(PRESENCE_WORDS,data.presence)?data.presence:""
+   presence:Object.prototype.hasOwnProperty.call(PRESENCE_WORDS,data.presence)?data.presence:"",
+   call:data.call&&typeof data.call.to==="string"&&/^[A-Za-z0-9_-]{1,64}$/.test(data.call.to)
+    ?{to:data.call.to,name:typeof data.call.name==="string"?data.call.name.slice(0,200):""}:null
   };
   if(entry===active)paintMobileView();
   return;

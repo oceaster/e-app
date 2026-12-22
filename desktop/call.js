@@ -82,16 +82,76 @@
 
  /* ── media and the connection ────────────────────────────────────────────────────────────── */
  function media(kind){
-  return navigator.mediaDevices.getUserMedia({audio:true,video:kind==='video'?{width:{ideal:1280},height:{ideal:720}}:false})
-   .then(function(value){stream=value;local.srcObject=value;return value;});
+  return navigator.mediaDevices.getUserMedia({audio:true,video:kind==='video'?VIDEO:false})
+   .then(function(value){stream=value;local.srcObject=value;paintCamera();return value;});
+ }
+ var VIDEO={width:{ideal:1280},height:{ideal:720}};
+ /* AN AUDIO CALL CAN BECOME A VIDEO CALL (Owen, 2026-12-22): either person turns their own camera
+    on or off at any time, in the same call. Turning it on adds (or puts back) a video track and
+    the connection renegotiates by itself (onnegotiationneeded below); turning it off sends no
+    picture at all, and the other side drops back to the face when the picture stops. One-way or
+    two-way video both follow from that. */
+ var videoSender=null,negotiated=false,making=false;
+ function localVideo(){var t=stream&&stream.getVideoTracks()[0];return t&&t.readyState==='live'?t:null;}
+ function paintCamera(){
+  var on=Boolean(localVideo());
+  if(on)root.dataset.localVideo='1';else delete root.dataset.localVideo;
+  camera.setAttribute('aria-pressed',String(on));
+  camera.setAttribute('aria-label',on?'Turn camera off':'Turn camera on');camera.title=camera.getAttribute('aria-label');
+ }
+ async function toggleCamera(){
+  if(!stream||!pc)return;
+  var track=localVideo();
+  if(track){
+   track.stop();stream.removeTrack(track);
+   if(videoSender)await videoSender.replaceTrack(null).catch(function(){});
+   tellCamera(false);paintCamera();return;
+  }
+  camera.disabled=true;
+  try{
+   var fresh=(await navigator.mediaDevices.getUserMedia({video:VIDEO})).getVideoTracks()[0];
+   if(!call||!stream){fresh.stop();return;}
+   stream.addTrack(fresh);local.srcObject=stream;
+   if(videoSender)await videoSender.replaceTrack(fresh);
+   else videoSender=pc.addTrack(fresh,stream);          /* new media: the connection renegotiates */
+   tellCamera(true);
+  }catch(error){
+   var was=state.textContent;state.textContent='Your camera could not be turned on.';
+   setTimeout(function(){if(state.textContent==='Your camera could not be turned on.')state.textContent=was;},3000);
+  }finally{camera.disabled=false;paintCamera();}
+ }
+ /* The other side SAYS when its camera goes off: a stopped picture is not reliably reported by
+    the browser, so the face would otherwise stay hidden behind a frozen last frame. */
+ var remoteCamera=true,remoteTrack=null;
+ function tellCamera(on){if(call)void post('/'+call.id+'/signal',{data:{camera:on}}).catch(function(){});}
+ function paintRemote(){
+  var t=remoteTrack;
+  if(t&&t.readyState==='live'&&!t.muted&&remoteCamera)root.dataset.remoteVideo='1';else delete root.dataset.remoteVideo;
+ }
+ function watchRemoteVideo(track){
+  remoteTrack=track;
+  var paint=paintRemote;
+  track.addEventListener('mute',paint);track.addEventListener('unmute',paint);track.addEventListener('ended',paint);
+  paint();
  }
  function connect(){
   pc=new RTCPeerConnection({iceServers:ice});
-  stream.getTracks().forEach(function(track){pc.addTrack(track,stream);});
+  stream.getTracks().forEach(function(track){var sender=pc.addTrack(track,stream);if(track.kind==='video')videoSender=sender;});
+  /* Renegotiation after the call is up (a camera turned on). The callee is the "polite" side:
+     if both ask at once, the caller's offer wins and the callee's is rolled back. */
+  pc.onnegotiationneeded=async function(){
+   if(!negotiated||!call)return;
+   try{making=true;await pc.setLocalDescription();await post('/'+call.id+'/signal',{data:{sdp:pc.localDescription.toJSON()}});}
+   catch(e){}finally{making=false;}
+  };
   pc.onicecandidate=function(event){if(event.candidate&&call)void post('/'+call.id+'/signal',{data:{candidate:event.candidate.toJSON()}}).catch(function(){});};
-  pc.ontrack=function(event){remote.srcObject=event.streams[0];playRemote();};
+  pc.ontrack=function(event){
+   remote.srcObject=event.streams[0]||new MediaStream([event.track]);
+   if(event.track.kind==='video')watchRemoteVideo(event.track);
+   playRemote();
+  };
   pc.onconnectionstatechange=function(){
-   if(pc&&pc.connectionState==='connected'&&root.dataset.mode!=='live'){show('live','0:00');tick();}
+   if(pc&&pc.connectionState==='connected'){negotiated=true;if(root.dataset.mode!=='live'){show('live','0:00');tick();}}
    if(pc&&pc.connectionState==='failed')end('The call could not connect.',true);
   };
  }
@@ -115,12 +175,16 @@
  async function onSignal(data){
   if(!pc)return;
   if(data.sdp){
-   await pc.setRemoteDescription(data.sdp);
+   var collision=data.sdp.type==='offer'&&(making||pc.signalingState!=='stable');
+   if(collision&&call&&call.outgoing)return;          /* impolite side: ignore theirs, ours stands */
+   await pc.setRemoteDescription(data.sdp);           /* polite side: an offer rolls ours back */
    flush();
    if(data.sdp.type==='offer'){
     await pc.setLocalDescription(await pc.createAnswer());
     await post('/'+call.id+'/signal',{data:{sdp:pc.localDescription.toJSON()}});
    }
+  }else if(typeof data.camera==='boolean'){
+   remoteCamera=data.camera;paintRemote();
   }else if(data.candidate){
    if(pc.remoteDescription)pc.addIceCandidate(data.candidate).catch(function(){});else pending.push(data.candidate);
   }
@@ -132,6 +196,7 @@
   if(pc){pc.close();pc=null;}
   if(stream){stream.getTracks().forEach(function(track){track.stop();});stream=null;}
   remote.srcObject=null;local.srcObject=null;pending=[];delete root.dataset.tap;
+  videoSender=null;negotiated=false;making=false;remoteCamera=true;remoteTrack=null;delete root.dataset.localVideo;delete root.dataset.remoteVideo;
   if(words){show('ended',words);closing=setTimeout(hide,2500);}else hide();
   call=null;
  }
@@ -309,10 +374,7 @@
   var track=stream&&stream.getAudioTracks()[0];if(!track)return;
   track.enabled=!track.enabled;mute.setAttribute('aria-pressed',String(!track.enabled));
  });
- camera.addEventListener('click',function(){
-  var track=stream&&stream.getVideoTracks()[0];if(!track)return;
-  track.enabled=!track.enabled;camera.setAttribute('aria-pressed',String(!track.enabled));
- });
+ camera.addEventListener('click',function(){void toggleCamera();});
  /* Messenger asks from its own frame: any page of this same host may ask, nothing else. */
  window.addEventListener('message',function(event){
   var data=event.data;

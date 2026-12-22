@@ -605,10 +605,10 @@ body:not([data-navigation-style="list"]) #nav-home [data-list-icon] { display: n
 .sf-call{position:fixed;inset:0;z-index:80;display:grid;place-items:center;background:#0b0d12f2;color:#fff;font-family:var(--sf-font)}
 .sf-call[hidden]{display:none}
 .sf-call-remote{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#000;display:none}
-.sf-call[data-kind="video"][data-mode="live"] .sf-call-remote{display:block}
+.sf-call[data-remote-video][data-mode="live"] .sf-call-remote{display:block}
 .sf-call-who{position:relative;display:grid;justify-items:center;gap:6px;text-align:center;padding:24px}
-.sf-call[data-kind="video"][data-mode="live"] .sf-call-who{position:absolute;top:18px;left:0;right:0;padding:0;text-shadow:0 1px 3px #000a}
-.sf-call[data-kind="video"][data-mode="live"] .sf-call-face{display:none}
+.sf-call[data-remote-video][data-mode="live"] .sf-call-who{position:absolute;top:18px;left:0;right:0;padding:0;text-shadow:0 1px 3px #000a}
+.sf-call[data-remote-video][data-mode="live"] .sf-call-face{display:none}
 .sf-call-face{position:relative;overflow:hidden;display:grid;place-items:center;width:96px;height:96px;border-radius:50%;background:var(--sf-accent);font-size:32px;font-weight:600;box-shadow:0 0 0 8px #ffffff14}
 .sf-call-face img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border-radius:50%;background:var(--sf-accent)}
 .sf-call[data-mode="ringing"] .sf-call-face{animation:sf-call-pulse 1.6s ease-out infinite}
@@ -617,7 +617,7 @@ body:not([data-navigation-style="list"]) #nav-home [data-list-icon] { display: n
 .sf-call-who p{margin:0;font-size:14px;color:#ffffffb3;font-variant-numeric:tabular-nums}
 .sf-call-local{position:absolute;right:16px;bottom:104px;width:min(26vw,220px);aspect-ratio:4/3;object-fit:cover;border-radius:12px;
  background:#000;box-shadow:0 6px 24px #0008;transform:scaleX(-1);display:none}
-.sf-call[data-kind="video"]:is([data-mode="live"],[data-mode="calling"]) .sf-call-local{display:block}
+.sf-call[data-local-video]:is([data-mode="live"],[data-mode="calling"]) .sf-call-local{display:block}
 .sf-call-controls{position:absolute;left:0;right:0;bottom:28px;display:flex;justify-content:center;gap:18px}
 .sf-call-button{display:grid;place-items:center;width:56px;height:56px;border:0;border-radius:50%;background:#ffffff26;color:#fff;cursor:pointer}
 .sf-call-button:hover{background:#ffffff3d}
@@ -630,7 +630,8 @@ body:not([data-navigation-style="list"]) #nav-home [data-list-icon] { display: n
 .sf-call #call-accept,.sf-call #call-decline,.sf-call #call-mute,.sf-call #call-camera,.sf-call #call-hangup{display:none}
 .sf-call[data-mode="ringing"] :is(#call-accept,#call-decline){display:grid}
 .sf-call:is([data-mode="calling"],[data-mode="live"]) :is(#call-mute,#call-hangup){display:grid}
-.sf-call[data-kind="video"]:is([data-mode="calling"],[data-mode="live"]) #call-camera{display:grid}
+/* Every call offers the camera: an audio call becomes a video call (call.js toggleCamera). */
+.sf-call[data-mode="live"] #call-camera,.sf-call[data-kind="video"][data-mode="calling"] #call-camera{display:grid}
 @media (prefers-reduced-motion:reduce){.sf-call[data-mode="ringing"] .sf-call-face{animation:none}}
 
 /* The server's floor for this app (chrome-host.js): a window that cannot be closed. */
@@ -674,3 +675,7 @@ body:not([data-navigation-style="list"]) #nav-home [data-list-icon] { display: n
 .sf-call-tap svg{width:76px;height:76px;padding:20px 16px 20px 24px;box-sizing:border-box;border-radius:50%;background:var(--sf-accent);box-shadow:0 0 0 10px #ffffff14}
 .sf-call[data-tap="1"]:is([data-mode="live"],[data-mode="calling"]) .sf-call-tap{display:grid}
 .sf-call-controls{z-index:3}
+/* The camera button says what the camera IS: on = plain, off = struck through (call.js paintCamera). */
+.sf-call #call-camera[aria-pressed]{position:relative;background:#ffffff26;color:#fff}
+.sf-call #call-camera[aria-pressed]:hover{background:#ffffff3d}
+.sf-call #call-camera[aria-pressed="false"]::after{content:"";position:absolute;width:28px;height:2px;border-radius:1px;background:currentColor;transform:rotate(-45deg);box-shadow:0 0 0 2px #3a3c44}
