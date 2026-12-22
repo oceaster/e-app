@@ -1828,15 +1828,21 @@ ipcMain.handle('client:back-to-servers',async event=>{
   socket:serverSocket,
   saveCredential:(origin,token)=>keepNodes(company.key(),origin,token),
   onDownload:progress=>{if(win&&!win.isDestroyed())win.webContents.send('dexter:download-progress',progress);},
+  // WHAT THIS COMPUTER HOSTS IS THE COMPUTER'S CHOICE, NOT THE ACCOUNT'S (Owen, 2026-12-22: signing
+  // in to another account on the same machine started downloading every default model, because the
+  // choice was kept per account and the other account had none). One choice per machine, under
+  // `machine`; an install that only has per-account choices adopts the signed-in account's, else
+  // the first one saved, so nobody's selection is lost.
   readHosting:()=>{
-   const saved=config.dexterHosting?.[company.key()];
+   const all=config.dexterHosting||{};
+   const saved=all.machine||all[company.key()]||Object.values(all).find(value=>value&&typeof value==='object');
    if(!saved||saved.catalogVersion===2)return saved;
    const oldModels={lite:'nano',pro:'lite',ultra:'plus','ultra-max':'pro'};
    return {...saved,selected:Array.isArray(saved.selected)?saved.selected.map(id=>oldModels[id]).filter(Boolean):null};
   },
   saveHosting:async value=>{
    const previous=config.dexterHosting;
-   const updated={...previous,[company.key()]:{...value,catalogVersion:2}};
+   const updated={...previous,machine:{...value,catalogVersion:2}};
    config.dexterHosting=updated;
    try{await save();}
    catch(error){if(config.dexterHosting===updated)config.dexterHosting=previous;throw error;}
