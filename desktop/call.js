@@ -89,12 +89,25 @@
   pc=new RTCPeerConnection({iceServers:ice});
   stream.getTracks().forEach(function(track){pc.addTrack(track,stream);});
   pc.onicecandidate=function(event){if(event.candidate&&call)void post('/'+call.id+'/signal',{data:{candidate:event.candidate.toJSON()}}).catch(function(){});};
-  pc.ontrack=function(event){remote.srcObject=event.streams[0];};
+  pc.ontrack=function(event){remote.srcObject=event.streams[0];playRemote();};
   pc.onconnectionstatechange=function(){
    if(pc&&pc.connectionState==='connected'&&root.dataset.mode!=='live'){show('live','0:00');tick();}
    if(pc&&pc.connectionState==='failed')end('The call could not connect.',true);
   };
  }
+ /* THE OTHER PERSON'S PICTURE AND VOICE MUST PLAY (Owen, 2026-12-22: on Android the laptop's
+    video was only a play icon). Android's web view plays sound only straight after a tap, and
+    the stream arrives seconds after the tap that started the call, so play() can be refused.
+    Then one large "Tap to see and hear them" button covers the screen; one tap plays it. */
+ function playRemote(){
+  var p=remote.play();
+  if(p&&p.catch)p.then(function(){delete root.dataset.tap;},function(){if(call)root.dataset.tap='1';});
+ }
+ var tapButton=document.createElement('button');
+ tapButton.type='button';tapButton.className='sf-call-tap';
+ tapButton.innerHTML='<svg viewBox="0 0 24 24" width="40" height="40" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.5-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5Z"/></svg><span>Tap to see and hear them</span>';
+ tapButton.addEventListener('click',function(){remote.muted=false;playRemote();});
+ root.appendChild(tapButton);
  function flush(){
   var queued=pending;pending=[];
   queued.forEach(function(candidate){pc.addIceCandidate(candidate).catch(function(){});});
@@ -118,7 +131,7 @@
   ring(false);clearInterval(clock);
   if(pc){pc.close();pc=null;}
   if(stream){stream.getTracks().forEach(function(track){track.stop();});stream=null;}
-  remote.srcObject=null;local.srcObject=null;pending=[];
+  remote.srcObject=null;local.srcObject=null;pending=[];delete root.dataset.tap;
   if(words){show('ended',words);closing=setTimeout(hide,2500);}else hide();
   call=null;
  }
@@ -144,6 +157,8 @@
  async function pickUp(){
   if(!call)return;
   ring(false);
+  /* This tap is the one Android counts: start the (still empty) player now, inside the tap. */
+  try{var unlock=remote.play();if(unlock&&unlock.catch)unlock.catch(function(){});}catch(e){}
   show('calling','Connecting…');
   try{
    await media(call.kind);

@@ -668,3 +668,9 @@ body:not([data-navigation-style="list"]) #nav-home [data-list-icon] { display: n
 .sf-call-help-close:hover{color:#fff!important}
 .sf-call-help-retry:disabled{opacity:.6;cursor:progress}
 @media (prefers-reduced-motion:reduce){.sf-call-help{animation:none}}
+/* TAP TO PLAY (call.js playRemote): shown only when the phone refused to start the other side's
+   picture and sound by itself. */
+.sf-call-tap{display:none;position:absolute;inset:0;z-index:2;place-content:center;justify-items:center;gap:14px;border:0;background:#0b0d12cc;color:#fff;font:inherit;font-size:17px;font-weight:600;cursor:pointer}
+.sf-call-tap svg{width:76px;height:76px;padding:20px 16px 20px 24px;box-sizing:border-box;border-radius:50%;background:var(--sf-accent);box-shadow:0 0 0 10px #ffffff14}
+.sf-call[data-tap="1"]:is([data-mode="live"],[data-mode="calling"]) .sf-call-tap{display:grid}
+.sf-call-controls{z-index:3}
