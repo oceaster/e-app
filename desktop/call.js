@@ -20,7 +20,7 @@
  var mute=el('call-mute'),camera=el('call-camera');
  var me=null,ice=[],call=null,pc=null,stream=null,pending=[],ringer=null,clock=null,closing=null;
  var WORDS={declined:'Declined',missed:'No answer','hung-up':'Call ended',busy:'Busy in another call',
-  'answered-elsewhere':'Answered on another device'};
+  'answered-elsewhere':'Answered on another device',unreachable:'Their phone could not be reached'};
 
  function post(path,body){
   return fetch(BASE+path,{method:'POST',credentials:'same-origin',cache:'no-store',
