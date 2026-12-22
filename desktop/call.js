@@ -101,7 +101,7 @@
     Then one large "Tap to see and hear them" button covers the screen; one tap plays it. */
  function playRemote(){
   var p=remote.play();
-  if(p&&p.catch)p.then(function(){delete root.dataset.tap;},function(){if(call)root.dataset.tap='1';});
+  if(p&&p.catch)p.then(function(){delete root.dataset.tap;},function(error){if(call&&error&&error.name==='NotAllowedError')root.dataset.tap='1';});
  }
  var tapButton=document.createElement('button');
  tapButton.type='button';tapButton.className='sf-call-tap';
