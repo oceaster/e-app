@@ -98,7 +98,7 @@ const boot=(phase,extra='')=>console.log('[e-app] boot t='+(Date.now()-bootAt)+'
 boot('process', 'pid='+process.pid);
 app.once('ready', ()=>boot('ready'));
 
-let activity=Date.now(),downloads=0,requests=new Set(),failures=0,captureGranted=false,restartOnClosed=false,pendingServer=null,restartingHidden=false;
+let resumeShow=null,resumeWorkspace=null,activity=Date.now(),downloads=0,requests=new Set(),failures=0,captureGranted=false,restartOnClosed=false,pendingServer=null,restartingHidden=false;
 //: The PIN-cookie listener that attaches the connected window to the instance's shell (one per connection).
 let shellCookieListener=null;
 let state={phase:'auth',version:VERSION,server:'',accountBusy:true,view:'servers',servers:{state:'idle',rows:[],error:'',limit:0,fallback:''},
@@ -1094,6 +1094,21 @@ function onlyOneVisible(window){
   if(other===setup)closeChooser();else other.hide();
  }
 }
+// I3 OPENS A WINDOW ON THE WORKSPACE IN VIEW. After an update the window goes back to the one it
+// was on, so it does not land in front of the person. Elsewhere, or without i3, these do nothing.
+function windowId(window){try{const handle=window.getNativeWindowHandle();return handle.length>=4?handle.readUInt32LE(0):0;}catch{return 0;}}
+function i3(args){return new Promise(resolve=>{if(process.platform!=='linux'||!process.env.DISPLAY)return resolve(null);
+ require('node:child_process').execFile('i3-msg',args,{timeout:3000,maxBuffer:32*1024*1024},(error,out)=>resolve(error?null:out));});}
+async function i3Workspace(window){
+ const id=windowId(window),out=id&&await i3(['-t','get_tree']);if(!out)return null;
+ const find=(node,workspace)=>{if(node.type==='workspace')workspace=node.name;if(node.window===id)return workspace;
+  for(const child of [...(node.nodes||[]),...(node.floating_nodes||[])]){const found=find(child,workspace);if(found)return found;}return null;};
+ try{const name=find(JSON.parse(out),null);return typeof name==='string'&&!name.startsWith('__')?name:null;}catch{return null;}
+}
+async function i3Move(window,workspace){
+ const id=windowId(window);if(!id||!/^[^"\\\n]{1,64}$/.test(workspace))return;
+ await i3(['[id="'+id+'"] move container to workspace "'+workspace+'"']);
+}
 //: The one line that is allowed to show a bar-bearing window.
 function showWindow(window){if(!window||window.isDestroyed())return;onlyOneVisible(window);window.show();window.focus();}
 function setupWindow(){
@@ -1294,7 +1309,12 @@ async function connect(){
  current.webContents.on('did-fail-load',(_,code,message,url,mainFrame)=>{if(mainFrame&&code!==-3){publish({phase:'offline',...connectionFailure(code,config.server),error:message});setupWindow();current.hide();}});
  current.webContents.on('render-process-gone',()=>{if(win===current)dexter?.leave();stopFeed('the renderer went away');publish({phase:'offline',title:'Your e-server view stopped',message:'Reconnect to restore the server view.',error:''});setupWindow();current.hide();});
  current.once('closed',()=>{if(win===current)dexter?.leave();});
- current.once('ready-to-show',()=>{boot('ready-to-show');if(!company.authorized()){current.hide();return;}closeChooser();if(!process.argv.includes('--hidden-to-tray'))showWindow(current);});
+ current.once('ready-to-show',()=>{boot('ready-to-show');if(!company.authorized()){current.hide();return;}closeChooser();
+  const shown=resumeShow;resumeShow=null;
+  if(process.argv.includes('--hidden-to-tray')||shown==='hidden')return;
+  if(shown==='minimized'||shown==='behind'){onlyOneVisible(current);current.showInactive();if(shown==='minimized')current.minimize();
+   if(resumeWorkspace)void i3Move(current,resumeWorkspace);resumeWorkspace=null;return;}
+  showWindow(current);});
  function reportActivity(){
   const now=Date.now();
   if(win!==current||now-activity<300)return;
@@ -1413,6 +1433,13 @@ async function applyStaged(manual=false){
  if(manual&&win){const result=await dialog.showMessageBox(win,{buttons:['Restart','Cancel'],defaultId:1,cancelId:1,message:'Restart e-server to install the verified update?',detail:'Finish active transfers and save your work first.'});if(result.response!==0)return false;}
  const record=await updater.activateStaged({root:UPDATES,current:VERSION,runtime:RUNTIME,inspect});if(!record)return false;
  quitting=true;restartOnClosed=true;restartingHidden=!!win&&!win.isVisible();
+ // AN UPDATE PUTS E-APP BACK AS IT WAS (Owen, 2026-12-21: updates install in place, without the
+ // window popping up focused): the same server, and the window hidden, minimised or behind others.
+ if(!manual&&win&&company?.authorized()&&config.server)
+  config.resumeAfterUpdate={account:company.key(),server:config.server,at:Date.now(),
+   shown:!win.isVisible()?'hidden':win.isMinimized()?'minimized':'behind',workspace:await i3Workspace(win)};
+ else delete config.resumeAfterUpdate;
+ await save();
  if(win)win.close();else restart();return true;
 }
 function restart(){
@@ -1819,6 +1846,17 @@ ipcMain.handle('client:back-to-servers',async event=>{
  resumeNodes();
  ready=true;const link=process.argv.find(v=>v.startsWith('e-server:'));
  if(link){await receiveLink(link);if(!config.server)return;}
+ const resume=config.resumeAfterUpdate;
+ if(resume){delete config.resumeAfterUpdate;await save();}
+ const resuming=!link&&!!resume&&Date.now()-resume.at<10*60000&&company?.authorized()&&company.key()===resume.account;
+ if(resuming){
+  // Just updated: no update window and no server list. Back to the server, as the window was.
+  boot('resume-after-update');resumeShow=resume.shown;resumeWorkspace=typeof resume.workspace==='string'?resume.workspace:null;
+  await Promise.all([refreshServers(),refreshInstances()]).catch(()=>{});
+  const back=await connectTo(resume.server).catch(()=>({ok:false}));
+  if(back.ok){schedule();for(const wake of ['resume','unlock-screen'])powerMonitor.on(wake,()=>updateSoon(15000));return;}
+  resumeShow=null;
+ }
  boot('update-check-start');
  if(await checkUpdate(true))return;
  boot('update-check-done');
