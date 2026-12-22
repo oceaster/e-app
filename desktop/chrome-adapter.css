@@ -560,14 +560,25 @@ body:not([data-navigation-style="list"]) #nav-home [data-list-icon] { display: n
   .sf-view-toolbar .sf-control:disabled { opacity: .45; }
   .sf-view-avatar {
     position: relative; display: grid; place-items: center; flex: none;
-    width: 30px; height: 30px; overflow: hidden; border-radius: 50%;
+    width: 30px; height: 30px; border-radius: 50%;
     background: var(--ec-accent-wash); color: var(--sf-accent);
     font: 600 14px/1 var(--sf-font);
   }
   .sf-view-avatar[hidden], .sf-view-avatar img[hidden] { display: none; }
   .sf-view-avatar span { display: grid; place-items: center; }
   .sf-view-avatar svg { width: 17px; height: 17px; }
-  .sf-view-avatar img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  .sf-view-avatar img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; border-radius: 50%; }
+  /* The person's status on their picture: the same marks as the Messages info panel. */
+  .sf-view-presence { position: absolute; right: -2px; bottom: -2px; width: 10px; height: 10px; border-radius: 50%;
+    box-shadow: 0 0 0 2px var(--sf-surface, #111113); background: var(--sf-muted, #8a8a93); }
+  .sf-view-presence[hidden] { display: none; }
+  .sf-view-presence svg { display: none; }
+  .sf-view-presence[data-presence="online"] { background: #3fb950; }
+  .sf-view-presence[data-presence="away"] { background: #d29922; }
+  .sf-view-presence[data-presence="offline"] { background: var(--sf-surface, #111113); border: 2px solid var(--sf-muted, #8a8a93); box-sizing: border-box; }
+  .sf-view-presence[data-presence="mobile"] { display: grid; place-items: center; border-radius: 3px; width: 11px; height: 13px;
+    background: var(--sf-surface, #111113); color: var(--sf-accent); }
+  .sf-view-presence[data-presence="mobile"] svg { display: block; width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
   .sf-view-toolbar h1 {
     margin: 0 8px; flex: 1; min-width: 0; overflow: hidden;
     font: 600 16px/1.4 var(--sf-font); white-space: nowrap; text-overflow: ellipsis;

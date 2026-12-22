@@ -56,6 +56,9 @@ var viewTitle=document.getElementById("shell-view-title");
 var viewAvatar=document.getElementById("shell-view-avatar");
 var avatarGlyph=viewAvatar.querySelector("span");
 var avatarImage=viewAvatar.querySelector("img");
+var viewPresence=document.getElementById("shell-view-presence");
+/* A person's status on their picture, as Messages shows it (Owen, 2026-12-22). */
+var PRESENCE_WORDS={online:"Online",away:"Away",mobile:"Offline · reachable on mobile",offline:"Offline"};
 avatarImage.addEventListener("load",function(){avatarImage.hidden=false;});
 avatarImage.addEventListener("error",function(){avatarImage.hidden=true;});
 var railButton=document.getElementById("shell-open-rail");
@@ -123,7 +126,10 @@ function initialsOf(title){
  return (first+last).toLocaleUpperCase();
 }
 var PERSON_ROUTES=new Set(["agents","messages"]);
-function paintViewAvatar(route,title,avatar){
+function paintViewAvatar(route,title,avatar,presence){
+ var word=PRESENCE_WORDS[presence]||"";
+ viewPresence.hidden=!word;
+ if(word){viewPresence.dataset.presence=presence;viewPresence.setAttribute("aria-label",word);viewPresence.title=word;}
  avatarGlyph.textContent=initialsOf(title);
  if(avatar===(avatarImage.getAttribute("src")||""))return;
  avatarImage.hidden=true;
@@ -153,7 +159,7 @@ function paintMobileView(){
  viewAvatar.hidden=!person;
  railButton.hidden=!rail;
  if(person){
-  paintViewAvatar(mobileView.route,state.title,state.avatar);
+  paintViewAvatar(mobileView.route,state.title,state.avatar,state.presence);
  }
  if(rail){
   paintDrawerButton(railButton,rail);
@@ -692,7 +698,8 @@ window.addEventListener("message",function(event){
   entry.mobile={
    title:typeof data.title==="string"?data.title.slice(0,200):"",
    avatar:typeof data.avatar==="string"&&/^\/(?:v1\/browser\/inbox\/avatars|profiles\/avatar)\/[A-Za-z0-9_-]+$/.test(data.avatar)?data.avatar:"",
-   view:data.view==="detail"?"detail":"list",railOpen:data.railOpen===true,railAvailable:data.railAvailable===true
+   view:data.view==="detail"?"detail":"list",railOpen:data.railOpen===true,railAvailable:data.railAvailable===true,
+   presence:Object.prototype.hasOwnProperty.call(PRESENCE_WORDS,data.presence)?data.presence:""
   };
   if(entry===active)paintMobileView();
   return;
