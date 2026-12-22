@@ -306,6 +306,34 @@ function paintMusic(){
  track.querySelector("span").textContent=music.title;
  track.querySelector(".sf-music-time").textContent=musicTime(music.elapsed)+(music.duration!==null?" / "+musicTime(music.duration):"");
 }
+/* The title, artist and poster the Media page reports, kept to plain text and its own picture address. */
+function mediaAbout(about){
+ var text=function(value){return typeof value==="string"?value.slice(0,200):"";};
+ if(!about||typeof about!=="object")return null;
+ var art=typeof about.art==="string"&&/^\/api\/media\/art\/w342\/[^?#]+$/.test(about.art)?about.art:null;
+ return {title:text(about.title),artist:text(about.artist),album:text(about.album),art:art};
+}
+/* The system's media controls read this window, not the Media page inside it, so it is told here. */
+var systemMediaShown="";
+function systemMedia(){
+ var session=navigator.mediaSession;
+ if(!session||typeof MediaMetadata!=="function")return;
+ var entry=musicEntry(),music=entry?.music,about=music?.about;
+ var shown=about?JSON.stringify(about):"";
+ if(shown===systemMediaShown)return;
+ systemMediaShown=shown;
+ session.metadata=about?new MediaMetadata({title:about.title||music.title,artist:about.artist,album:about.album,
+  artwork:about.art?[{src:new URL(about.art,SERVER_ORIGIN).href,sizes:"342x513",type:"image/jpeg"}]:[]}):null;
+}
+if(navigator.mediaSession){
+ [["play","play"],["pause","pause"],["nexttrack","next"],["previoustrack","previous"]].forEach(function(pair){
+  try{navigator.mediaSession.setActionHandler(pair[0],function(){
+   var entry=musicEntry(),locked=musicIsland&&musicIsland.parentElement!==musicHome;
+   /* A locked e-server leaves music playing but lets nobody steer a film. */
+   if(entry?.music&&!(locked&&entry.music.video))musicCommand(entry,pair[1]);
+  });}catch(error){/* not offered here */}
+ });
+}
 function musicCommand(entry,control){
  entry.node.contentWindow?.postMessage({type:"shell:music-command",navigationId:String(entry.id),
   token:entry.token,control:control},SERVER_ORIGIN);
@@ -648,9 +676,9 @@ window.addEventListener("message",function(event){
   var validTime=function(value){return Number.isSafeInteger(value)&&value>=0;};
   entry.music=music&&typeof music.title==="string"&&validTime(elapsed)?{
    title:music.title.slice(0,200),paused:music.paused===true,expanded:music.expanded===true,video:music.video===true,
-   elapsed:elapsed,duration:validTime(duration)?duration:null
+   elapsed:elapsed,duration:validTime(duration)?duration:null,about:mediaAbout(music.about)
   }:null;
-  paintMusic();
+  paintMusic();systemMedia();
   return;
  }
  if(data.type==="shell:surface-capability"&&entry.key==="harness"){
