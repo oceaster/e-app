@@ -136,7 +136,26 @@
 
  /* ── the stream ──────────────────────────────────────────────────────────────────────────── */
  function listen(){
-  var source=new EventSource(BASE+'/live');
+  /* A WEBSOCKET, NOT AN EVENTSOURCE (2026-12-22): Android relays page requests through its own
+     interceptor, which holds a streamed response back, so an EventSource there never heard
+     "ready" or "ring". WebSockets are relayed natively on Android and directly here. The
+     messages are the same JSON events, each naming its "type"; this keeps the handlers below
+     unchanged and reconnects on its own, as an EventSource would. */
+  var source=(function(){
+   var handlers={},wait=1000,socket=null,api={onerror:null};
+   api.addEventListener=function(type,fn){handlers[type]=fn;};
+   function open(){
+    socket=new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host+BASE+'/socket');
+    socket.onopen=function(){wait=1000;};
+    socket.onmessage=function(message){
+     var value;try{value=JSON.parse(message.data);}catch(e){return;}
+     var fn=value&&handlers[value.type];if(fn)fn({data:message.data});
+    };
+    socket.onclose=function(){if(api.onerror)api.onerror();setTimeout(open,wait);wait=Math.min(wait*2,15000);};
+   }
+   open();
+   return api;
+  })();
   source.addEventListener('ready',function(event){var value=JSON.parse(event.data);me=value.connection;ice=value.ice||[];});
   source.addEventListener('ring',function(event){
    var value=JSON.parse(event.data).call;
@@ -161,7 +180,7 @@
    var value=JSON.parse(event.data).call;
    if(call&&call.id===value.id)end(WORDS[value.reason]||'Call ended',false);
   });
-  source.onerror=function(){me=null;};               /* EventSource reconnects by itself */
+  source.onerror=function(){me=null;};               /* the socket reconnects by itself */
  }
 
  accept.addEventListener('click',function(){void pickUp();});
