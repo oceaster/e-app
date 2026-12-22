@@ -1,1 +1,1 @@
-The camera feed and the DexNet connection now tell your e-server that they come from e-app.
+Your camera is on only while someone on your e-server, or one of its agents, is looking at your feed. An update now puts e-app back as it was: the same e-server, with the window still hidden, minimised or behind your other windows.
