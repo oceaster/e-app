@@ -407,6 +407,10 @@
   if(call&&call.id===id&&root.dataset.mode==='ringing'){void pickUp();return true;}
   answerWanted=id;return true;
  };
+ /* The desktop app asks before it restarts to install an update (main.cjs mayRestart) with a
+    synthetic beforeunload: a call holds that restart. A real unload is never cancelled here, so
+    closing or quitting during a call still works. */
+ window.addEventListener('beforeunload',function(event){if(!event.isTrusted&&call)event.preventDefault();});
  window.addEventListener('pagehide',function(){if(call)end('',true);});
  listen();
 })();
