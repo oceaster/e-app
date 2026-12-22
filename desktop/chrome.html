@@ -59,6 +59,14 @@
  </div>
 </header>
 <div class="sf-notice" id="shell-notice" role="status" hidden><p></p><button type="button" hidden>Open Billing</button></div>
+<!-- REQUEST FEED (e-server core/feed_requests.py): someone asks to see this person's cameras once;
+     while they watch, the bar says who and offers Stop. -->
+<dialog class="dialog sf-feed-ask" id="feed-ask" aria-labelledby="feed-ask-title">
+ <div class="dialog-head"><h2 id="feed-ask-title"></h2></div>
+ <p>They will see the camera of each of your connected devices until they close it. Next time, they will have to ask again.</p>
+ <div class="dialog-actions"><button type="button" value="deny">Deny</button><button type="button" value="allow" class="sf-feed-allow">Allow</button></div>
+</dialog>
+<div class="sf-feed-viewed" id="feed-viewed" role="status" hidden><span class="sf-feed-live" aria-hidden="true"></span><p></p><button type="button">Stop</button></div>
 <main class="sf-content" id="shell-content" tabindex="-1" aria-label="Page content" aria-busy="true">
  <section class="home-screen" id="shell-home" aria-labelledby="shell-home-title" hidden>
   <h1 id="shell-home-title" tabindex="-1">Home</h1>

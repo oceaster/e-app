@@ -1251,3 +1251,61 @@ async function firstDestination(){
 if(document.readyState==="complete"){setTimeout(firstDestination,0);}
 else{window.addEventListener("load",firstDestination,{once:true});}
 })();
+
+/* ── Request Feed: answer someone asking to see your cameras, and stop a viewing ────────────────
+   e-server core/feed_requests.py. Asked while the window is hidden too, so a request is waiting
+   when the person comes back; one not answered within a minute lapses on the server. */
+(function watchFeedRequests(){
+ var BASE="/v1/browser/messages/feed-requests";
+ var dialog=document.getElementById("feed-ask"),bar=document.getElementById("feed-viewed");
+ if(!dialog||!bar)return;
+ var title=document.getElementById("feed-ask-title"),said=bar.querySelector("p"),shown=null,pending=false;
+ function post(id,action,body){
+  return fetch(BASE+"/"+encodeURIComponent(id)+"/"+action,{method:"POST",credentials:"same-origin",
+   cache:"no-store",headers:{"Content-Type":"application/json"},body:JSON.stringify(body||{})}).catch(function(){});
+ }
+ function answer(allow){
+  var id=shown;shown=null;
+  if(dialog.open)dialog.close();
+  if(id)void post(id,"answer",{allow:allow}).then(refresh);
+ }
+ function paint(rows){
+  var ask=rows.find(function(row){return row.state==="pending";});
+  var watching=rows.filter(function(row){return row.state==="allowed";});
+  if(ask&&shown!==ask.id){
+   shown=ask.id;
+   title.textContent=(ask.from||"Someone")+" wants to see your camera";
+   if(!dialog.open)dialog.showModal();
+  }else if(!ask&&dialog.open){shown=null;dialog.close();}
+  bar.hidden=!watching.length;
+  if(watching.length){
+   var names=watching.map(function(row){return row.from||"Someone";});
+   said.textContent=names.join(", ")+(names.length===1?" is":" are")+" viewing your camera";
+   bar.dataset.ids=watching.map(function(row){return row.id;}).join(" ");
+  }
+ }
+ async function refresh(){
+  if(pending)return;
+  pending=true;
+  try{
+   var response=await fetch(BASE+"/incoming",{credentials:"same-origin",cache:"no-store",signal:AbortSignal.timeout(8000)});
+   var value=response.ok?await response.json():null;
+   paint(Array.isArray(value&&value.requests)?value.requests:[]);
+  }catch(error){/* a restart is short: keep what is shown until the server answers */}
+  finally{pending=false;}
+ }
+ dialog.addEventListener("click",function(event){
+  var button=event.target.closest("button[value]");
+  if(button)answer(button.value==="allow");
+ });
+ /* Escape is a no, never a silent close that leaves the request open. */
+ dialog.addEventListener("cancel",function(event){event.preventDefault();answer(false);});
+ bar.querySelector("button").addEventListener("click",function(){
+  var ids=(bar.dataset.ids||"").split(" ").filter(Boolean);
+  bar.hidden=true;
+  void Promise.all(ids.map(function(id){return post(id,"end");})).then(refresh);
+ });
+ setInterval(refresh,3000);
+ document.addEventListener("visibilitychange",refresh);
+ void refresh();
+})();
