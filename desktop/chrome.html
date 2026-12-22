@@ -25,6 +25,7 @@
 <script src="home.js" defer></script>
 <script src="video-playback.js" defer></script>
 <script src="chrome-host.js" defer></script>
+<script src="call.js" defer></script>
 </head>
 <body class="shell-frame" data-connection="connected" data-content-state="loading" data-instance-label="Server">
 <a class="sf-skip" href="#shell-content" data-action="focus-content">Skip to content</a>
@@ -66,6 +67,19 @@
  <p>They will see the camera of each of your connected devices until they close it. Next time, they will have to ask again.</p>
  <div class="dialog-actions"><button type="button" value="deny">Deny</button><button type="button" value="allow" class="sf-feed-allow">Allow</button></div>
 </dialog>
+<!-- CALLS (call.js, e-server core/calls.py): ringing, connecting, and the call itself. -->
+<section class="sf-call" id="call" role="dialog" aria-modal="true" aria-labelledby="call-title" hidden>
+ <video class="sf-call-remote" id="call-remote" autoplay playsinline></video>
+ <div class="sf-call-who"><span class="sf-call-face" aria-hidden="true"></span><h2 id="call-title"></h2><p id="call-state" role="status"></p></div>
+ <video class="sf-call-local" id="call-local" autoplay playsinline muted></video>
+ <div class="sf-call-controls">
+  <button type="button" class="sf-call-button" id="call-mute" aria-pressed="false" aria-label="Mute"><svg viewBox="0 0 16 16" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2a2 2 0 0 1 2 2v4a2 2 0 0 1-4 0V4a2 2 0 0 1 2-2ZM4 7.5a4 4 0 0 0 8 0M8 11.5V14"/></svg></button>
+  <button type="button" class="sf-call-button" id="call-camera" aria-pressed="false" aria-label="Turn camera off"><svg viewBox="0 0 16 16" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 4.5h8a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1H2a1 1 0 0 1-1-1v-5a1 1 0 0 1 1-1ZM11 7l4-2.2v6.4L11 9"/></svg></button>
+  <button type="button" class="sf-call-button sf-call-end" id="call-decline" aria-label="Decline"><svg viewBox="0 0 16 16" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5.5 2.5 7 5.6 5.7 6.7a8 8 0 0 0 3.6 3.6l1.1-1.3 3.1 1.5v2.3a1.2 1.2 0 0 1-1.3 1.2A11 11 0 0 1 2.2 3.8 1.2 1.2 0 0 1 3.4 2.5Z"/></svg></button>
+  <button type="button" class="sf-call-button sf-call-go" id="call-accept" aria-label="Accept"><svg viewBox="0 0 16 16" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5.5 2.5 7 5.6 5.7 6.7a8 8 0 0 0 3.6 3.6l1.1-1.3 3.1 1.5v2.3a1.2 1.2 0 0 1-1.3 1.2A11 11 0 0 1 2.2 3.8 1.2 1.2 0 0 1 3.4 2.5Z"/></svg></button>
+  <button type="button" class="sf-call-button sf-call-end" id="call-hangup" aria-label="Hang up"><svg viewBox="0 0 16 16" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5.5 2.5 7 5.6 5.7 6.7a8 8 0 0 0 3.6 3.6l1.1-1.3 3.1 1.5v2.3a1.2 1.2 0 0 1-1.3 1.2A11 11 0 0 1 2.2 3.8 1.2 1.2 0 0 1 3.4 2.5Z"/></svg></button>
+ </div>
+</section>
 <div class="sf-feed-viewed" id="feed-viewed" role="status" hidden><span class="sf-feed-live" aria-hidden="true"></span><p></p><button type="button">Stop</button></div>
 <main class="sf-content" id="shell-content" tabindex="-1" aria-label="Page content" aria-busy="true">
  <section class="home-screen" id="shell-home" aria-labelledby="shell-home-title" hidden>

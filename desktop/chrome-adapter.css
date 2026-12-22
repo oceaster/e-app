@@ -587,3 +587,36 @@ body:not([data-navigation-style="list"]) #nav-home [data-list-icon] { display: n
 .sf-feed-viewed p{margin:0;font-size:13px;font-weight:600}
 .sf-feed-live{flex:none;width:9px;height:9px;border-radius:50%;background:#e5484d;box-shadow:0 0 0 3px #e5484d33}
 .sf-feed-viewed button{flex:none;min-height:30px;padding:0 14px;border:0;border-radius:999px;background:#e5484d;color:#fff;font:inherit;font-size:13px;font-weight:700;cursor:pointer}
+
+/* ── Calls (call.js) ─────────────────────────────────────────────────────────────────────────
+   One layer over everything. Ringing and connecting: the name, centred, with its buttons. Live
+   video: their picture fills the window, yours sits in a corner. Live audio: the name and time. */
+.sf-call{position:fixed;inset:0;z-index:80;display:grid;place-items:center;background:#0b0d12f2;color:#fff;font-family:var(--sf-font)}
+.sf-call[hidden]{display:none}
+.sf-call-remote{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#000;display:none}
+.sf-call[data-kind="video"][data-mode="live"] .sf-call-remote{display:block}
+.sf-call-who{position:relative;display:grid;justify-items:center;gap:6px;text-align:center;padding:24px}
+.sf-call[data-kind="video"][data-mode="live"] .sf-call-who{position:absolute;top:18px;left:0;right:0;padding:0;text-shadow:0 1px 3px #000a}
+.sf-call[data-kind="video"][data-mode="live"] .sf-call-face{display:none}
+.sf-call-face{display:grid;place-items:center;width:96px;height:96px;border-radius:50%;background:var(--sf-accent);font-size:32px;font-weight:600;box-shadow:0 0 0 8px #ffffff14}
+.sf-call[data-mode="ringing"] .sf-call-face{animation:sf-call-pulse 1.6s ease-out infinite}
+@keyframes sf-call-pulse{0%{box-shadow:0 0 0 0 #ffffff40}100%{box-shadow:0 0 0 26px #ffffff00}}
+.sf-call-who h2{margin:8px 0 0;font-size:24px;font-weight:600}
+.sf-call-who p{margin:0;font-size:14px;color:#ffffffb3;font-variant-numeric:tabular-nums}
+.sf-call-local{position:absolute;right:16px;bottom:104px;width:min(26vw,220px);aspect-ratio:4/3;object-fit:cover;border-radius:12px;
+ background:#000;box-shadow:0 6px 24px #0008;transform:scaleX(-1);display:none}
+.sf-call[data-kind="video"]:is([data-mode="live"],[data-mode="calling"]) .sf-call-local{display:block}
+.sf-call-controls{position:absolute;left:0;right:0;bottom:28px;display:flex;justify-content:center;gap:18px}
+.sf-call-button{display:grid;place-items:center;width:56px;height:56px;border:0;border-radius:50%;background:#ffffff26;color:#fff;cursor:pointer}
+.sf-call-button:hover{background:#ffffff3d}
+.sf-call-button:focus-visible{outline:2px solid #fff;outline-offset:3px}
+.sf-call-button[aria-pressed="true"]{background:#fff;color:#0b0d12}
+.sf-call-go{background:#2fb26a}.sf-call-go:hover{background:#36c577}
+.sf-call-end{background:#e5484d}.sf-call-end:hover{background:#ef5f63}
+.sf-call-end svg{transform:rotate(135deg)}
+/* Which buttons each moment has: ringing answers; calling and live hang up; nothing once over. */
+.sf-call #call-accept,.sf-call #call-decline,.sf-call #call-mute,.sf-call #call-camera,.sf-call #call-hangup{display:none}
+.sf-call[data-mode="ringing"] :is(#call-accept,#call-decline){display:grid}
+.sf-call:is([data-mode="calling"],[data-mode="live"]) :is(#call-mute,#call-hangup){display:grid}
+.sf-call[data-kind="video"]:is([data-mode="calling"],[data-mode="live"]) #call-camera{display:grid}
+@media (prefers-reduced-motion:reduce){.sf-call[data-mode="ringing"] .sf-call-face{animation:none}}
