@@ -1316,3 +1316,51 @@ else{window.addEventListener("load",firstDestination,{once:true});}
  document.addEventListener("visibilitychange",refresh);
  void refresh();
 })();
+
+/* THE SERVER'S FLOOR FOR THIS APP (Owen, 2026-12-22). The e-server says which e-app versions it
+ * accepts (/api/instance/client-policy); an app older than that is held behind a window it cannot
+ * close. This is the fallback that does not rely on the app's own updater: the top bar is served by
+ * the e-server, so it reaches an app that predates any new update window or mechanism. An app new
+ * enough to raise its own update window (1.6.7 on) is left to it while an update is ready. */
+(function(){
+ var bridge=window.eServerSetup;
+ if(!bridge||typeof bridge.state!=="function")return;
+ function parts(value){var m=/^(\d+)\.(\d+)\.(\d+)/.exec(String(value||""));return m?[+m[1],+m[2],+m[3]]:null;}
+ function older(a,b){var x=parts(a),y=parts(b);if(!x||!y)return false;for(var i=0;i<3;i++)if(x[i]!==y[i])return x[i]<y[i];return false;}
+ var shown=null;
+ function element(tag,className,text){var node=document.createElement(tag);if(className)node.className=className;if(text)node.textContent=text;return node;}
+ function show(policy,state){
+  var ready=state.update==="ready";
+  if(ready&&!older(state.version,"1.6.7"))return;  /* its own window handles it */
+  if(shown)shown.remove();
+  var scrim=element("div","app-floor");scrim.setAttribute("role","alertdialog");scrim.setAttribute("aria-modal","true");
+  var card=element("div","app-floor-card");
+  card.append(element("h1","",ready?"Restart e-app to finish updating":"Update e-app to keep going"));
+  card.append(element("p","",policy.message||(ready
+   ?"The new version is downloaded and checked. Quit e-app from its icon in the system tray, then open it again."
+   :"This e-server needs e-app "+policy.minimum+" or newer. Download the latest version and install it.")));
+  card.append(element("p","app-floor-version","Installed: "+(state.version||"unknown")+" \u00b7 Needed: "+policy.minimum));
+  /* An app this old refuses a restart asked from the top bar, so it is told how, not given a dead button. */
+  if(!ready){
+   var get=element("a","app-floor-action","Download e-app");get.href="https://github.com/oceaster/e-app/releases/latest";get.target="_blank";get.rel="noopener";
+   card.append(get);
+  }
+  scrim.append(card);
+  document.body.append(scrim);
+  for(var child of document.body.children)if(child!==scrim)child.inert=true;
+  shown=scrim;
+ }
+ async function check(){
+  try{
+   var response=await fetch("/api/instance/client-policy",{credentials:"same-origin",cache:"no-store",signal:AbortSignal.timeout(8000)});
+   if(!response.ok)return;
+   var policy=await response.json();
+   if(!policy||!policy.minimum)return;
+   var state=await bridge.state();
+   if(state&&older(state.version,policy.minimum))show(policy,state);
+  }catch(error){/* asked again on the next round */}
+ }
+ if(typeof bridge.onState==="function")bridge.onState(function(){void check();});
+ setInterval(check,5*60*1000);
+ void check();
+})();

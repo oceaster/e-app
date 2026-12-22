@@ -631,3 +631,13 @@ body:not([data-navigation-style="list"]) #nav-home [data-list-icon] { display: n
 .sf-call:is([data-mode="calling"],[data-mode="live"]) :is(#call-mute,#call-hangup){display:grid}
 .sf-call[data-kind="video"]:is([data-mode="calling"],[data-mode="live"]) #call-camera{display:grid}
 @media (prefers-reduced-motion:reduce){.sf-call[data-mode="ringing"] .sf-call-face{animation:none}}
+
+/* The server's floor for this app (chrome-host.js): a window that cannot be closed. */
+.app-floor{position:fixed;inset:0;z-index:2147483646;display:grid;place-items:center;background:#071419d9;backdrop-filter:blur(6px)}
+.app-floor-card{width:min(400px,calc(100vw - 40px));box-sizing:border-box;padding:32px 28px 28px;border-radius:22px;background:#11252d;
+ border:1px solid #ffffff24;box-shadow:0 24px 60px #0008;text-align:center;color:#edf1e9;font-family:Inter,system-ui,sans-serif}
+.app-floor-card h1{margin:0;font:400 24px/1.25 Georgia,"Times New Roman",serif}
+.app-floor-card p{margin:10px 0 0;font-size:15px;line-height:1.5;color:#a8b9b4}
+.app-floor-card .app-floor-version{margin-top:14px;font-size:13px;opacity:.75}
+.app-floor-action{display:grid;place-items:center;box-sizing:border-box;margin-top:24px;width:100%;height:52px;border:0;border-radius:14px;
+ background:#e4c486;color:#14262e;font:700 16px Inter,system-ui,sans-serif;text-decoration:none;cursor:pointer}
