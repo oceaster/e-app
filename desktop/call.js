@@ -279,6 +279,7 @@
    var value=JSON.parse(event.data).call;
    if(call)return;                                    /* the server answers "busy" for us */
    call=value;
+   if(answerWanted&&answerWanted===value.id){answerWanted='';show('calling','Connecting…');void pickUp();return;}
    show('ringing',(value.kind==='video'?'Video':'Audio')+' call');
    ring(true);
   });
@@ -320,6 +321,15 @@
   if(from.hostname!==location.hostname)return;
   if((data.kind==='audio'||data.kind==='video')&&typeof data.to==='string')void place(data.to,String(data.name||''),data.kind);
  });
+ /* ANSWERED ON THE PHONE'S OWN CALL SCREEN (e-app-android IncomingCall, 2026-12-22): Answer
+    there was the person's choice, so the app opens and asks this page to pick up that one call
+    (by id) the moment it rings here. Any other call still rings as usual. */
+ var answerWanted='';
+ window.easterAnswerCall=function(id){
+  id=String(id||'');if(!id)return false;
+  if(call&&call.id===id&&root.dataset.mode==='ringing'){void pickUp();return true;}
+  answerWanted=id;return true;
+ };
  window.addEventListener('pagehide',function(){if(call)end('',true);});
  listen();
 })();
