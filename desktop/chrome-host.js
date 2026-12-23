@@ -326,14 +326,23 @@ function paintMusic(){
  musicToggle.setAttribute("aria-label",toggle);musicToggle.title=toggle;
  musicOpen.title=music.title;
  var track=locked?lockedMusicTrack:musicOpen;
- track.querySelector("span").textContent=music.title;
+ /* The song, its artist and its cover when the Media page knows them; the page's own title otherwise. */
+ var about=music.about,by=track.querySelector(".sf-music-by"),art=track.querySelector(".sf-music-art");
+ track.querySelector("span").textContent=about&&about.title?about.title:music.title;
+ if(by){by.textContent=about&&about.title&&about.artist?about.artist:"";by.hidden=!by.textContent;}
+ if(art){
+  var src=about&&about.art?new URL(about.art,SERVER_ORIGIN).href:"";
+  if(art.dataset.src!==src){art.dataset.src=src;if(src)art.src=src;else art.removeAttribute("src");}
+  art.hidden=!src;art.onerror=function(){art.hidden=true;};
+ }
  track.querySelector(".sf-music-time").textContent=musicTime(music.elapsed)+(music.duration!==null?" / "+musicTime(music.duration):"");
 }
 /* The title, artist and poster the Media page reports, kept to plain text and its own picture address. */
 function mediaAbout(about){
  var text=function(value){return typeof value==="string"?value.slice(0,200):"";};
  if(!about||typeof about!=="object")return null;
- var art=typeof about.art==="string"&&/^\/api\/media\/art\/w342\/[^?#]+$/.test(about.art)?about.art:null;
+ var art=typeof about.art==="string"&&(/^\/api\/media\/art\/w342\/[^?#\/]+$/.test(about.art)
+  ||/^\/api\/media\/covers\/(?:250|500)\/[0-9a-f-]{36}$/.test(about.art))?about.art:null;
  return {title:text(about.title),artist:text(about.artist),album:text(about.album),art:art};
 }
 /* The system's media controls read this window, not the Media page inside it, so it is told here. */
@@ -346,7 +355,8 @@ function systemMedia(){
  if(shown===systemMediaShown)return;
  systemMediaShown=shown;
  session.metadata=about?new MediaMetadata({title:about.title||music.title,artist:about.artist,album:about.album,
-  artwork:about.art?[{src:new URL(about.art,SERVER_ORIGIN).href,sizes:"342x513",type:"image/jpeg"}]:[]}):null;
+  artwork:about.art?[{src:new URL(about.art,SERVER_ORIGIN).href,type:"image/jpeg",
+   sizes:about.art.indexOf("/covers/")>0?"500x500":"342x513"}]:[]}):null;
 }
 if(navigator.mediaSession){
  [["play","play"],["pause","pause"],["nexttrack","next"],["previoustrack","previous"]].forEach(function(pair){

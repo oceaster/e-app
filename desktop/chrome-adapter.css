@@ -334,6 +334,10 @@ body.shell-frame { height: 100dvh; }
 .sf-music:not([data-paused]) .sf-music-play, .sf-music[data-paused] .sf-music-pause { display: none; }
 .sf-music-open, .sf-music-locked-track { padding: 0 7px; }
 :is(.sf-music-open,.sf-music-locked-track) span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.sf-music-art { flex: none; width: 22px; height: 22px; border-radius: 5px; object-fit: cover; margin-inline-start: -3px; }
+.sf-music-art[hidden], .sf-music-by[hidden] { display: none; }
+.sf-music .sf-music-by { flex: 0 1 auto; color: var(--sf-muted); }
+.sf-music-open > span:first-of-type, .sf-music-locked-track > span:first-of-type { font-weight: 600; color: var(--sf-text); }
 .sf-music .sf-music-time { flex: none; color: var(--sf-muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .sf-music :is(.sf-music-open,.sf-music-locked-track)[hidden] { display: none; }
 .sf-music-locked-track { display: flex; gap: 8px; align-items: center; min-width: 0; }
