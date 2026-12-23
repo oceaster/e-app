@@ -160,7 +160,9 @@ if(location.protocol==='file:'||chromeDocument){
   let host=null,button=null,working=null,version=null;
   const CSS=`:host{all:initial}
   .scrim{position:fixed;inset:0;z-index:2147483647;display:grid;place-items:center;background:#071419d9;
-   backdrop-filter:blur(6px);opacity:0;transition:opacity .22s ease;font-family:Inter,system-ui,sans-serif}
+   backdrop-filter:blur(6px);opacity:0;transition:opacity .22s ease;font-family:Inter,system-ui,sans-serif;
+   box-sizing:border-box;width:100vw;height:100vh;max-width:none;max-height:none;margin:0;padding:0;border:0;color:inherit;outline:none}
+  .scrim::backdrop{background:transparent}
   .scrim.in{opacity:1}
   .card{width:min(380px,calc(100vw - 40px));box-sizing:border-box;padding:32px 28px 28px;border-radius:22px;
    background:#11252d;border:1px solid #ffffff24;box-shadow:0 24px 60px #0008;text-align:center;color:#edf1e9;
@@ -184,11 +186,15 @@ if(location.protocol==='file:'||chromeDocument){
    const root=host.attachShadow({mode:'closed'});
    // A constructed sheet, not a <style>: the chrome's CSP refuses inline style (measured 2026-12-22).
    const sheet=new CSSStyleSheet();sheet.replaceSync(CSS);root.adoptedStyleSheets=[sheet];
-   root.innerHTML=`<div class="scrim" role="alertdialog" aria-modal="true" aria-labelledby="t" aria-describedby="d">
+   // A MODAL <dialog>, IN THE TOP LAYER (Owen, 2026-12-22): the account drawer, the menu and the
+   // PIN lock are modal dialogs, and the top layer is drawn above every z-index, so a plain
+   // element sat behind an open drawer. Opened last, it is on top; anything opened after it is
+   // closed into the layer below by raising this one again.
+   root.innerHTML=`<dialog class="scrim" role="alertdialog" aria-modal="true" aria-labelledby="t" aria-describedby="d">
     <div class="card"><img alt=""><h1 id="t">A new e-app is ready</h1>
     <p id="d">Update now to keep using e-app. It takes a moment, and you will be right back where you were.</p>
     <p class="version"></p><button type="button">Update now</button>
-    <div class="working" hidden><div class="spin"></div><strong>Installing…</strong><p>e-app restarts on its own.</p></div></div></div>`;
+    <div class="working" hidden><div class="spin"></div><strong>Installing…</strong><p>e-app restarts on its own.</p></div></div></dialog>`;
    const scrim=root.querySelector('.scrim');button=root.querySelector('button');working=root.querySelector('.working');version=root.querySelector('.version');
    ipcRenderer.invoke('client:update-art').then(src=>{const img=root.querySelector('img');if(src)img.src=src;else img.remove();}).catch(()=>{});
    // Nothing behind it is reachable: keys stop here, and focus is held on the button.
@@ -201,6 +207,14 @@ if(location.protocol==='file:'||chromeDocument){
    });
    (document.body||document.documentElement).appendChild(host);
    for(const element of document.querySelectorAll('body > :not(e-app-update)'))element.inert=true;
+   scrim.addEventListener('cancel',event=>event.preventDefault());
+   const raise=()=>{if(scrim.open)scrim.close();scrim.showModal();button.hidden||button.focus();};
+   raise();
+   // Something opened after it (a drawer, the PIN lock, a popover): put this back on top.
+   new MutationObserver(records=>{
+    if(records.some(r=>r.target!==scrim&&(r.target.localName==='dialog'?r.target.open:r.target.matches?.(':popover-open'))))raise();
+   }).observe(document.documentElement,{subtree:true,attributes:true,attributeFilter:['open','popover']});
+   document.addEventListener('toggle',event=>{if(event.newState==='open'&&event.target!==scrim)raise();},true);
    requestAnimationFrame(()=>requestAnimationFrame(()=>scrim.classList.add('in')));
    button.focus();
   };
