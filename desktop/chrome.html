@@ -113,9 +113,22 @@
   <svg class="sf-music-play" viewBox="0 0 16 16" aria-hidden="true"><path d="M5 3v10l8-5z"/></svg>
   <svg class="sf-music-pause" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 3h3v10H4zm5 0h3v10H9z"/></svg>
  </button>
- <button type="button" class="sf-music-open" aria-label="Open Music player"><img class="sf-music-art" alt="" hidden><span></span><span class="sf-music-by" hidden></span><span class="sf-music-time"></span></button>
+ <button type="button" class="sf-music-open" aria-label="Open Music player" aria-expanded="false" aria-controls="shell-music-player"><img class="sf-music-art" alt="" hidden><span></span><span class="sf-music-by" hidden></span><span class="sf-music-time"></span></button>
  <span class="sf-music-locked-track" hidden><img class="sf-music-art" alt="" hidden><span></span><span class="sf-music-by" hidden></span><span class="sf-music-time"></span></span>
 </div>
+<!-- THE PLAYER IN THE ISLAND (chrome-host.js watchMusicPlayer): the Music page's player, compact, grown out of the island. -->
+<section class="sf-music-player" id="shell-music-player" aria-label="Music player" hidden>
+ <div class="sf-player-head"><img class="sf-player-art" alt="" hidden><span class="sf-player-art-none" aria-hidden="true">♪</span>
+  <div class="sf-player-words"><strong></strong><span class="sf-player-by"></span></div></div>
+ <input type="range" class="sf-player-seek" min="0" max="0" step="1" value="0" aria-label="Seek">
+ <div class="sf-player-times"><span class="sf-player-at">0:00</span><span class="sf-player-length"></span></div>
+ <div class="sf-player-controls">
+  <button type="button" class="sf-player-previous" aria-label="Previous"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3h2v10H3zm3 5 7-5v10z"/></svg></button>
+  <button type="button" class="sf-player-toggle" aria-label="Pause"><svg class="sf-music-play" viewBox="0 0 16 16" aria-hidden="true"><path d="M5 3v10l8-5z"/></svg><svg class="sf-music-pause" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 3h3v10H4zm5 0h3v10H9z"/></svg></button>
+  <button type="button" class="sf-player-next" aria-label="Next"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M11 3h2v10h-2zM3 3l7 5-7 5z"/></svg></button>
+ </div>
+ <button type="button" class="sf-player-page">Open in Media</button>
+</section>
 <section class="sf-activity-list" id="shell-activity-list" aria-label="Background work" hidden><ul></ul></section>
 <button type="button" class="sf-loading sf-activity" id="shell-activity" aria-expanded="false" aria-controls="shell-activity-list" hidden><span class="sf-loading-spinner" aria-hidden="true"></span><span class="sf-activity-label"></span><span class="sf-activity-progress"></span></button>
 <!-- SOMEONE IS VIEWING THIS DEVICE'S CAMERA (chrome-host.js watchFeedRequests): the lowest island.
