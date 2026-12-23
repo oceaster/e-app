@@ -27,7 +27,7 @@ import {SIGN_IN_TITLE,SIGN_IN_WAIT,createSignInOptions} from './vendor/account-u
 const $=id=>document.getElementById(id),bridge=window.eServerSetup;
 
 // THE BAR'S LEFT CONTROL IS HOME, AND HOME IS THIS SCREEN. Owen asked for it by name on 2026-12-07
-// ("[e-app home btn]"): from a create page, a rename page or a change-plan page,
+// ("[e-app home btn]"): from a create page or a change-plan page,
 // pressing it comes back to the list the person actually starts from — the same view every "Back"
 // control in this document already returns to. Signed out there is no list to come back to, so it
 // reloads the account screen instead: the document a person sees on boot.
@@ -144,7 +144,7 @@ $('account-finish').onsubmit=event=>{
 // places is read by a person and by a screen reader, and "Remove" alone is a control with no
 // object. `data-origin` on the row is how focus follows an add back to the row it made.
 let drawn=null, workspaceView=null, returnControl=null;
-const workspaceSections={servers:'servers',create:'create-instance-view',rename:'rename-instance-view',delete:'delete-instance-view','change-plan':'change-plan-view'};
+const workspaceSections={servers:'servers',create:'create-instance-view',delete:'delete-instance-view','change-plan':'change-plan-view'};
 // A LIST THAT NEVER ANSWERS IS A BROKEN SCREEN, NOT A WAIT.
 // Measured 2026-11-04, Owen's report: after signing out (or reopening the app) and signing back
 // in, the e-server selector is bare 60-70% of the time — no rows, no Add button, no sentence, and
@@ -306,9 +306,6 @@ function rowNode(entry){
    if(answer&&answer.ok===false)throw Error(answer.error);
    say('Enter your new card in your browser. It replaces the one that pays for '+label+'.');
   });
-  const rename=document.createElement('button');rename.type='button';rename.className='server-rename';
-  rename.textContent='Rename';rename.setAttribute('aria-label','Rename '+label);
-  rename.onclick=()=>{startRename(inst);};
   const remove=document.createElement('button');remove.type='button';remove.className='server-delete';
   remove.textContent='Delete';remove.setAttribute('aria-label','Delete '+label);
   remove.onclick=()=>startDelete(inst);
@@ -319,9 +316,10 @@ function rowNode(entry){
    if(answer&&answer.ok===false)throw Error(answer.error);
    say(answer?.payment?'Pay for the plan in your browser. '+label+' comes back as soon as it is paid.':label+' is staying. Nothing was charged.');
   });
-  if(inst.development)actions.append(rename);
-  else if(inst.deletion?.scheduledFor)actions.append(undo,plan,card,rename,remove);
-  else actions.append(plan,card,rename,remove);
+  // THE NAME IS THE SERVER'S (Owen, 2026-12-22): its owner changes it in that server's
+  // System > Settings, where every list and its PIN screen read it, not from this list.
+  if(inst.deletion?.scheduledFor&&!inst.development)actions.append(undo,plan,card,remove);
+  else if(!inst.development)actions.append(plan,card,remove);
  }else if(inst){
   const leave=document.createElement('button');leave.type='button';leave.className='server-leave';
   leave.textContent='Leave';leave.setAttribute('aria-label','Leave '+label);
@@ -419,7 +417,6 @@ function drawServers(state,shown){
  line.hidden=!loading;
  if(parkedFocus&&loading)line.focus();
  if(view==='create')drawCreate(state);
- if(view==='rename'&&!renaming)void bridge.view('servers');
  if(view==='delete')drawDelete();
  if(view==='change-plan')drawPlanChange(state);
  if(parkedFocus&&!loading){
@@ -556,14 +553,6 @@ $('change-plan').addEventListener('submit',async event=>{
  }
 });
 
-// ── the rename page ──────────────────────────────────────────────────────────────────────
-let renaming=null;
-function startRename(inst){
- renaming={id:inst.id,name:inst.displayName};
- $('rename-name').value=inst.displayName;
- $('rename-problem').textContent='';
- void bridge.view('rename');
-}
 let deleting=null;
 function startDelete(instance){
  deleting=instance;
@@ -611,7 +600,6 @@ $('instances-retry').onclick=()=>action(async()=>{await bridge.instances();say('
 $('plan-retry').onclick=()=>action(async()=>{await bridge.plans();});
 $('instance-create').onclick=()=>{problem('');$('create-problem').textContent='';$('create-wait').hidden=true;void bridge.view('create');};
 $('create-cancel').onclick=()=>{void bridge.view('servers');};
-$('rename-cancel').onclick=()=>{renaming=null;void bridge.view('servers');};
 $('create-name').addEventListener('input',()=>drawSummary(current));
 $('create-domain').addEventListener('input',()=>drawSummary(current));
 // THE CREATE PAGE'S ONE WRITE. The fields are checked here so a typo costs no round trip, the
@@ -642,21 +630,6 @@ $('create-instance').onsubmit=event=>{
   $('create-problem').textContent=sentence(error);
  });
 };
-$('rename-instance').onsubmit=event=>{
- event.preventDefault();
- if(!renaming)return;
- const displayName=$('rename-name').value.trim();
- $('rename-problem').textContent='';
- if(!displayName){$('rename-problem').textContent='Enter a display name.';$('rename-name').focus();return;}
- const form=$('rename-instance'),submit=$('rename-submit');
- form.dataset.busy='true';submit.disabled=true;
- bridge.renameInstance(renaming.id,displayName).then(answer=>{
-  form.dataset.busy='false';submit.disabled=false;
-  if(answer&&answer.ok){const next=answer.instance?.displayName||displayName;renaming=null;void bridge.view('servers');say('Renamed to '+next+'.');return;}
-  $('rename-problem').textContent=(answer&&answer.error)||'The name could not be saved.';
- }).catch(error=>{form.dataset.busy='false';submit.disabled=false;$('rename-problem').textContent=sentence(error);});
-};
-
 $('cancel-signin').onclick=()=>bridge.cancelAccount();
 $('retry').onclick=()=>bridge.retry();$('installer').onclick=()=>bridge.download();installHome();
 bridge.onState(render);bridge.state().then(render);

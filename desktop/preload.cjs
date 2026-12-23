@@ -13,7 +13,6 @@ if(location.protocol==='file:'||chromeDocument){
   // process. `plans` and `instances` are reads and answer with the published state.
   instances:()=>ipcRenderer.invoke('client:instances-refresh'),plans:()=>ipcRenderer.invoke('client:instance-plans'),
   createInstance:payload=>ipcRenderer.invoke('client:instance-create',payload),
-  renameInstance:(id,name)=>ipcRenderer.invoke('client:instance-rename',id,name),
   changePlan:(id,plan)=>ipcRenderer.invoke('client:instance-plan',id,plan),
   paymentMethod:id=>ipcRenderer.invoke('client:instance-payment-method',id),
   // The shared account dialogs name operations; authentication stays in the main process.

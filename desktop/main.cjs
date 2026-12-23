@@ -318,7 +318,7 @@ function serve(next){state={...state,servers:{...state.servers,...next}};publish
 // ── the account's INSTANCES (Owen, 2026-11-09) ───────────────────────────────────────────────
 // The first screen after sign-in is the instance menu, and this is its half of the account
 // service: the instances the account owns or belongs to, the plans a new one may be bought on,
-// and the four actions (create, rename, delete, leave). The transport is desktop/instances.cjs;
+// and the actions (create, delete, leave). The transport is desktop/instances.cjs;
 // this process is where the Company token lives, so the renderer names an instance and never a
 // credential. `available:false` is the service saying it has not shipped the plane yet; the list
 // then falls back to the account's connections and the create button says why it cannot be used.
@@ -425,11 +425,6 @@ async function undoDeleteInstance(id){
  if(page&&!(await openExternal(page)))return {ok:false,error:'The payment page could not be opened. Try again.'};
  await refreshInstances();
  return {ok:true,payment:!!page};
-}
-async function renameInstance(id,displayName){
- const row=await instancesClient().rename(id,displayName);
- await refreshInstances();
- return {ok:true,instance:row};
 }
 async function deleteInstance(id){
  const row=(state.instances.rows||[]).find(item=>item.id===id);
@@ -1584,7 +1579,7 @@ ipcMain.handle('client:back-to-servers',async event=>{
  return {ok:true};
 });
  ipcMain.handle('client:view',(event,value)=>{
-  local(event);if(!['servers','add','create','rename','delete','change-plan'].includes(value))throw Error('Unknown view.');
+  local(event);if(!['servers','add','create','delete','change-plan'].includes(value))throw Error('Unknown view.');
   // The heading is the view's, and it is published from here so a second renderer (or a resume)
   // cannot show one view's title over another view's content.
   // Every sentence is here, so returning to the list never leaves another view's instruction
@@ -1593,7 +1588,6 @@ ipcMain.handle('client:back-to-servers',async event=>{
    servers:['Your e-servers.','Choose an e-server to connect to. Or create your own.'],
    add:['Add an e-server.','Type the HTTPS address of an e-server you can reach.'],
    create:['Create a new e-server.','Choose a display name, a domain and a plan. The plan is paid through Stripe.'],
-   rename:['Rename your e-server.','Choose the display name other people will see.'],
    delete:['Delete your e-server.','Review what happens before confirming.'],
    'change-plan':['Change plan.','Choose the plan this instance should use.']}[value];
   publish({view:value,title:copy[0],message:copy[1]});
@@ -1618,7 +1612,6 @@ ipcMain.handle('client:back-to-servers',async event=>{
  ipcMain.handle('client:instances-refresh',answered(()=>refreshInstances()));
  ipcMain.handle('client:instance-plans',answered(()=>refreshPlans()));
  ipcMain.handle('client:instance-create',answered(payload=>createInstance(payload||{})));
- ipcMain.handle('client:instance-rename',answered((id,name)=>renameInstance(String(id||''),String(name||''))));
  ipcMain.handle('client:instance-payment-method',answered(id=>paymentMethodInstance(String(id||''))));
  ipcMain.handle('client:instance-plan',answered((id,plan)=>changePlanInstance(String(id||''),String(plan||''))));
  // Shared account dialogs use a bounded set of operations; the Company session stays here.

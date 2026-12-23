@@ -18,21 +18,23 @@ const SHELL = read('desktop/shell.mjs');
 const PRELOAD = read('desktop/preload.cjs');
 const MAIN = read('desktop/main.cjs');
 
-test('the document carries the menu, the create page and the rename page', () => {
+test('the document carries the menu and the create page, and no rename page', () => {
   for (const id of ['client-servers', 'servers', 'server-list', 'instance-create', 'create-instance-view',
     'create-instance', 'create-name', 'create-domain', 'plan-list', 'create-summary', 'create-submit',
-    'rename-instance-view', 'rename-instance', 'rename-name', 'rename-submit', 'instances-unavailable',
+    'instances-unavailable',
     'instances-error', 'instances-retry']) {
     assert.ok(CHROME.includes(`id="${id}"`), `the document must carry #${id}`);
   }
   // THE ROW ACTIONS ARE BUILT IN THE RENDERER, from the service's own `role`; the document must
   // not ship a hard-coded owner or member action that could disagree with it.
   assert.equal(/server-rename"|server-delete"|server-leave"/.test(CHROME), false, 'row actions are not frozen into the markup');
+  // THE NAME IS THE SERVER'S (Owen, 2026-12-22): renamed by its owner in that server's System > Settings.
+  assert.equal(/rename-instance|server-rename|renameInstance/.test(CHROME + SHELL), false, 'the list offers no rename');
 });
 
 test('the renderer names the seven calls and draws every part of a row', () => {
   for (const call of ['bridge.instances()', 'bridge.plans()', 'bridge.createInstance(',
-    'bridge.renameInstance(', 'bridge.changePlan(', 'bridge.paymentMethod(', 'bridge.deleteInstance(', 'bridge.undoDeleteInstance(', 'bridge.leaveInstance(']) {
+    'bridge.changePlan(', 'bridge.paymentMethod(', 'bridge.deleteInstance(', 'bridge.undoDeleteInstance(', 'bridge.leaveInstance(']) {
     assert.ok(SHELL.includes(call), `shell.mjs must call ${call}`);
   }
   // One row carries the requirement's two identifiers and the role: display name, domain, role.
@@ -42,7 +44,7 @@ test('the renderer names the seven calls and draws every part of a row', () => {
   }
   // OWNER AND MEMBER ARE THE SERVICE'S `role`, never a guess from who is signed in.
   assert.match(SHELL, /inst\.rank==='admin'\?'Admin':'User'/, 'the rank comes from the service');
-  assert.match(SHELL, /if\(inst\.development\)actions\.append\(rename\)/, 'the development server offers no Plan or Delete');
+  assert.match(SHELL, /else if\(!inst\.development\)actions\.append\(plan,card,remove\)/, 'the development server offers no Plan or Delete');
   assert.match(SHELL, /bridge\.invitation\(inst\.id,inst\.inviteId,decision\)/, 'an invitation is answered from its card');
   assert.equal(/add-server|server-add|addServer/.test(SHELL + CHROME), false, 'joining is by invitation only');
   // The plan list is the service's and the page never invents a price.
@@ -64,7 +66,7 @@ test('the preload exposes the instance calls and nothing secret', () => {
   assert.match(setup, /instances:\(\)=>ipcRenderer\.invoke\('client:instances-refresh'\)/);
   assert.match(setup, /plans:\(\)=>ipcRenderer\.invoke\('client:instance-plans'\)/);
   assert.match(setup, /createInstance:payload=>ipcRenderer\.invoke\('client:instance-create',payload\)/);
-  assert.match(setup, /renameInstance:\(id,name\)=>ipcRenderer\.invoke\('client:instance-rename',id,name\)/);
+  assert.doesNotMatch(setup, /renameInstance|instance-rename/);
   assert.match(setup, /changePlan:\(id,plan\)=>ipcRenderer\.invoke\('client:instance-plan',id,plan\)/);
   assert.match(setup, /deleteInstance:id=>ipcRenderer\.invoke\('client:instance-delete',id\)/);
   assert.match(setup, /leaveInstance:id=>ipcRenderer\.invoke\('client:instance-leave',id\)/);
@@ -73,7 +75,7 @@ test('the preload exposes the instance calls and nothing secret', () => {
 
 test('the main process registers all seven behind the setup window door', () => {
   for (const channel of ['client:instances-refresh', 'client:instance-plans', 'client:instance-create',
-    'client:instance-rename', 'client:instance-plan', 'client:instance-payment-method', 'client:instance-delete', 'client:instance-leave']) {
+    'client:instance-plan', 'client:instance-payment-method', 'client:instance-delete', 'client:instance-leave']) {
     assert.ok(MAIN.includes(`ipcMain.handle('${channel}'`), `main.cjs must handle ${channel}`);
   }
   // EVERY handler is wrapped in `answered`, which is `local(event)` + a sentence-shaped refusal.

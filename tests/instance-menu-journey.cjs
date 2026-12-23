@@ -165,12 +165,12 @@ async function main() {
   assert.equal(menu.heading, 'Your e-servers.', 'the first screen is the account’s e-servers');
   const meters = ['$0.37 / $33.87', '661.31 GB / 2,000 GB'], unread = ['— / —', '— / —'];
   assert.deepEqual(menu.rows, [
-    { name: 'Cy', domain: 'cy.instance.easter.company', badges: ['Family'], owner: 'Owner · Owen Easter (you)', meters, actions: ['Plan', 'Payment method', 'Rename', 'Delete'], connect: true },
-    { name: 'Studio', domain: 'studio.instance.easter.company', badges: ['Professional'], owner: 'Owner · Owen Easter (you)', meters, actions: ['Plan', 'Payment method', 'Rename', 'Delete'], connect: true },
+    { name: 'Cy', domain: 'cy.instance.easter.company', badges: ['Family'], owner: 'Owner · Owen Easter (you)', meters, actions: ['Plan', 'Payment method', 'Delete'], connect: true },
+    { name: 'Studio', domain: 'studio.instance.easter.company', badges: ['Professional'], owner: 'Owner · Owen Easter (you)', meters, actions: ['Plan', 'Payment method', 'Delete'], connect: true },
     { name: 'Workshop', domain: 'workshop.instance.easter.company', badges: ['Personal', 'Admin'], owner: 'Owner · Ada', meters: unread, actions: ['Leave'], connect: true },
     { name: 'Legacy', domain: 'No domain yet', badges: ['Plan unavailable', 'User'], owner: 'Owner · Ada', meters: unread, actions: ['Leave'], connect: true },
     // THE DEVELOPMENT SERVER has its own badges and neither Plan nor Delete.
-    { name: 'Easter Local', domain: 'local.example', badges: ['Easter Development', 'Development server'], owner: 'Owner · Owen Easter (you)', meters, actions: ['Rename'], connect: true },
+    { name: 'Easter Local', domain: 'local.example', badges: ['Easter Development', 'Development server'], owner: 'Owner · Owen Easter (you)', meters, actions: [], connect: true },
     { name: 'Guild', domain: '', badges: ['Invitation pending'], owner: 'Owner · Ada', meters: [], actions: ['Accept', 'Decline'], connect: false },
   ]);
   assert.equal(await run(`document.querySelectorAll('#server-list .server-row')[3].querySelector('.server-connect').disabled`), true, 'Connect is disabled when there is nowhere to go');
@@ -209,19 +209,8 @@ async function main() {
     assert.deepEqual(layout, { usesWindow: true, noOverflow: true, wraps: width === 390, skip: '#client-servers' });
   }
 
-  // ── rename: the page opens with the current name, and sends the new one ─────────────────────
-  await run(`document.querySelectorAll('#server-list .server-row')[0].querySelector('.server-rename').click()`);
-
-  const renameOpen = await run(`(() => ({ view: document.getElementById('client-servers').dataset.state,
-    shown: !document.getElementById('rename-instance-view').hidden,
-    value: document.getElementById('rename-name').value }))()`);
-  assert.equal(renameOpen.shown, true, 'Rename opens the rename page');
-  assert.equal(renameOpen.value, 'Cy', 'prefilled with the display name');
-  await run(`(() => { const input = document.getElementById('rename-name'); input.value = 'Cyan'; input.dispatchEvent(new Event('input', { bubbles: true })); document.getElementById('rename-instance').requestSubmit(); return true; })()`);
-
-  await until('successful rename', "!document.getElementById('servers').hidden");
-  const afterRename = await calls();
-  assert.deepEqual(afterRename.find(call => call[0] === 'renameInstance'), ['renameInstance', 'cy', 'Cyan'], `the page asked for one rename, calls=${JSON.stringify(afterRename)}`);
+  // ── no rename here: the name is the server's, changed in its own System > Settings ──────
+  assert.equal(await run(`document.querySelector('#server-list .server-rename')`), null, 'the list offers no rename');
 
   await push(BASE);
   const deleteButton = "document.querySelector('[data-instance=cy] .server-delete')";
@@ -249,8 +238,8 @@ async function main() {
   const leaving = await goingRow();
   assert.match(leaving.line, /^Switches off on .*30.* deleted a day later/);
   assert.equal(leaving.connect, true, 'it still runs');
-  assert.deepEqual(leaving.live.slice(0, 3), ['Undo', 'Payment method', 'Rename']);
-  assert.deepEqual(leaving.shown.slice(0, 5), ['Undo', 'Plan', 'Payment method', 'Rename', 'Delete'], 'disabled, not hidden');
+  assert.deepEqual(leaving.live.slice(0, 2), ['Undo', 'Payment method']);
+  assert.deepEqual(leaving.shown.slice(0, 4), ['Undo', 'Plan', 'Payment method', 'Delete'], 'disabled, not hidden');
   await going({ status: 'none' }, { switchesOffAt: null, scheduledFor: '2026-12-31T12:00:00Z' });
   if (process.env.SHOT_UNDO) {
     await new Promise(resolve => setTimeout(resolve, 400));
@@ -259,7 +248,7 @@ async function main() {
   const off = await goingRow();
   assert.match(off.line, /^Switched off\. Everything on it is deleted for good on .*31.* at /);
   assert.equal(off.connect, false, 'a server that is off cannot be opened');
-  assert.deepEqual(off.live.slice(0, 2), ['Undo', 'Rename']);
+  assert.deepEqual(off.live.slice(0, 1), ['Undo']);
   await run("document.querySelector('[data-instance=cy] .server-undo').click()");
   await until('undo', "document.querySelector('#servers-status').textContent.includes('comes back as soon as it is paid')");
   assert.deepEqual((await calls()).filter(([method]) => method === 'undoDeleteInstance'), [['undoDeleteInstance', 'cy']]);
