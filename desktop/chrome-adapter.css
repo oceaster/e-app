@@ -375,7 +375,27 @@ body.shell-frame { height: 100dvh; }
 .sf-player-controls .sf-player-toggle { width: 48px; height: 48px; background: var(--sf-accent); color: var(--sf-accent-text, #fff); }
 .sf-player-controls .sf-player-toggle:hover { background: var(--sf-accent); filter: brightness(1.1); }
 .sf-music-player:not([data-paused]) .sf-music-play, .sf-music-player[data-paused] .sf-music-pause { display: none; }
-.sf-player-page { justify-self: center; padding: 6px 12px; color: var(--sf-muted) !important; font-size: 12px !important; }
+.sf-player-page { padding: 6px 12px; color: var(--sf-muted) !important; font-size: 12px !important; margin-inline-start: auto; }
+.sf-player-head .sf-player-words { flex: 1; }
+.sf-player-more { position: relative; flex: none; align-self: flex-start; }
+.sf-player-menu { display: grid; place-items: center; width: 34px; height: 34px; padding: 0; color: var(--sf-muted) !important; }
+.sf-player-menu svg { width: 16px; height: 16px; fill: currentColor; }
+.sf-player-menu[aria-expanded="true"] { background: var(--sf-line) !important; color: inherit !important; }
+.sf-player-menu-list { position: absolute; top: calc(100% + 4px); right: 0; z-index: 2; display: grid; min-width: 150px; padding: 5px;
+  border: 1px solid var(--sf-line); border-radius: 12px; background: var(--sf-panel, var(--sf-bg, #1b1c27)); box-shadow: 0 12px 30px -12px #0008; }
+.sf-player-menu-list[hidden] { display: none; }
+.sf-player-menu-list button { padding: 9px 12px; border-radius: 8px !important; text-align: start; font-size: 14px !important; }
+.sf-player-exit { color: #e5484d !important; }
+.sf-player-foot { display: flex; align-items: center; gap: 4px; }
+.sf-player-rates { display: flex; gap: 2px; }
+.sf-player-rates[hidden] { display: none; }
+.sf-player-rates button { display: grid; place-items: center; width: 34px; height: 34px; padding: 0; color: var(--sf-muted) !important; }
+.sf-player-rates svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.sf-player-rates button[aria-pressed="true"] { color: var(--sf-accent) !important; }
+.sf-player-rates button[aria-pressed="true"] svg { fill: currentColor; fill-opacity: .25; }
+.sf-player-rates button[data-rate="love"][aria-pressed="true"] { color: #e5484d !important; }
+.sf-player-rates button[data-rate="love"][aria-pressed="true"] svg { fill-opacity: 1; }
+.sf-player-rates button:disabled { opacity: .4; cursor: default; }
 .sf-activity-list {
   pointer-events: auto;
   box-sizing: border-box;

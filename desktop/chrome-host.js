@@ -323,6 +323,15 @@ function deviceInfo(){
  })();
  return deviceKnown;
 }
+/* The Media page at one item (its own address fragment, as Media writes it): once it is loaded. */
+var mediaWanted=null;
+function openMediaAt(fragment){
+ mediaWanted=fragment;
+ var entry=resident.get("media");
+ try{if(entry?.node.contentWindow&&entry.node.contentDocument?.readyState==="complete"&&entry.node.contentDocument.getElementById("media-search")){
+  entry.node.contentWindow.location.hash=fragment;mediaWanted=null;
+ }}catch(error){/* not loaded yet: shell:ready applies it */}
+}
 function musicEntry(){
  var entry=resident.get("media");
  return entry?.node.isConnected?entry:null;
@@ -402,6 +411,7 @@ musicToggle?.addEventListener("click",function(){
 var musicPlayer=document.getElementById("shell-music-player");
 function musicPlayerOpen(on){
  if(!musicPlayer)return;
+ if(!on){var list=musicPlayer.querySelector(".sf-player-menu-list");if(list&&!list.hidden){list.hidden=true;musicPlayer.querySelector(".sf-player-menu").setAttribute("aria-expanded","false");}}
  musicPlayer.hidden=!on;musicOpen?.setAttribute("aria-expanded",String(on));
  musicIsland?.toggleAttribute("data-open",on);if(on)paintMusic();
 }
@@ -420,7 +430,27 @@ if(musicPlayer){
  musicPlayer.querySelector(".sf-player-page").addEventListener("click",function(){
   var entry=musicEntry();musicPlayerOpen(false);if(!entry?.music)return;navigate("media");musicCommand(entry,"open");
  });
- document.addEventListener("keydown",function(event){if(event.key==="Escape"&&!musicPlayer.hidden){musicPlayerOpen(false);musicOpen.focus();}});
+ /* ⋯ (Owen, 2026-12-23): Share sends what plays into a Messages conversation, from the Media
+    page's Share panel; Exit Player ends that player, music or film. The big player's ✕ only
+    puts it away into this island. */
+ var menuButton=musicPlayer.querySelector(".sf-player-menu"),menuList=musicPlayer.querySelector(".sf-player-menu-list");
+ var menuOpen=function(on){menuList.hidden=!on;menuButton.setAttribute("aria-expanded",String(on));if(on)menuList.querySelector("button").focus();};
+ menuButton.addEventListener("click",function(){menuOpen(menuList.hidden);});
+ musicPlayer.addEventListener("pointerdown",function(event){if(!menuList.hidden&&!event.target.closest(".sf-player-more"))menuOpen(false);});
+ musicPlayer.querySelector(".sf-player-share").addEventListener("click",function(){
+  var entry=musicEntry();menuOpen(false);musicPlayerOpen(false);if(!entry?.music)return;navigate("media");musicCommand(entry,"share");
+ });
+ musicPlayer.querySelector(".sf-player-exit").addEventListener("click",function(){
+  var entry=musicEntry();menuOpen(false);musicPlayerOpen(false);if(entry?.music)musicCommand(entry,"exit");
+ });
+ musicPlayer.querySelectorAll(".sf-player-rates button").forEach(function(button){
+  button.addEventListener("click",function(){playerCommand("rate",button.dataset.rate);});
+ });
+ document.addEventListener("keydown",function(event){
+  if(event.key!=="Escape"||musicPlayer.hidden)return;
+  if(!menuList.hidden){menuOpen(false);menuButton.focus();return;}
+  musicPlayerOpen(false);musicOpen.focus();
+ });
  var playerNarrow=window.matchMedia("(max-width: 899px), (max-height: 500px)");
  document.addEventListener("pointerdown",function(event){if(!playerNarrow.matches&&!musicPlayer.hidden&&!event.target.closest(".sf-corner"))musicPlayerOpen(false);});
  window.addEventListener("blur",function(){if(!playerNarrow.matches&&!musicPlayer.hidden)musicPlayerOpen(false);});
@@ -440,6 +470,11 @@ function paintMusicPlayer(music){
  if(!seek.dataset.held){seek.value=String(Math.min(music.elapsed,music.duration||0));musicPlayer.querySelector(".sf-player-at").textContent=musicTime(music.elapsed);}
  seek.setAttribute("aria-valuetext",musicTime(music.elapsed)+(music.duration!==null?" of "+musicTime(music.duration):""));
  musicPlayer.querySelector(".sf-player-length").textContent=music.duration!==null?musicTime(music.duration):"";
+ /* Rating is a track's: a film has none, so the buttons are not there for one. */
+ var rates=musicPlayer.querySelector(".sf-player-rates");rates.hidden=Boolean(music.video);
+ rates.querySelectorAll("button").forEach(function(button){
+  button.disabled=!music.rateable;button.setAttribute("aria-pressed",String(music.rating===button.dataset.rate));
+ });
 }
 /* A ringing or live call (call.js) turns the music down, as a voice message does. */
 var callSound=false;
@@ -786,7 +821,8 @@ window.addEventListener("message",function(event){
   var validTime=function(value){return Number.isSafeInteger(value)&&value>=0;};
   entry.music=music&&typeof music.title==="string"&&validTime(elapsed)?{
    title:music.title.slice(0,200),paused:music.paused===true,expanded:music.expanded===true,video:music.video===true,
-   elapsed:elapsed,duration:validTime(duration)?duration:null,about:mediaAbout(music.about)
+   elapsed:elapsed,duration:validTime(duration)?duration:null,about:mediaAbout(music.about),
+   rateable:music.rateable===true,rating:["dislike","like","love"].includes(music.rating)?music.rating:null
   }:null;
   if(callSound&&!entry.toldCall){entry.toldCall=true;musicCommand(entry,"duck",true);}
   paintMusic();systemMedia();
@@ -844,6 +880,7 @@ window.addEventListener("message",function(event){
  /* File Storage hands what was chosen for Media to the Media app, and asks for it to be shown. */
  if(data.type==="shell:open"){if(data.route==="media")navigate("media");return;}
  if(data.type==="shell:ready"&&entry.route==="system")void refreshInstanceLabel();
+ if(data.type==="shell:ready"&&entry.route==="media"&&mediaWanted){var wanted=mediaWanted;mediaWanted=null;try{entry.node.contentWindow.location.hash=wanted;}catch(error){/* gone */}}
  if(data.type==="shell:ready"&&workspaceRoutes.has(entry.route)){
   mobileCommand(entry,"sync");
  }else if(data.type==="shell:ready"&&phone.matches&&home.hidden&&entry.key!=="harness"&&typeof data.title==="string"){
@@ -853,6 +890,8 @@ window.addEventListener("message",function(event){
   var fragment=data.destination==="storage"&&typeof data.storageFragment==="string"
    &&data.storageFragment.startsWith("#")?data.storageFragment:undefined;
   navigate(data.destination,{source:"content",storageFragment:fragment});
+  /* A Media item from a link in a message (surface-host.js openLink): the Media page goes to it. */
+  if(data.destination==="media"&&typeof data.mediaFragment==="string"&&data.mediaFragment.startsWith("#"))openMediaAt(data.mediaFragment);
  }
  else if(data.type==="shell:open"&&data.control==="account")openAccount();
 });
