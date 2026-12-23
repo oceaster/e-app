@@ -421,6 +421,12 @@ function paintMusicPlayer(music){
  seek.setAttribute("aria-valuetext",musicTime(music.elapsed)+(music.duration!==null?" of "+musicTime(music.duration):""));
  musicPlayer.querySelector(".sf-player-length").textContent=music.duration!==null?musicTime(music.duration):"";
 }
+/* A ringing or live call (call.js) turns the music down, as a voice message does. */
+var callSound=false;
+window.addEventListener("easter:call-sound",function(event){
+ callSound=event.detail?.on===true;
+ var entry=musicEntry();if(entry){entry.toldCall=callSound;musicCommand(entry,"duck",callSound);}
+});
 window.addEventListener("easter:pin-locked",function(){
  var slot=document.querySelector("#server-pin-lock[open] #pin-music-controls");
  if(slot&&musicIsland){slot.append(musicIsland);paintMusic();}
@@ -753,6 +759,7 @@ window.addEventListener("message",function(event){
    title:music.title.slice(0,200),paused:music.paused===true,expanded:music.expanded===true,video:music.video===true,
    elapsed:elapsed,duration:validTime(duration)?duration:null,about:mediaAbout(music.about)
   }:null;
+  if(callSound&&!entry.toldCall){entry.toldCall=true;musicCommand(entry,"duck",true);}
   paintMusic();systemMedia();
   return;
  }

@@ -35,6 +35,8 @@
   root.hidden=false;
   root.dataset.mode=mode;                     /* ringing | calling | live | ended */
   tellApp(mode==='ringing'||mode==='calling'||mode==='live');
+  /* A call turns the music down while it rings and lasts (chrome-host.js, the Media page). */
+  window.dispatchEvent(new CustomEvent('easter:call-sound',{detail:{on:mode==='ringing'||mode==='calling'||mode==='live'}}));
   root.dataset.kind=call?call.kind:'audio';
   title.textContent=call?call.with:'';
   var parts=(call?call.with:'').trim().split(/\s+/).filter(Boolean);
