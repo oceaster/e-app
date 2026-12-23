@@ -27,10 +27,9 @@
 .home-tile-words strong { font-size: clamp(16px, 1.5cqw + 8px, 22px); font-weight: 650; line-height: 1.2; letter-spacing: -.01em; }
 .home-tile-words span { color: var(--ec-muted); font-size: 13px; line-height: 1.35; }
 @media (min-width: 900px) {
-  /* Eight tiles in three rows of four cells (2026-12-22: Swarm and Processes live in the top bar
-     only): Agents, Messages, File Storage / Media, Pages, System / Security, Events. */
+  /* Nine tiles fill three rows of four cells. */
   .home-tile:is([data-home-destination="agents"], [data-home-destination="pages"],
-    [data-home-destination="security"], [data-home-destination="events"]) { grid-column: span 2; }
+    [data-home-destination="security"]) { grid-column: span 2; }
 }
 .home-tile[data-home-destination="agents"] {
   border-color: color-mix(in srgb, var(--ec-accent-action) 45%, var(--ec-line));
@@ -75,17 +74,16 @@
 .home-tile:active { transform: none; }
 .home-tile:focus-visible { outline: 2px solid var(--ec-accent-action); outline-offset: 2px; }
 @media (max-width: 899px) {
-  /* Three columns: Agents beside Messages, then two rows of three. */
+  /* Nine tiles in three columns. */
   .home-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .home-tile[data-home-destination="agents"] { grid-column: span 2; }
 }
 @media (max-width: 599px) {
   .home-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: minmax(96px, 1fr); gap: 10px; padding: 10px; grid-auto-flow: row dense; }
   .home-tile { padding: 13px 14px; border-radius: 16px; }
   .home-tile-art { top: 11px; right: 12px; height: min(50%, 76px); }
   .home-tile-words span { font-size: 12px; }
-  /* Two columns: Agents opens and Events closes on a whole row; the six others pair up. */
-  .home-tile:is([data-home-destination="agents"], [data-home-destination="events"]) { grid-column: span 2; }
+  /* Two columns: Agents opens on a whole row; the others pair up. */
+  .home-tile[data-home-destination="agents"] { grid-column: span 2; }
   .home-tile[data-home-destination="agents"] .home-tile-art { right: 18px; height: min(78%, 120px); }
 }
 @media (max-height: 560px) { .home-tile-words span { display: none; } }

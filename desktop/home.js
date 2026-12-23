@@ -18,6 +18,8 @@ var TILES=[
   '<rect x="10" y="16" width="100" height="88" rx="12"/><circle cx="36" cy="40" r="8"/><path d="m16 88 26-28 18 16 20-30 24 42"/><path class="h" d="m52 42 24 16-24 16Z"/>'],
  ["pages","Pages","/pages","Web pages your agents build for this server",
   '<rect x="8" y="14" width="104" height="92" rx="12"/><path d="M8 34h104M20 24h.1M30 24h.1M40 24h.1"/><path d="M22 92V72M38 92V60"/><g class="h"><path d="M54 92V50M70 92V64M86 92V44"/><path d="M22 58 46 46l18 8 28-18"/></g>'],
+ ["marketplace","Marketplace","/marketplace","Explore workflows and addons",
+  '<path d="M13 42 23 13h74l10 29v62H13Z"/><path d="M13 42h94M38 42l6-29M82 42l-6-29M60 13v29"/><g class="h"><path d="M28 66h24v24H28ZM68 66h24v24H68Z"/><path d="M80 72v12M74 78h12"/></g>'],
  ["system","System","/system","Status, Settings, Permissions and Billing",
   '<path d="M14 92a52 52 0 1 1 92 0"/><path d="M28 86a36 36 0 1 1 64 0"/><path class="h" d="M28 86a36 36 0 0 1 48-50M60 70l22-24"/><circle class="h" cx="60" cy="70" r="6"/>'],
  ["security","Security","/security/monitors","Real time security dashboard",
