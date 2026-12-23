@@ -34,7 +34,7 @@ function destinations(){return document.querySelectorAll("[data-destination], [d
 /* Keep one Harness, File Storage and Media document per connected window.
    Other destinations get a fresh document, staged behind the visible one. */
 var harnessRoutes={agents:"inbox",swarm:"epsilons",processes:"processes",messages:"people"};
-var workspaceRoutes=new Set(["storage","media","pages","system","security","events","settings"]);
+var workspaceRoutes=new Set(["storage","media","pages","marketplace","system","security","events","settings"]);
 var resident=new Map();
 var scrollPositions=new Map();
 var active=null,pending=null,sequence=0,lastRoute=null;
@@ -111,7 +111,8 @@ var RAILS={
  swarm:["Ticket details","files"],
  processes:["Process details","processes"],
  messages:["Shared files","files"],
- storage:["File controls","tools"]
+ storage:["File controls","tools"],
+ marketplace:["Release details","tools"]
 };
 function viewIcon(icon){
  return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+VIEW_ICONS[icon]+'</svg>';
