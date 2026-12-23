@@ -85,10 +85,13 @@ reducedMotion.addEventListener("change",function(){
  if(reducedMotion.matches)cancelSurfaceAnimation();
 });
 
+/* THE TILE PRESSED IS WHAT LOADS (Owen, 2026-12-23): it becomes the loading animation, and the
+   floating "Loading…" is kept for openings no tile started. */
 function markOpeningTile(tile){
- openingTile?.removeAttribute("data-opening");
+ if(openingTile){openingTile.removeAttribute("data-opening");openingTile.removeAttribute("aria-busy");}
  openingTile=tile;
- openingTile?.setAttribute("data-opening","");
+ if(openingTile){openingTile.setAttribute("data-opening","");openingTile.setAttribute("aria-busy","true");}
+ paintLoading();
 }
 function tileOrigin(){
  if(!openingTile||reducedMotion.matches)return "center";
@@ -300,7 +303,8 @@ function paintLoading(){
  loadingIndicator.setAttribute("aria-live",downloading?"off":"polite");
  loadingIndicator.querySelector("#shell-loading-label").textContent=
   downloading?"Downloading ("+Math.round(downloadProgress*100)+"%)…":"Loading…";
- loadingIndicator.hidden=!(downloading||opening||Boolean(active&&active.busy&&!active.node.hidden));
+ var tileShows=Boolean(openingTile&&openingTile.isConnected&&openingTile.getClientRects().length);
+ loadingIndicator.hidden=!(downloading||opening&&!tileShows||Boolean(active&&active.busy&&!active.node.hidden));
  paintMusic();
 }
 function musicEntry(){
