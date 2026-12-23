@@ -215,6 +215,8 @@ if(location.protocol==='file:'||chromeDocument){
  }
  ipcRenderer.on('dexter:download-progress',(_event,progress)=>window.postMessage({type:'e-app:download',progress},'*'));
  contextBridge.exposeInMainWorld('eServerChrome',{
+  pinRecovery:()=>ipcRenderer.invoke('client:pin-recovery'),
+  pinProvider:url=>ipcRenderer.invoke('client:external',url),
   callDevice:()=>ipcRenderer.invoke('client:call-device'),
   profile:()=>window.postMessage({type:'e-app:chrome-row',surface:'profile'},'*'),
   accounts:()=>window.postMessage({type:'e-app:chrome-row',surface:'accounts'},'*'),
@@ -226,6 +228,7 @@ if(location.protocol==='file:'||chromeDocument){
 
 }else{
  contextBridge.exposeInMainWorld('eServerClient',{
+  pinRecovery:()=>ipcRenderer.invoke('client:pin-recovery'),
   openExternal:value=>ipcRenderer.invoke('client:external',value),microsoft:()=>ipcRenderer.invoke('client:microsoft'),
   provider:value=>ipcRenderer.invoke('client:provider',value),
   signInFinished:()=>ipcRenderer.send('client:signin-finished'),cancelSignIn:()=>ipcRenderer.invoke('client:cancel-signin'),

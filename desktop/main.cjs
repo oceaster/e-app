@@ -250,7 +250,7 @@ async function signOutCompany(){
 // line or an update payload. Answers {ok:true,next} or {ok:false,error}; it never rejects into
 // the page, because the page's fallback is its catch and a named code is the honest refusal.
 // THE ONE DOOR to the Company session in this process (the rule desktop/company.cjs states):
-// the handoff to a server and the account-scoped e-server list both prove the session, and both
+// the handoff, owner PIN recovery and account-scoped e-server list prove the session and
 // ask this function rather than reaching into the session themselves - so "what can read the
 // session" is one name to audit instead of a grep across call sites.
 function companyToken(){return company.credential();}
@@ -1725,6 +1725,19 @@ ipcMain.handle('client:back-to-servers',async event=>{
  // (this exact window, this exact origin): any other renderer gets a refusal, not an answer, and
  // nothing here can be reached from the setup window or from a frame the app did not load.
  ipcMain.handle('client:handoff',(event,next)=>{serverFrame(event);return bindCompanySession(next);});
+ ipcMain.handle('client:pin-recovery',async event=>{
+  serverFrame(event);
+  const origin=config.server,session=activeSession,token=companyToken();
+  if(!session||!token||!origin.startsWith('https://'))return '';
+  const response=await session.fetch(origin+'/auth/pin-reset',{
+   method:'POST',credentials:'include',redirect:'error',cache:'no-store',signal:AbortSignal.timeout(15000),
+   headers:{Authorization:'Bearer '+token,'Content-Type':'application/json',[HEADER]:CLIENT,Origin:origin},
+   body:JSON.stringify({step:'begin'})
+  });
+  if(!response.ok||session!==activeSession||origin!==config.server)return '';
+  const value=await response.json();
+  return typeof value.challenge==='string'?value.challenge:'';
+ });
  ipcMain.handle('client:signout',event=>{serverFrame(event);return endCompanySession();});
  // ── the live user feed's three doors (desktop/live-feed.cjs, desktop/preload.cjs) ────────────
  // All three are `remote(event)`: only the connected server's own main frame, in this window, may
