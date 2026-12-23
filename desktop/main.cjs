@@ -1679,6 +1679,8 @@ ipcMain.handle('client:back-to-servers',async event=>{
  ipcMain.handle('client:installer',event=>{local(event);return shell.openExternal(installer);});
  ipcMain.handle('client:external',(event,value)=>{remote(event);return openExternal(value);});
  ipcMain.handle('client:embedded-video-playing',hasPlayingEmbeddedVideo);
+ // This computer's own name (its hostname), for Media's list of the person's devices playing.
+ ipcMain.handle('client:device-name',event=>{if(!chromeFrame(event))throw Error('This action is only available in e-server.');return {name:label(),type:'computer'};});
  // CALL HELP (Owen, 2026-12-22: "assume users are dumb and need simple beautiful prompts"). When a
  // call cannot open the camera or microphone the call window asks why, opens the one Settings page
  // that fixes it, and asks again. The Settings addresses are a fixed list: nothing from the page

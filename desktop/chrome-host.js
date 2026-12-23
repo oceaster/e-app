@@ -307,6 +307,22 @@ function paintLoading(){
  loadingIndicator.hidden=!(downloading||opening&&!tileShows||Boolean(active&&active.busy&&!active.node.hidden));
  paintMusic();
 }
+var deviceKnown=null;
+function deviceInfo(){
+ if(!deviceKnown)deviceKnown=(async function(){
+  var clean=function(info){
+   var name=typeof info?.name==="string"?info.name.trim().slice(0,80):"";
+   var type=["phone","tablet","computer"].includes(info?.type)?info.type:null;
+   return name&&type?{name:name,type:type}:null;
+  };
+  try{
+   if(/EasterAndroid\//.test(navigator.userAgent))return clean(JSON.parse(window.prompt("easter-android",JSON.stringify({action:"deviceName"}))||"null"));
+   if(window.eServerChrome?.deviceName)return clean(await window.eServerChrome.deviceName());
+  }catch(error){/* an older app: the page names the device by its kind */}
+  return null;
+ })();
+ return deviceKnown;
+}
 function musicEntry(){
  var entry=resident.get("media");
  return entry?.node.isConnected?entry:null;
@@ -755,6 +771,15 @@ window.addEventListener("message",function(event){
    String(data.navigationId||"")===String(candidate.id)&&data.token===candidate.token;
  });
  if(!entry)return;
+ /* THIS DEVICE'S OWN NAME, for Media's list of the person's devices playing (Owen, 2026-12-23):
+    the computer's hostname from e-app, or the name the person gave their phone on Android. */
+ if(data.type==="shell:device-ask"&&entry.key==="media"){
+  void deviceInfo().then(function(info){
+   if(info)entry.node.contentWindow?.postMessage({type:"shell:device",navigationId:String(entry.id),token:entry.token,
+    name:info.name,deviceType:info.type},SERVER_ORIGIN);
+  });
+  return;
+ }
  if(data.type==="shell:music-state"&&entry.key==="media"&&entry.route==="media"){
   var music=data.music;
   var elapsed=music?.elapsed,duration=music?.duration;
