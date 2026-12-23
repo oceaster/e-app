@@ -407,7 +407,7 @@ async function createInstance({displayName,domain,plan}={}){
  if(answer.checkout){
   if(!(await openExternal(answer.checkout)))return {ok:false,error:'The payment page could not be opened. Try again.'};
  }
- return {ok:true,instance:answer.instance,checkout:!!answer.checkout};
+ return {ok:true,instance:answer.instance,checkout:!!answer.checkout,warning:answer.warning||null};
 }
 async function changePlanInstance(id,planKey){
  const row=await instancesClient().changePlan(id,planKey);

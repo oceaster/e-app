@@ -620,7 +620,7 @@ $('create-instance').onsubmit=event=>{
   if(answer&&answer.ok){
    $('create-name').value='';$('create-domain').value='';chosenPlan='';
    void bridge.view('servers');
-   say((answer.instance?.displayName||displayName)+' was created'+(answer.checkout?'. Finish the payment in your browser.':'.'));
+   say((answer.instance?.displayName||displayName)+' was created'+(answer.checkout?'. Finish the payment in your browser.':'.')+(answer.warning?' '+answer.warning:''));
    return;
   }
   $('create-problem').textContent=(answer&&answer.error)||'The instance could not be created.';

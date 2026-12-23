@@ -243,7 +243,9 @@ class Instances{
    body:{displayName:name,domain:host,plan:String(planKey||'')}});
   return {
    instance:instance(document&&document.instance),
-   checkout:document&&document.checkout&&typeof document.checkout.url==='string'?document.checkout.url:null
+   checkout:document&&document.checkout&&typeof document.checkout.url==='string'?document.checkout.url:null,
+   // The account has no email: the purchase goes ahead and the person is told (Owen, 2026-12-23).
+   warning:document&&document.checkout&&typeof document.checkout.warning==='string'?document.checkout.warning:null
   };
  }
 

@@ -122,6 +122,13 @@ test('create names a display name, a domain and a plan, and answers the Checkout
  assert.equal(answer.instance.id,'cy');
 });
 
+test('create passes on the service\'s no-email warning, and answers none when there is none',async()=>{
+ const warned=client([{status:201,body:{instance:ROW,checkout:{url:'https://checkout.stripe.com/c/pay/cs_test_2',sessionId:'cs_test_2',warning:'Add an email.'}}}]);
+ assert.equal((await warned.instances.create({displayName:'Cy',domain:'cy.instance.easter.company',plan:'family'})).warning,'Add an email.');
+ const quiet=client([{status:201,body:{instance:ROW,checkout:{url:'https://checkout.stripe.com/c/pay/cs_test_3',sessionId:'cs_test_3'}}}]);
+ assert.equal((await quiet.instances.create({displayName:'Cy',domain:'cy.instance.easter.company',plan:'family'})).warning,null);
+});
+
 test('create checks the fields before a round trip, and never invents a domain',async()=>{
  const {instances,calls}=client([]);
  await assert.rejects(()=>instances.create({displayName:'',domain:'cy.example',plan:'family'}),e=>e.code==='invalid_display_name');
