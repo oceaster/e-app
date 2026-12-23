@@ -1281,9 +1281,9 @@ else{window.addEventListener("load",firstDestination,{once:true});}
    when the person comes back; one not answered within a minute lapses on the server. */
 (function watchFeedRequests(){
  var BASE="/v1/browser/messages/feed-requests";
- var dialog=document.getElementById("feed-ask"),bar=document.getElementById("feed-viewed");
- if(!dialog||!bar)return;
- var title=document.getElementById("feed-ask-title"),said=bar.querySelector("p"),shown=null,pending=false;
+ var dialog=document.getElementById("feed-ask"),bar=document.getElementById("shell-feed"),dot=document.getElementById("shell-feed-dot");
+ if(!dialog||!bar||!dot)return;
+ var title=document.getElementById("feed-ask-title"),said=bar.querySelector("p"),shown=null,pending=false,watched=false;
  function post(id,action,body){
   return fetch(BASE+"/"+encodeURIComponent(id)+"/"+action,{method:"POST",credentials:"same-origin",
    cache:"no-store",headers:{"X-Call-Connection":window.easterCallConnection||"","Content-Type":"application/json"},body:JSON.stringify(body||{})}).catch(function(){});
@@ -1301,10 +1301,13 @@ else{window.addEventListener("load",firstDestination,{once:true});}
    title.textContent=(ask.from||"Someone")+" wants to see your camera";
    if(!dialog.open)dialog.showModal();
   }else if(!ask&&dialog.open){shown=null;dialog.close();}
-  bar.hidden=!watching.length;
-  if(watching.length){
+  watched=watching.length>0;
+  if(!watched)expanded=false;
+  island();
+  if(watched){
    var names=watching.map(function(row){return row.from||"Someone";});
    said.textContent=names.join(", ")+(names.length===1?" is":" are")+" viewing your camera";
+   dot.setAttribute("aria-label",said.textContent+". Show");dot.title=said.textContent;
    bar.dataset.ids=watching.map(function(row){return row.id;}).join(" ");
   }
  }
@@ -1326,9 +1329,56 @@ else{window.addEventListener("load",firstDestination,{once:true});}
  dialog.addEventListener("cancel",function(event){event.preventDefault();answer(false);});
  bar.querySelector("button").addEventListener("click",function(){
   var ids=(bar.dataset.ids||"").split(" ").filter(Boolean);
-  bar.hidden=true;
+  watched=false;expanded=false;island();
   void Promise.all(ids.map(function(id){return post(id,"end");})).then(refresh);
  });
+
+ /* THE LOWEST ISLAND (Owen, 2026-12-22). Loading (on a phone, where it is the bar), music and
+    background work all outrank it. Under one of them it is a red dot at that island's right end;
+    the dot opens it as a panel under that island (above the bar on a phone). Alone it is the island. */
+ var corner=bar.parentElement,expanded=false,host=null;
+ var narrow=window.matchMedia("(max-width: 899px), (max-height: 500px)");
+ var rivals=["shell-loading","shell-music","shell-activity"].map(function(id){return document.getElementById(id);}).filter(Boolean);
+ function seen(node){
+  if(node.hidden||node.parentElement!==corner)return false;            /* music lent to the PIN screen is not here */
+  if(node.id==="shell-loading"&&!narrow.matches)return false;          /* a large window's "Loading…" keeps the corner */
+  return node.checkVisibility?node.checkVisibility():node.getClientRects().length>0;
+ }
+ function set(node,name,value){if(node.getAttribute(name)!==value){if(value===null)node.removeAttribute(name);else node.setAttribute(name,value);}}
+ function place(){
+  if(!host||dot.hidden)return;
+  var box=host.getBoundingClientRect(),inset=narrow.matches?32:26;
+  dot.style.left=Math.round(box.right-inset)+"px";
+  dot.style.top=Math.round(box.top+Math.min(box.height,narrow.matches?40:32)/2-11)+"px";
+ }
+ function island(){
+  var over=watched?rivals.find(seen)||null:null;
+  rivals.forEach(function(node){set(node,"data-feed-dot",node===over?"":null);});
+  host=over;
+  if(!over)expanded=false;
+  if(bar.hidden!==!(watched&&(!over||expanded)))bar.hidden=!(watched&&(!over||expanded));
+  set(bar,"data-mode",over?"panel":"island");
+  if(dot.hidden!==!over)dot.hidden=!over;
+  set(dot,"aria-expanded",String(Boolean(over&&expanded)));
+  place();
+ }
+ function open(on){
+  expanded=on;
+  var work=document.getElementById("shell-activity");
+  if(on&&work&&work.getAttribute("aria-expanded")==="true")work.click();   /* one panel under the islands at a time */
+  island();
+ }
+ dot.addEventListener("click",function(){open(!expanded);});
+ new MutationObserver(function(records){
+  if(expanded&&records.some(function(r){return r.attributeName==="aria-expanded"&&r.target.id==="shell-activity"&&r.target.getAttribute("aria-expanded")==="true";}))expanded=false;
+  island();
+ }).observe(corner,{subtree:true,childList:true,attributes:true,attributeFilter:["hidden","aria-expanded"]});
+ if(window.ResizeObserver){var sizes=new ResizeObserver(place);rivals.forEach(function(node){sizes.observe(node);});}
+ window.addEventListener("resize",place);
+ narrow.addEventListener("change",island);
+ document.addEventListener("keydown",function(event){if(event.key==="Escape"&&expanded){open(false);dot.focus();}});
+ document.addEventListener("pointerdown",function(event){if(expanded&&!narrow.matches&&!event.target.closest(".sf-corner"))open(false);});
+ window.addEventListener("easter:pin-locked",island);
  setInterval(refresh,3000);
  document.addEventListener("visibilitychange",refresh);
  void refresh();
