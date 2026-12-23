@@ -215,6 +215,7 @@ if(location.protocol==='file:'||chromeDocument){
  }
  ipcRenderer.on('dexter:download-progress',(_event,progress)=>window.postMessage({type:'e-app:download',progress},'*'));
  contextBridge.exposeInMainWorld('eServerChrome',{
+  callDevice:()=>ipcRenderer.invoke('client:call-device'),
   profile:()=>window.postMessage({type:'e-app:chrome-row',surface:'profile'},'*'),
   accounts:()=>window.postMessage({type:'e-app:chrome-row',surface:'accounts'},'*'),
   settings:()=>window.postMessage({type:'e-app:chrome-row',surface:'settings'},'*'),

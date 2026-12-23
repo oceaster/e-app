@@ -24,7 +24,7 @@
 
  function post(path,body){
   return fetch(BASE+path,{method:'POST',credentials:'same-origin',cache:'no-store',
-   headers:{'Content-Type':'application/json'},body:JSON.stringify(body||{})})
+   headers:{'Content-Type':'application/json'},body:JSON.stringify(Object.assign({connection:me},body))})
    .then(function(response){return response.json().catch(function(){return {};}).then(function(value){
     if(!response.ok)throw new Error(value.detail||'The call could not be placed.');return value;});});
  }
@@ -217,20 +217,20 @@
  }
 
  /* ── placing and answering ───────────────────────────────────────────────────────────────── */
- async function place(to,name,kind){
+ async function place(to,name,kind,device){
   if(call){return;}
   if(!me){show('ended','Calls are still connecting. Try again in a moment.');closing=setTimeout(hide,2500);return;}
   call={id:'',kind:kind,with:name||'Someone',outgoing:true};
   show('calling','Calling…');
   try{
    await media(kind);
-   var placed=await post('',{to:to,kind:kind,connection:me});
+   var placed=await post('',{to:to,kind:kind,connection:me,device:device});
    if(!call)return;                                   /* hung up while asking for the camera */
    call=placed;
    paintFace();
    if(placed.state==='ended')end(WORDS[placed.reason]||'Call ended',false);
   }catch(error){
-   if(isMedia(error)){var again={to:to,name:name,kind:kind};call=null;help(error,kind,function(){place(again.to,again.name,again.kind);});return;}
+   if(isMedia(error)){var again={to:to,name:name,kind:kind};call=null;help(error,kind,function(){place(again.to,again.name,again.kind,device);});return;}
    end(error.message||'The call could not be placed.',false);
   }
  }
@@ -343,7 +343,7 @@
    var handlers={},wait=1000,socket=null,api={onerror:null};
    api.addEventListener=function(type,fn){handlers[type]=fn;};
    function open(){
-    socket=new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host+BASE+'/socket');
+    socket=new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host+BASE+'/socket'+(deviceId?'?device='+encodeURIComponent(deviceId):''));
     socket.onopen=function(){wait=1000;};
     socket.onmessage=function(message){
      var value;try{value=JSON.parse(message.data);}catch(e){return;}
@@ -354,7 +354,7 @@
    open();
    return api;
   })();
-  source.addEventListener('ready',function(event){var value=JSON.parse(event.data);me=value.connection;ice=value.ice||[];tellListening(true);});
+  source.addEventListener('ready',function(event){var value=JSON.parse(event.data);window.easterCallConnection=me=value.connection;ice=value.ice||[];tellListening(true);});
   source.addEventListener('ring',function(event){
    var value=JSON.parse(event.data).call;
    if(call)return;                                    /* the server answers "busy" for us */
@@ -379,7 +379,7 @@
    var value=JSON.parse(event.data).call;
    if(call&&call.id===value.id)end(WORDS[value.reason]||'Call ended',false);
   });
-  source.onerror=function(){me=null;tellListening(false);};               /* the socket reconnects by itself */
+  source.onerror=function(){window.easterCallConnection=me=null;tellListening(false);};               /* the socket reconnects by itself */
  }
 
  accept.addEventListener('click',function(){void pickUp();});
@@ -393,10 +393,14 @@
  /* Messenger asks from its own frame: any page of this same host may ask, nothing else. */
  window.addEventListener('message',function(event){
   var data=event.data;
-  if(!data||data.type!=='easter:call')return;
+  if(!data||(data.type!=='easter:call'&&data.type!=='easter:device'))return;
   var from;try{from=new URL(event.origin);}catch(error){return;}
   if(from.hostname!==location.hostname)return;
-  if((data.kind==='audio'||data.kind==='video')&&typeof data.to==='string')void place(data.to,String(data.name||''),data.kind);
+  if(data.type==='easter:device'){
+   identity.then(function(id){event.source.postMessage({type:'easter:device-id',id:id},event.origin);});
+   return;
+  }
+  if((data.kind==='audio'||data.kind==='video')&&typeof data.to==='string')void place(data.to,String(data.name||''),data.kind,data.device);
  });
  /* ANSWERED ON THE PHONE'S OWN CALL SCREEN (e-app-android IncomingCall, 2026-12-22): Answer
     there was the person's choice, so the app opens and asks this page to pick up that one call
@@ -412,5 +416,12 @@
     closing or quitting during a call still works. */
  window.addEventListener('beforeunload',function(event){if(!event.isTrusted&&call)event.preventDefault();});
  window.addEventListener('pagehide',function(){if(call)end('',true);});
- listen();
+ var deviceId='';
+ var identity=(async function(){
+  try{
+   deviceId=ANDROID?window.prompt('easter-android',JSON.stringify({action:'device'})):await window.eServerChrome?.callDevice?.();
+  }catch(error){deviceId='';}
+  listen();
+  return deviceId||'';
+ })();
 })();

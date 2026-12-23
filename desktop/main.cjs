@@ -1691,6 +1691,10 @@ ipcMain.handle('client:back-to-servers',async event=>{
  // that fixes it, and asks again. The Settings addresses are a fixed list: nothing from the page
  // becomes a URL. A saved "denied" for this server is forgotten only when the person presses
  // "Try again" in that window, and they are asked again in this app's own words.
+ ipcMain.handle('client:call-device',async event=>{
+  if(!chromeFrame(event))throw Error('Open e-server first.');
+  return (await device()).id;
+ });
  ipcMain.handle('client:media-help',event=>{
   if(!chromeFrame(event))throw Error('This action is only available in e-server.');
   const os=kind=>{try{return systemPreferences.getMediaAccessStatus?systemPreferences.getMediaAccessStatus(kind):'unknown';}catch{return 'unknown';}};

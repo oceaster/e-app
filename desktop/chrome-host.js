@@ -1286,7 +1286,7 @@ else{window.addEventListener("load",firstDestination,{once:true});}
  var title=document.getElementById("feed-ask-title"),said=bar.querySelector("p"),shown=null,pending=false;
  function post(id,action,body){
   return fetch(BASE+"/"+encodeURIComponent(id)+"/"+action,{method:"POST",credentials:"same-origin",
-   cache:"no-store",headers:{"Content-Type":"application/json"},body:JSON.stringify(body||{})}).catch(function(){});
+   cache:"no-store",headers:{"X-Call-Connection":window.easterCallConnection||"","Content-Type":"application/json"},body:JSON.stringify(body||{})}).catch(function(){});
  }
  function answer(allow){
   var id=shown;shown=null;
@@ -1312,7 +1312,7 @@ else{window.addEventListener("load",firstDestination,{once:true});}
   if(pending)return;
   pending=true;
   try{
-   var response=await fetch(BASE+"/incoming",{credentials:"same-origin",cache:"no-store",signal:AbortSignal.timeout(8000)});
+   var response=await fetch(BASE+"/incoming",{headers:{"X-Call-Connection":window.easterCallConnection||""},credentials:"same-origin",cache:"no-store",signal:AbortSignal.timeout(8000)});
    var value=response.ok?await response.json():null;
    paint(Array.isArray(value&&value.requests)?value.requests:[]);
   }catch(error){/* a restart is short: keep what is shown until the server answers */}
