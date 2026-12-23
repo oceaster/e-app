@@ -407,7 +407,11 @@ class LiveFeed {
   this.frames = 0;
   this._clearFrameTimer();
   this.log('re-binding the capture to the reloaded document (epoch ' + (this.epoch || 'pending') + ')');
-  if (this.onDemand && !this.wanted) return this;
+  // NOT BEFORE THE WELCOME (Owen, 2026-12-23: the webcam blinked on and off after every PIN entry).
+  // Until the server answers, `onDemand` still reads false, so a reload during sign-in opened the
+  // camera and the welcome's on-demand mode released it a moment later. The welcome starts the
+  // capture itself when the server wants one, so a document with no epoch yet opens nothing.
+  if (!this.epoch || (this.onDemand && !this.wanted)) return this;
   void this._beginCapture(this.generation);
   return this;
  }

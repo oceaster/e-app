@@ -449,6 +449,19 @@ test('on a server that works on demand, the camera opens only when asked and clo
  } finally { feed.stop('test over'); await server.close(); }
 });
 
+test('a reload before the welcome opens no camera (the blink after every PIN entry)', async () => {
+ const server = await fakeServer({onDemand: true});
+ const {feed, device} = counted(server);
+ try {
+  feed.start();
+  feed.retarget();
+  await until(() => server.connection && server.connection.epoch && server.connection.reports.length, 'the welcome');
+  feed.retarget();
+  await wait(200);
+  assert.equal(device.opened, 0, 'nobody asked for the camera, before or after the welcome');
+ } finally { feed.stop('test over'); await server.close(); }
+});
+
 test('a demand naming another socket is ignored', async () => {
  const server = await fakeServer({onDemand: true});
  const {feed, device} = counted(server);
