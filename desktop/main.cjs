@@ -45,6 +45,11 @@ const {createLocalAI,userFailure,detailFor,redact}=require(ENGINE_ENTRY.require)
 // In DEBUG the readable sources are loaded instead (see desktop/debug.cjs's `engineEntry`), which is
 // the "non-obfuscated files for debugging" half of the owner's rule. Same API either way.
 const VERSION=require('../package.json').version,RUNTIME=process.versions.electron;
+// THE VERSION THIS CODE IS, EVERYWHERE IT IS REPORTED. An update is a bundle the original install
+// loads (bootstrap.cjs), and Electron names the app in every request by the INSTALLED version: a
+// machine running 1.6.x said `e-app/1.0.70` for ever (Owen, 2026-12-24). The bundle names itself.
+app.setVersion(VERSION);
+app.userAgentFallback=app.userAgentFallback.replace(/\be-app\/[0-9][^ ]*/,'e-app/'+VERSION);
 // THE GPU PROCESS CANNOT READ THE HOST'S DRI DRIVERS INSIDE CHROMIUM'S GPU SANDBOX on this
 // Linux target (measured: MESA-LOADER failed to open /usr/lib/gbm/dri_gbm.so with permission
 // denied, so every window fell back to software painting and the whole client felt slow).
