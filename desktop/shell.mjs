@@ -82,15 +82,18 @@ function render(state){
  document.body.classList.toggle('server-workspace',workspace);
  $('shell-skip').href=workspace?'#client-servers':'#account-root';
  $('shell-skip').textContent=workspace?'Skip to e-servers':'Skip to account';
- const updating=['checking','downloading','verifying'].includes(state.phase);
+ // THE UPDATE IS A SCREEN OF ITS OWN (Owen, 2026-12-25: the window "hangs on an unpopulated sign
+ // in screen"). Its heading and its sentence are the step's own, and `restarting` is a step too:
+ // without them a download, or the relaunch after it, read as a sign-in page with nothing on it.
+ const updating=['checking','downloading','verifying','restarting'].includes(state.phase);
  $('version').textContent=state.version;
  // The page's heading is the dialog's heading, written in one file (site/signin-options.mjs), so a
  // plain sign-in reads exactly what the site reads. Every other phase is the client's own.
- $('title').textContent=ready?state.title||'Your e-servers.':finish?'Make it yours.':SIGN_IN_TITLE;
+ $('title').textContent=ready?state.title||'Your e-servers.':finish?'Make it yours.':updating?state.title||'Updating e-app':SIGN_IN_TITLE;
  // One sentence, one author: the main process publishes the step's own words and the view shows
  // them once. `#message` belongs to the client's other steps (finish, update); the e-server views
  // carry their sentence in the view itself, so a plain sign-in and a list do not say two things.
- $('message').textContent=finish?'Choose your username and password to finish your global account.':'';
+ $('message').textContent=finish?'Choose your username and password to finish your global account.':updating?state.message||'':'';
  // The page's busy state: the panel drops its overline, heading and body by itself (account.css)
  // and shows one sentence, the dialog's own wait line - the client adds no words to it.
  $('account-panel').dataset.busy=String(busy);
@@ -114,7 +117,7 @@ function render(state){
  $('cancel-signin').hidden=!busy;
  // A plain sign-in is the page, entire: every client row is absent from it.
  $('client-steps').hidden=!(ready||finish||updating);
- $('note').hidden=workspace||!(ready||finish||updating)||busy;
+ $('note').hidden=workspace||!(ready||finish)||busy;
  // AN UPDATE THAT IS WAITING SAYS SO. Without this line a downloaded, verified update was invisible:
  // the client installs it at the next start, and a window people keep open never restarts.
  const updateReady=$('update-ready');if(updateReady)updateReady.hidden=state.update!=='ready';

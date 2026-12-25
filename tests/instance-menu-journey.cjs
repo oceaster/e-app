@@ -121,6 +121,23 @@ async function main() {
   const calls = () => run('window.__barTest.calls()');
   const report = {};
 
+  // ── AN UPDATE IS A SCREEN OF ITS OWN (Owen, 2026-12-25): never an empty sign-in page. ──────
+  for (const step of [
+    { phase: 'checking', percent: null, message: 'Checking e-server client updates…' },
+    { phase: 'downloading', percent: 40, message: 'Updating e-server client…' },
+    { phase: 'restarting', percent: 100, message: 'Restarting e-server client…' }]) {
+    await push({ phase: step.phase, accountReady: false, account: null, title: 'Updating e-app', theme: 'dark',
+      message: step.message, percent: step.percent });
+    const seen = await run(`({ title: document.querySelector('#title').textContent,
+      message: document.querySelector('#message').textContent,
+      bar: !document.querySelector('#progress').hidden, value: document.querySelector('#progress').position,
+      signIn: !document.querySelector('#account-root').hidden, note: !document.querySelector('#note').hidden })`);
+    assert.deepEqual({ ...seen, value: undefined }, { title: 'Updating e-app', message: step.message, bar: true,
+      value: undefined, signIn: false, note: false }, step.phase);
+    if (step.percent === 40) assert.ok(Math.abs(seen.value - 0.4) < 0.01, 'the bar shows 40%, not full: ' + seen.value);
+  }
+  await push(BASE);
+
   // ── the sign-in page RESPONDS. The regression this fixes was a module that threw before it
   //    subscribed to state, so the form looked alive and nothing ever happened. The real page's
   //    own form is submitted here, and the call it makes is the proof the module is wired.
