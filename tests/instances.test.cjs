@@ -262,3 +262,10 @@ test('the saved list is shown while asking, kept on failure, and belongs to one 
   assert.deepEqual([answered.state, answered.saved, answered.at], ['empty', false, 9]);
   assert.equal(beginList(asking, '2', null).rows.length, 0, 'another account never sees these rows');
 });
+
+test('delete now posts once and the server is gone, even while the service finishes erasing',async()=>{
+ const {instances,calls}=client([{status:204},{status:202,body:{pending:true}}]);
+ assert.deepEqual(await instances.removeNow('cy'),{deleted:true,pending:false});
+ assert.deepEqual(await instances.removeNow('cy'),{deleted:true,pending:true});
+ assert.ok(calls.every(call=>call.url===ORIGIN+'/v2/accounts/instances/cy/delete-now'&&call.method==='POST'));
+});

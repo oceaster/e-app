@@ -309,6 +309,7 @@ function rowNode(entry){
   const remove=document.createElement('button');remove.type='button';remove.className='server-delete';
   remove.textContent='Delete';remove.setAttribute('aria-label','Delete '+label);
   remove.onclick=()=>startDelete(inst);
+  if(inst.deletion?.scheduledFor)remove.setAttribute('aria-label','Delete '+label+' now');
   const undo=document.createElement('button');undo.type='button';undo.className='server-undo';
   undo.textContent='Undo';undo.setAttribute('aria-label','Keep '+label);
   undo.onclick=()=>action(async()=>{
@@ -331,7 +332,8 @@ function rowNode(entry){
  }
  for(const button of actions.children){button.disabled=!confirmed();if(button.disabled)button.title='Available once your list is up to date.';}
  if(inst.owned&&inst.deletion?.scheduledFor)for(const button of actions.children){
-  const off=switchedOff(inst)?['server-plan','server-card','server-delete']:['server-plan','server-delete'];
+  // Delete stays: on a server already going, it deletes it now (Owen, 2026-12-24).
+  const off=switchedOff(inst)?['server-plan','server-card']:['server-plan'];
   if(off.includes(button.className)){button.disabled=true;button.title='This e-server is going to be deleted. Choose Undo to keep it.';}
  }
  // AUTO JOIN: one server per account and device. The main process skips this list for it, once, on
@@ -565,7 +567,7 @@ function drawDelete(){
  const scheduled=instanceDay(deleting.deletion?.scheduledFor);
  const periodEnd=instanceDay(deleting.billing?.currentPeriodEnd);
  $('delete-instance-billing').textContent=scheduled
-  ?'Deletion is scheduled for '+scheduled+'.'
+  ?'It is going to be deleted on '+scheduled+'. Delete it now instead: its plan ends now and the rest of this month is not refunded, any open bills are paid with its card, and everything on it, including its Media, is deleted for good. No backup is kept.'
   :(periodEnd?'It keeps running until the period you paid for ends on '+periodEnd+', then switches off.'
    :'If a paid period remains, it keeps running until that ends, then switches off. Without one it is deleted straight away.')
    +' You can undo this until 24 hours after it switches off. Then the server and everything on it, including its Media, is deleted for good. No backup is kept.';

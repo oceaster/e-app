@@ -238,7 +238,7 @@ async function main() {
   const leaving = await goingRow();
   assert.match(leaving.line, /^Switches off on .*30.* deleted a day later/);
   assert.equal(leaving.connect, true, 'it still runs');
-  assert.deepEqual(leaving.live.slice(0, 2), ['Undo', 'Payment method']);
+  assert.deepEqual(leaving.live.slice(0, 3), ['Undo', 'Payment method', 'Delete'], 'Delete deletes it now');
   assert.deepEqual(leaving.shown.slice(0, 4), ['Undo', 'Plan', 'Payment method', 'Delete'], 'disabled, not hidden');
   await going({ status: 'none' }, { switchesOffAt: null, scheduledFor: '2026-12-31T12:00:00Z' });
   if (process.env.SHOT_UNDO) {
@@ -248,7 +248,12 @@ async function main() {
   const off = await goingRow();
   assert.match(off.line, /^Switched off\. Everything on it is deleted for good on .*31.* at /);
   assert.equal(off.connect, false, 'a server that is off cannot be opened');
-  assert.deepEqual(off.live.slice(0, 1), ['Undo']);
+  assert.deepEqual(off.live.slice(0, 2), ['Undo', 'Delete']);
+  // DELETE NOW (Owen, 2026-12-24): the same Delete, the same confirm screen, saying what is lost.
+  await run("document.querySelector('[data-instance=cy] .server-delete').click()");
+  assert.match(await run("document.querySelector('#delete-instance-billing').textContent"),
+    /going to be deleted on .*Delete it now instead: its plan ends now and the rest of this month is not refunded, any open bills are paid/);
+  await run("document.querySelector('#delete-instance-cancel').click()");
   await run("document.querySelector('[data-instance=cy] .server-undo').click()");
   await until('undo', "document.querySelector('#servers-status').textContent.includes('comes back as soon as it is paid')");
   assert.deepEqual((await calls()).filter(([method]) => method === 'undoDeleteInstance'), [['undoDeleteInstance', 'cy']]);

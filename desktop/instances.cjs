@@ -287,6 +287,16 @@ class Instances{
   return document&&typeof document.url==='string'?document.url:null;
  }
 
+ /** Delete, now, an owned instance that is already going to be deleted. Its plan ends at once
+  *  with no refund and its open bills are paid if they can be; the service may finish the
+  *  erasing a little later (202), but the server is gone to its owner either way. */
+ async removeNow(id){
+  if(!id)throw new InstanceError('not_found',MESSAGES.not_found);
+  const document=await this.call(INSTANCES_PATH+'/'+encodeURIComponent(String(id))+'/delete-now',
+   {method:'POST',timeout:WRITE_TIMEOUT_MS});
+  return {deleted:true,pending:!!(document&&document.pending)};
+ }
+
  /** Delete an owned instance. The plan is cancelled at the end of the paid period, so the
   *  answer carries the deadline rather than claiming the instance is already gone. */
  async remove(id){

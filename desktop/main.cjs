@@ -434,6 +434,18 @@ async function undoDeleteInstance(id){
 async function deleteInstance(id){
  const row=(state.instances.rows||[]).find(item=>item.id===id);
  const name=row?row.displayName:'this instance';
+ // ALREADY GOING TO BE DELETED: Delete now deletes it at once (Owen, 2026-12-24).
+ if(row&&row.deletion&&row.deletion.scheduledFor){
+  const now=await dialog.showMessageBox(setup||win||undefined,{type:'warning',buttons:['Cancel','Delete now'],
+   defaultId:0,cancelId:0,message:'Delete '+name+' now?',
+   detail:'Its plan ends now, and the rest of this month is not refunded. Any open bills are paid with its card. '+
+    'Everything on it, including its Media, is deleted for good. No backup is kept.'});
+  if(now.response!==1)return {ok:false,cancelled:true};
+  await instancesClient().removeNow(id);
+  await removeConnectionRow(row.origin).catch(()=>{});
+  await refreshInstances();
+  return {ok:true,deleted:true,deletion:{scheduledFor:null},instance:null};
+ }
  const ends=row&&row.billing&&row.billing.currentPeriodEnd?new Date(row.billing.currentPeriodEnd):null;
  const choice=await dialog.showMessageBox(setup||win||undefined,{type:'warning',buttons:['Cancel','Delete e-server'],
   defaultId:0,cancelId:0,message:'Delete '+name+'?',
