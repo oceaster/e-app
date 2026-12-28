@@ -261,10 +261,10 @@ function rowNode(entry){
  const inst=entry.instance,label=inst.displayName,pending=inst.role==='pending';
  const item=document.createElement('li');item.className='server-row';item.dataset.origin=entry.origin;
  item.dataset.instance=inst.id;
- const choose=document.createElement(pending?'div':'button');choose.className='server-connect';
- detail(choose,'server-name',label);
- if(!pending)detail(choose,'server-origin',inst.domain||'No domain yet');
- const badges=detail(choose,'server-badges','');
+ const info=document.createElement('div');info.className='server-info';
+ detail(info,'server-name',label);
+ if(!pending)detail(info,'server-origin',inst.domain||'No domain yet');
+ const badges=detail(info,'server-badges','');
  if(pending)detail(badges,'server-role','Invitation pending');
  else{
   // One of our own internal servers says so instead of naming a plan.
@@ -272,7 +272,7 @@ function rowNode(entry){
   if(inst.badge)tier.dataset.internal='true';
   if(!inst.owned)detail(badges,'server-role',inst.rank==='admin'?'Admin':'User');
  }
- detail(choose,'server-owner','Owner · '+(inst.ownerName||'Unavailable')+(inst.owned?' (you)':''));
+ detail(info,'server-owner','Owner · '+(inst.ownerName||'Unavailable')+(inst.owned?' (you)':''));
  const actions=document.createElement('div');actions.className='server-actions';
  if(pending){
   for(const decision of ['accept','decline']){
@@ -289,21 +289,23 @@ function rowNode(entry){
    button.disabled=!confirmed();
    actions.append(button);
   }
-  item.append(choose,actions);return item;
+  item.append(info,actions);return item;
  }
  const usage=inst.usage||{};
- meter(choose,'Weekly AI',usage.aiUsedNano,usage.aiTotalNano,n=>'$'+(n/1e9).toFixed(2));
- meter(choose,'Storage',usage.storageUsed,usage.storageTotal,n=>(n/1e9).toLocaleString(undefined,{maximumFractionDigits:2})+' GB');
+ meter(info,'Weekly AI',usage.aiUsedNano,usage.aiTotalNano,n=>'$'+(n/1e9).toFixed(2));
+ meter(info,'Storage',usage.storageUsed,usage.storageTotal,n=>(n/1e9).toLocaleString(undefined,{maximumFractionDigits:2})+' GB');
  const billing=inst.development?'':billingLine(inst);
- if(billing){const line=detail(choose,'server-billing',billing);if(inst.deletion?.scheduledFor||inst.payment)line.dataset.going='';}
- choose.type='button';
- detail(choose,'server-connect-label',switchedOff(inst)?'Switched off':!entry.origin?'Address unavailable':current.waking===entry.origin?'Waking up…':'Connect →');
+ if(billing){const line=detail(info,'server-billing',billing);if(inst.deletion?.scheduledFor||inst.payment)line.dataset.going='';}
+ // CONNECT IS THE CARD'S LAST ROW, full width under the other actions (Owen, 2026-12-28).
+ const connect=document.createElement('button');connect.type='button';connect.className='server-connect';
+ connect.setAttribute('aria-label','Connect to '+label);
+ connect.textContent=(switchedOff(inst)?'Switched off':!entry.origin?'Address unavailable':current.waking===entry.origin?'Waking up…':'Connect');
  if(entry.origin&&current.waking===entry.origin){
-  choose.setAttribute('aria-busy','true');
-  detail(choose,'server-billing','Sorry for the wait. This e-server was asleep to save energy. It can take a minute or two to start.');
+  connect.setAttribute('aria-busy','true');connect.removeAttribute('aria-label');
+  detail(info,'server-billing','Sorry for the wait. This e-server was asleep to save energy. It can take a minute or two to start.');
  }
- if(entry.origin&&!switchedOff(inst)&&current.waking!==entry.origin)choose.onclick=()=>action(()=>bridge.connect(entry.origin));
- else choose.disabled=true;
+ if(entry.origin&&!switchedOff(inst)&&current.waking!==entry.origin)connect.onclick=()=>action(()=>bridge.connect(entry.origin));
+ else{connect.disabled=true;connect.removeAttribute('aria-label');}
  if(inst.owned){
   const plan=document.createElement('button');plan.type='button';plan.className='server-plan';
   plan.textContent='Plan';plan.setAttribute('aria-label','Change plan for '+label);
@@ -361,7 +363,7 @@ function rowNode(entry){
   });
   actions.append(auto);
  }
- if(actions.childElementCount)item.append(choose,actions);else item.append(choose);
+ item.append(info);if(actions.childElementCount)item.append(actions);item.append(connect);
  return item;
 }
 function drawServers(state,shown){

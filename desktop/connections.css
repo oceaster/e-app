@@ -76,7 +76,7 @@ body.server-workspace > .account-main {
  background: var(--ec-panel);
 }
 .server-row:focus-within { border-color: var(--ec-accent-action); }
-.client-servers .server-row .server-connect {
+.server-info {
  flex: 1;
  display: flex;
  flex-direction: column;
@@ -84,16 +84,23 @@ body.server-workspace > .account-main {
  gap: 6px;
  min-width: 0;
  padding: 20px;
- text-align: left;
- color: var(--ec-ink);
- border: 0;
- border-radius: inherit;
- background: transparent;
+}
+.client-servers .server-row .server-connect {
+ min-height: 44px;
+ margin: 10px 20px 20px;
+ padding: 10px 16px;
+ border: 1px solid var(--ec-accent-action);
+ border-radius: 10px;
+ background: var(--ec-accent-wash);
+ color: var(--ec-accent-action);
  font: inherit;
+ font-weight: 650;
  cursor: pointer;
 }
 .client-servers .server-row .server-connect:hover:not(:disabled) { background: var(--ec-panel-soft); }
-.client-servers .server-row .server-connect:disabled { cursor: default; opacity: 1; }
+.client-servers .server-row .server-connect:disabled { cursor: default; opacity: 1; color: var(--ec-muted-panel); border-color: var(--ec-line); background: transparent; }
+/* No row of actions above it (a server nobody here owns or can leave): its own padding is enough. */
+.client-servers .server-row .server-info + .server-connect { margin-top: 0; }
 /* What is about to be lost, and the way to keep it, are the two things to see on this card. */
 .server-billing[data-going] { color: var(--ec-danger); font-weight: 600; }
 .client-servers .server-actions .server-undo { color: var(--ec-ink); font-weight: 700; border: 1px solid var(--ec-accent-action); }
@@ -117,14 +124,6 @@ body.server-workspace > .account-main {
 .server-meter progress { appearance:none; display:block; width:100%; height:6px; border:0; border-radius:3px; overflow:hidden; background:var(--ec-line); }
 .server-meter progress::-webkit-progress-bar { background:var(--ec-line); }
 .server-meter progress::-webkit-progress-value { background:var(--ec-accent-action); }
-.client-servers .server-row div.server-connect { cursor:default; }
-.server-connect-label {
- padding-top: 12px;
- margin-top: auto;
- color: var(--ec-accent-action);
- font-weight: 650;
-}
-.server-connect:disabled .server-connect-label { color: var(--ec-muted-panel); }
 .server-actions {
  display: flex;
  flex-wrap: wrap;

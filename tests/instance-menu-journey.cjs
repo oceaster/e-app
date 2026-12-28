@@ -141,8 +141,9 @@ async function main() {
   // ── A SLEEPING SERVER SAYS IT IS WAKING, and cannot be pressed twice. Others stay usable. ────
   await push({ ...BASE, waking: INSTANCES[0].origin });
   const rowOf = id => `document.querySelector('.server-row[data-instance="${id}"] .server-connect')`;
+  const cardOf = id => `document.querySelector('.server-row[data-instance="${id}"]')`;
   const waking = await run(`({ busy: ${rowOf('cy')}.getAttribute('aria-busy'), off: ${rowOf('cy')}.disabled,
-    words: ${rowOf('cy')}.textContent, other: ${rowOf('workshop')}.disabled, wide: document.documentElement.scrollWidth <= innerWidth })`);
+    words: ${cardOf('cy')}.textContent, other: ${rowOf('workshop')}.disabled, wide: document.documentElement.scrollWidth <= innerWidth })`);
   assert.ok(waking.words.includes('Waking up…') && waking.words.includes('Sorry for the wait.'), waking.words);
   assert.deepEqual([waking.busy, waking.off, waking.other, waking.wide], ['true', true, false, true]);
   if (process.env.WAKING_SHOT) {
@@ -217,8 +218,11 @@ async function main() {
       const row = document.querySelector('.server-actions'); row.prepend(undo);
       const tops = [...row.children].map((b) => Math.round(b.getBoundingClientRect().top));
       const said = [new Set(tops).size, Math.round(long.getBoundingClientRect().height) > 24];
+      // Connect is the row below them, as wide as the card allows.
+      const card = row.closest('.server-row').getBoundingClientRect(), button = row.nextElementSibling.getBoundingClientRect();
+      said.push(row.nextElementSibling.className, button.top >= row.getBoundingClientRect().bottom, Math.round(card.width - button.width));
       undo.remove(); long.textContent = was; return said; })()`);
-    assert.deepEqual(wrapped, [1, false], `one line each at ${width}px`);
+    assert.deepEqual(wrapped, [1, false, 'server-connect', true, 42], `one line each at ${width}px`);
   }
   win.setContentSize(680, 900); await pause(200);
   if (process.env.INSTANCE_MENU_SHOT) {
