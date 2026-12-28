@@ -8,6 +8,7 @@ const bridge=require('./bridge.cjs');
 const {Connections}=require('./connections.cjs');
 const {Instances,NO_LIST,beginList,answeredList,failedList,savedList}=require('./instances.cjs');
 const {createInstancePoller}=require('./instances-poll.cjs');
+const {openPayment,closePayment}=require('./payment.cjs');
 const {loadServerPage,showingFile}=require('./navigation.cjs');
 const shellAttach=require('./shell-attach.cjs');
 const tailnet=require('./tailnet.cjs');
@@ -403,33 +404,36 @@ function priceLabel(amount,currency){
  try{return new Intl.NumberFormat(undefined,{style:'currency',currency:currency||'GBP',
   minimumFractionDigits:amount%100?2:0}).format(amount/100)+' / month';}catch{return '';}
 }
+/** Show a payment page in this app and wait for the person to finish or close it. */
+async function pay(address){
+ const window=setupWindow();
+ publish({paying:true});
+ try{return await openPayment(window,address);}
+ finally{publish({paying:false});await refreshInstances();}
+}
 async function createInstance({displayName,domain,plan}={}){
  const answer=await instancesClient().create({displayName,domain,plan});
  await refreshInstances();
- // THE PAYMENT PAGE IS THE PERSON'S OWN BROWSER, never a window this app frames: the Company
- // session and the card both stay where they belong. The instance exists as `pending` until
- // Stripe's webhook confirms it, which is what the list will show on the next read.
- if(answer.checkout){
-  if(!(await openExternal(answer.checkout)))return {ok:false,error:'The payment page could not be opened. Try again.'};
- }
- return {ok:true,instance:answer.instance,checkout:!!answer.checkout,warning:answer.warning||null};
+ // The instance exists as `pending` until Stripe's webhook confirms the payment, which is what the
+ // list will show on the next read.
+ const payment=answer.checkout?await pay(answer.checkout):'';
+ return {ok:true,instance:answer.instance,payment,warning:answer.warning||null};
 }
 async function changePlanInstance(id,planKey){
  const row=await instancesClient().changePlan(id,planKey);
  await refreshInstances();
  return {ok:true,instance:row};
 }
-/** The card is typed on Stripe's page in the person's own browser, never in this app. */
+/** The card is typed on Stripe's own page (desktop/payment.cjs), which this app cannot read. */
 async function paymentMethodInstance(id){
- if(!(await openExternal(await instancesClient().paymentMethod(id))))return {ok:false,error:'The payment page could not be opened. Try again.'};
- return {ok:true};
+ return {ok:true,payment:await pay(await instancesClient().paymentMethod(id))};
 }
 /** Keep a server that is going to be deleted. One already switched off needs its plan paid again. */
 async function undoDeleteInstance(id){
  const page=await instancesClient().undo(id);
- if(page&&!(await openExternal(page)))return {ok:false,error:'The payment page could not be opened. Try again.'};
+ const payment=page?await pay(page):'';
  await refreshInstances();
- return {ok:true,payment:!!page};
+ return {ok:true,payment};
 }
 async function deleteInstance(id){
  const row=(state.instances.rows||[]).find(item=>item.id===id);
@@ -1642,6 +1646,7 @@ ipcMain.handle('client:back-to-servers',async event=>{
  ipcMain.handle('client:instances-refresh',answered(()=>refreshInstances()));
  ipcMain.handle('client:instance-plans',answered(()=>refreshPlans()));
  ipcMain.handle('client:instance-create',answered(payload=>createInstance(payload||{})));
+ ipcMain.handle('client:payment-close',answered(()=>{closePayment();return {ok:true};}));
  ipcMain.handle('client:instance-payment-method',answered(id=>paymentMethodInstance(String(id||''))));
  ipcMain.handle('client:instance-plan',answered((id,plan)=>changePlanInstance(String(id||''),String(plan||''))));
  // Shared account dialogs use a bounded set of operations; the Company session stays here.

@@ -46,15 +46,16 @@ contextBridge.exposeInMainWorld('eServerSetup', {
   plans: async () => { calls.push(['plans']); return { ok: true }; },
   createInstance: async (payload) => {
     calls.push(['createInstance', payload]);
-    return { ok: true, checkout: true, instance: { id: 'new', displayName: payload.displayName, domain: payload.domain } };
+    return { ok: true, payment: 'done', instance: { id: 'new', displayName: payload.displayName, domain: payload.domain } };
   },
   renameInstance: async (id, name) => { calls.push(['renameInstance', id, name]); return { ok: true, instance: { id, displayName: name } }; },
   changePlan: async (id, plan) => {
     calls.push(['changePlan', id, plan]);
     return planAnswer;
   },
-  paymentMethod: async (id) => { calls.push(['paymentMethod', id]); return { ok: true }; },
-  undoDeleteInstance: async (id) => { calls.push(['undoDeleteInstance', id]); return { ok: true, payment: true }; },
+  closePayment: async () => { calls.push(['closePayment']); return true; },
+  paymentMethod: async (id) => { calls.push(['paymentMethod', id]); return { ok: true, payment: 'done' }; },
+  undoDeleteInstance: async (id) => { calls.push(['undoDeleteInstance', id]); return { ok: true, payment: 'done' }; },
   deleteInstance: async (id) => { calls.push(['deleteInstance', id]); return { ok: true, deleted: false, deletion: { scheduledFor: '2026-12-15T12:00:00Z' } }; },
   leaveInstance: async (id) => { calls.push(['leaveInstance', id]); return { ok: true }; },
   invitation: async (id, inviteId, action) => { calls.push(['invitation', id, inviteId, action]); return { ok: true }; },

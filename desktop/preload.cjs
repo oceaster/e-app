@@ -14,6 +14,7 @@ if(location.protocol==='file:'||chromeDocument){
   instances:()=>ipcRenderer.invoke('client:instances-refresh'),plans:()=>ipcRenderer.invoke('client:instance-plans'),
   createInstance:payload=>ipcRenderer.invoke('client:instance-create',payload),
   changePlan:(id,plan)=>ipcRenderer.invoke('client:instance-plan',id,plan),
+  closePayment:()=>ipcRenderer.invoke('client:payment-close'),
   paymentMethod:id=>ipcRenderer.invoke('client:instance-payment-method',id),
   // The shared account dialogs name operations; authentication stays in the main process.
   checkUsername:username=>ipcRenderer.invoke('company:username-available',username),

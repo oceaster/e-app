@@ -286,7 +286,7 @@ async function main() {
     /going to be deleted on .*Delete it now instead: its plan ends now and the rest of this month is not refunded, any open bills are paid/);
   await run("document.querySelector('#delete-instance-cancel').click()");
   await run("document.querySelector('[data-instance=cy] .server-undo').click()");
-  await until('undo', "document.querySelector('#servers-status').textContent.includes('comes back as soon as it is paid')");
+  await until('undo', "document.querySelector('#servers-status').textContent.includes('is paid for and is coming back')");
   assert.deepEqual((await calls()).filter(([method]) => method === 'undoDeleteInstance'), [['undoDeleteInstance', 'cy']]);
 
   // ── a payment failed: it says what happens and when, and the payment method is the way out ─────
@@ -346,8 +346,16 @@ async function main() {
   if (process.env.SHOT) { await new Promise((done) => setTimeout(done, 400)); require('node:fs').writeFileSync(process.env.SHOT, (await win.webContents.capturePage()).toPNG()); }
   // A lost card is replaced here, because a server switched off over it has no Billing page.
   await run("document.querySelector('[data-instance=cy] .server-card').click()");
-  await until('the card page was asked for', "/new card in your browser/.test(document.querySelector('#servers-status').textContent)");
+  await until('the card page was asked for', "/Your new card now pays for/.test(document.querySelector('#servers-status').textContent)");
   assert.deepEqual((await calls()).filter(([method]) => method === 'paymentMethod'), [['paymentMethod', 'cy']]);
+
+  // While a payment page is open the app keeps its own bar over it, with a way out.
+  await push({ ...BASE, view: 'servers', paying: true });
+  assert.deepEqual(await run(`(() => { const bar = document.querySelector('.payment-bar').getBoundingClientRect(); return [document.querySelector('#payment').hidden, bar.top, bar.height]; })()`), [false, 0, 56], 'the bar is as tall as desktop/payment.cjs leaves room for');
+  await run("document.querySelector('#payment-close').click()");
+  assert.equal((await calls()).filter(([method]) => method === 'closePayment').length, 1);
+  await push({ ...BASE, view: 'servers', paying: false });
+  assert.equal(await run("document.querySelector('#payment').hidden"), true);
 
   // ── create: a full page, the service's plans, and one request that names all three fields ───
   await push({ ...BASE, view: 'servers', plans: PLANS });
@@ -382,7 +390,7 @@ async function main() {
     ['createInstance', { displayName: 'Studio', domain: 'studio.instance.easter.company', plan: 'personal' }],
     `the create request carries the display name, the domain and the chosen plan, calls=${JSON.stringify(afterCreate)}`);
   const afterCreateSentence = await run(`document.getElementById('servers-status').textContent`);
-  assert.match(afterCreateSentence, /Finish the payment in your browser/i, `the page says where the payment happens, measured "${afterCreateSentence}"`);
+  assert.match(afterCreateSentence, /is paid for\. It will be ready/i, `the page says the payment is finished, measured "${afterCreateSentence}"`);
   assert.equal(await run(`document.getElementById('create-instance-view').hidden`), true, 'and returns to the menu');
 
   // ── a service without the plane says so, and does not offer an action it cannot honour ──────

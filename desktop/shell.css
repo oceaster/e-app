@@ -73,3 +73,10 @@ progress{width:100%;height:6px;border:0;accent-color:var(--ec-accent-action)}
  */
 #account-status { display: flex; gap: 12px; align-items: center; justify-content: space-between; margin-block: 2px 16px; }
 #account-status .account-provider { width: auto; padding: 6px 14px; }
+
+/* THE PAYMENT PAGE'S BAR. The page itself is a view the main process lays over everything below
+   the bar (desktop/payment.cjs, BAR), so this height and that one are the same number. */
+.payment { position:fixed; inset:0; z-index:1000; display:grid; grid-template-rows:56px 1fr; background:var(--ec-bg); color:var(--ec-ink); }
+.payment[hidden] { display:none; }
+.payment-bar { display:flex; align-items:center; justify-content:space-between; padding:0 16px; border-bottom:1px solid var(--ec-line); }
+.payment > p { place-self:center; margin:0; }

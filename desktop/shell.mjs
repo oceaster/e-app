@@ -68,6 +68,7 @@ let current={};
 const {drawAccountPill}=await import('./setup-account.mjs');
 function render(state){
  current=state;
+ $('payment').hidden=!state.paying;
  // THE ACCOUNT'S THEME, in the same publish that carries the account card and the e-server list.
  // desktop/theme-shell.js owns the rule (light/dark absolute, `system` resolved through the OS on
  // every ask, plus the live OS listener) and the two attributes every surface publishes; this line
@@ -312,7 +313,7 @@ function rowNode(entry){
   card.onclick=()=>action(async()=>{
    const answer=await bridge.paymentMethod(inst.id);
    if(answer&&answer.ok===false)throw Error(answer.error);
-   say('Enter your new card in your browser. It replaces the one that pays for '+label+'.');
+   say(answer?.payment==='done'?'Your new card now pays for '+label+'.':'The card for '+label+' was not changed.');
   });
   const remove=document.createElement('button');remove.type='button';remove.className='server-delete';
   remove.textContent='Delete';remove.setAttribute('aria-label','Delete '+label);
@@ -323,7 +324,7 @@ function rowNode(entry){
   undo.onclick=()=>action(async()=>{
    const answer=await bridge.undoDeleteInstance(inst.id);
    if(answer&&answer.ok===false)throw Error(answer.error);
-   say(answer?.payment?'Pay for the plan in your browser. '+label+' comes back as soon as it is paid.':label+' is staying. Nothing was charged.');
+   say(!answer?.payment?label+' is staying. Nothing was charged.':answer.payment==='done'?label+' is paid for and is coming back. It can take a few minutes.':label+' was not paid for, so nothing changed.');
   });
   // THE NAME IS THE SERVER'S (Owen, 2026-12-22): its owner changes it in that server's
   // System > Settings, where every list and its PIN screen read it, not from this list.
@@ -614,7 +615,7 @@ $('create-name').addEventListener('input',()=>drawSummary(current));
 $('create-domain').addEventListener('input',()=>drawSummary(current));
 // THE CREATE PAGE'S ONE WRITE. The fields are checked here so a typo costs no round trip, the
 // service checks them again (it is the authority), and a refusal is printed under the form. A
-// success has already opened Stripe Checkout in the person's browser from the main process; the
+// answer comes once the payment page (desktop/payment.cjs) is finished or closed; the
 // list is where they come back to, and the instance appears as `pending` until Stripe confirms it.
 $('create-instance').onsubmit=event=>{
  event.preventDefault();
@@ -630,7 +631,7 @@ $('create-instance').onsubmit=event=>{
   if(answer&&answer.ok){
    $('create-name').value='';$('create-domain').value='';chosenPlan='';
    void bridge.view('servers');
-   say((answer.instance?.displayName||displayName)+' was created'+(answer.checkout?'. Finish the payment in your browser.':'.')+(answer.warning?' '+answer.warning:''));
+   say((answer.instance?.displayName||displayName)+(answer.payment==='done'?' is paid for. It will be ready in a few minutes.':answer.payment?' was created, but its plan is not paid for yet.':' was created.')+(answer.warning?' '+answer.warning:''));
    return;
   }
   $('create-problem').textContent=(answer&&answer.error)||'The instance could not be created.';
@@ -640,6 +641,7 @@ $('create-instance').onsubmit=event=>{
   $('create-problem').textContent=sentence(error);
  });
 };
+$('payment-close').onclick=()=>bridge.closePayment();
 $('cancel-signin').onclick=()=>bridge.cancelAccount();
 $('retry').onclick=()=>bridge.retry();$('installer').onclick=()=>bridge.download();installHome();
 bridge.onState(render);bridge.state().then(render);
