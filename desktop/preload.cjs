@@ -22,6 +22,8 @@ if(location.protocol==='file:'||chromeDocument){
   undoDeleteInstance:id=>ipcRenderer.invoke('client:instance-undo',id),
   deleteInstance:id=>ipcRenderer.invoke('client:instance-delete',id),
   leaveInstance:id=>ipcRenderer.invoke('client:instance-leave',id),
+  // The servers this desktop runs Dexter's models for, and stopping for one without opening it.
+  nodes:()=>ipcRenderer.invoke('client:nodes'),leaveNode:origin=>ipcRenderer.invoke('client:node-leave',origin),
   invitation:(id,inviteId,action)=>ipcRenderer.invoke('client:invitation',id,inviteId,action),
   setAutoJoin:origin=>ipcRenderer.invoke('client:auto-join',origin),
   retry:()=>ipcRenderer.invoke('client:retry'),download:()=>ipcRenderer.invoke('client:installer'),applyUpdate:()=>ipcRenderer.invoke('client:apply-update'),

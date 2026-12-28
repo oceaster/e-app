@@ -895,3 +895,51 @@ test('losing one server ends its own reply and not the one another server is wai
     assert.ok(!sockets[0].sent.some(message => message.type === 'done'));
   } finally { link.stop(); server.close(); }
 });
+
+test('a desktop lists the servers it is a node of and leaves one without opening it', async () => {
+  const { link, sockets, saved, window, say } = nodeLink();
+  try {
+    window.origin = '';
+    link.resume({ 'https://one.test': 'node-one', 'https://two.test': 'node-two' });
+    sockets.forEach(ws => ws.emit('open'));
+    await until(() => link.nodes()[0].models.length);
+    assert.deepEqual(link.nodes().map(node => [node.origin, node.state, node.answers]),
+      [['https://one.test', 'connected', 0], ['https://two.test', 'connected', 0]]);
+    const leaving = link.leaveNode('https://one.test');
+    assert.equal(sockets[0].sent.at(-1).type, 'unregister');
+    say(sockets[0], { type: 'complete', id: 'late', body: { messages: [] } });
+    assert.ok(!link.answering(), 'nothing is answered for a server that was left');
+    say(sockets[0], { type: 'unregistered' });
+    assert.equal(await leaving, true);
+    assert.equal(saved['https://one.test'], null);
+    assert.equal(sockets[0].readyState, 3);
+    assert.deepEqual(link.nodes().map(node => node.origin), ['https://two.test']);
+    assert.equal(sockets[1].readyState, 1, 'the other server is untouched');
+    await assert.rejects(link.leaveNode('https://one.test'), /not a node/);
+  } finally { link.stop(); }
+});
+
+test('a server that cannot be reached is left at once and told when it returns, after a restart too', async () => {
+  const { link, sockets, saved } = nodeLink();
+  link.resume({ 'https://one.test': 'node-one' });
+  sockets[0].emit('open');
+  sockets[0].close();
+  const answer = link.leaveNode('https://one.test');
+  assert.equal(link.nodes()[0].state, 'leaving');
+  assert.ok(!link.serving());
+  assert.equal(await answer, false);
+  const kept = saved['https://one.test'];
+  assert.equal(kept.token, 'node-one');
+  link.stop();
+  const next = nodeLink();
+  try {
+    next.link.resume({ 'https://one.test': kept });
+    next.sockets[0].emit('open');
+    assert.deepEqual(next.sockets[0].sent.map(message => message.type), ['unregister'], 'no model is offered');
+    next.say(next.sockets[0], { type: 'unregistered' });
+    assert.equal(next.saved['https://one.test'], null);
+    assert.deepEqual(next.link.nodes(), []);
+    next.link.resume({ 'https://old.test': { token: 'x', leaving: Date.now() - 8 * 86400_000 } });
+    assert.equal(next.sockets.length, 1, 'given up after a week');
+  } finally { next.link.stop(); }
+});

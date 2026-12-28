@@ -148,7 +148,7 @@ $('account-finish').onsubmit=event=>{
 // places is read by a person and by a screen reader, and "Remove" alone is a control with no
 // object. `data-origin` on the row is how focus follows an add back to the row it made.
 let drawn=null, workspaceView=null, returnControl=null;
-const workspaceSections={servers:'servers',create:'create-instance-view',delete:'delete-instance-view','change-plan':'change-plan-view'};
+const workspaceSections={servers:'servers',create:'create-instance-view',delete:'delete-instance-view','change-plan':'change-plan-view',nodes:'nodes-view'};
 // A LIST THAT NEVER ANSWERS IS A BROKEN SCREEN, NOT A WAIT.
 // Measured 2026-11-04, Owen's report: after signing out (or reopening the app) and signing back
 // in, the e-server selector is bare 60-70% of the time — no rows, no Add button, no sentence, and
@@ -379,7 +379,7 @@ function drawServers(state,shown){
  const servers=state.servers||{state:'idle',rows:[]};
  const instances=boundedList(listOf(state));
  $('client-servers').hidden=!shown;
- if(!shown){workspaceView=null;return;}
+ if(!shown){workspaceView=null;watchNodes(false);return;}
  watchLoading();
  const rows=mergeRows({instances});
  // ONE LIST DECIDES, the one the rows come from. "You have none" is said only when the service
@@ -430,6 +430,8 @@ function drawServers(state,shown){
  // A control that cannot act is disabled, never removed (Owen, 2026-12-11).
  $('instance-create').disabled=unavailable||instanceProblem;
  $('instance-create').title=unavailable||instanceProblem?'Not available until the connection to your account is back.':'';
+ // Only a desktop can be a node: where this screen is shared with a phone the control is disabled.
+ $('nodes-open').disabled=!bridge.nodes;$('nodes-open').title=bridge.nodes?'':'Only a desktop can be a node.';
  // A WAIT IS VISIBLE, IN DIANA'S WORDS AND HER LAYOUT. Unchanged from the connections list: the
  // wait belongs to the read of this list, and it ends when that read does.
  const loading=stateName==='loading',line=$('servers-loading'),words=$('servers-loading-text');
@@ -440,6 +442,7 @@ function drawServers(state,shown){
  if(parkedFocus&&loading)line.focus();
  if(view==='create')drawCreate(state);
  if(view==='delete')drawDelete();
+ watchNodes(view==='nodes');
  if(view==='change-plan')drawPlanChange(state);
  if(parkedFocus&&!loading){
   parkedFocus=false;
@@ -453,6 +456,75 @@ function focusRow(origin){
  else if(!$('instance-create').disabled)$('instance-create').focus();
  else $('instances-retry').focus();
 }
+// ── this desktop as a node ───────────────────────────────────────────────────────────────
+// Every e-server this desktop runs Dexter for, read from the main process while the page is open,
+// and a way to stop for one without connecting to it (Owen, 2026-12-28).
+let nodesTimer=null,nodesDrawn='',stopping='';
+function watchNodes(on){
+ if(!on){clearInterval(nodesTimer);nodesTimer=null;stopping='';nodesDrawn='';return;}
+ if(nodesTimer)return;
+ void readNodes();nodesTimer=setInterval(readNodes,2000);
+}
+async function readNodes(){
+ try{
+  const answer=await bridge.nodes();
+  if(answer?.ok===false)throw Error(answer.error);
+  if(nodesTimer)drawNodes(answer);
+ }catch(error){problem(error);}
+}
+const capital=word=>word.split('-').map(part=>part.charAt(0).toUpperCase()+part.slice(1)).join(' ');
+function drawNodes({device,nodes}){
+ // Redrawn only when something a person can read has changed, so focus stays where it is.
+ const key=JSON.stringify([device,nodes,stopping,(current.instances?.rows||[]).map(row=>[row.origin,row.displayName]),Math.floor(Date.now()/60000)]);
+ if(key===nodesDrawn)return;
+ nodesDrawn=key;
+ const held=document.activeElement?.closest('#nodes-list .server-row')?.dataset.origin;
+ const count=nodes.filter(node=>node.state!=='leaving').length;
+ $('nodes-summary').textContent=device+' · a node for '+count+(count===1?' e-server':' e-servers');
+ $('nodes-empty').hidden=!!nodes.length;
+ $('nodes-list').replaceChildren(...nodes.map(nodeRow));
+ if(held){
+  const row=[...$('nodes-list').children].find(item=>item.dataset.origin===held);
+  (row?.querySelector('button:not(:disabled)')||$('nodes-back')).focus({preventScroll:true});
+ }
+}
+function nodeRow(node){
+ const label=(current.instances?.rows||[]).find(row=>row.origin===node.origin)?.displayName||hostOf(node.origin);
+ const item=document.createElement('li');item.className='server-row';item.dataset.origin=node.origin;
+ const info=document.createElement('div');info.className='server-info';
+ detail(info,'server-name',label);detail(info,'server-origin',hostOf(node.origin));
+ const badges=detail(info,'server-badges','');
+ detail(badges,'server-role node-state',{connected:node.answering?'Answering now':'Connected',away:'Not reachable',leaving:'Stopped'}[node.state]).dataset.state=node.state;
+ const facts=document.createElement('dl');facts.className='node-facts';
+ const fact=(name,value)=>{const term=document.createElement('dt');term.textContent=name;const text=document.createElement('dd');text.textContent=value;facts.append(term,text);};
+ if(node.state==='leaving')detail(info,'server-billing','This desktop no longer works for this e-server. It will be told the next time it can be reached.');
+ else{
+  fact('Connected',node.connectedAt?since(node.connectedAt):node.state==='away'?'Asleep or offline. This desktop keeps trying.':'—');
+  fact('Models offered',node.models.map(capital).join(', ')||'None');
+  fact('Replies since e-app started',String(node.answers));
+  fact('Last reply',node.answeredAt?since(node.answeredAt):'None yet');
+  info.append(facts);
+ }
+ item.append(info);
+ const actions=document.createElement('div');actions.className='server-actions';
+ const press=(text,name,work)=>{const button=document.createElement('button');button.type='button';button.textContent=text;button.className=name;button.onclick=work;actions.append(button);return button;};
+ if(stopping===node.origin){
+  detail(actions,'node-ask','Stop running Dexter for '+label+'?');
+  press('Stop','server-leave',()=>action(async()=>{
+   for(const control of actions.querySelectorAll('button'))control.disabled=true;
+   try{
+    const answer=await bridge.leaveNode(node.origin);
+    if(answer?.ok===false)throw Error(answer.error);
+    say(answer.told?'This desktop is no longer a node for '+label+'.':'This desktop has stopped working for '+label+'. That e-server will be told when it can be reached.');
+   }finally{stopping='';nodesDrawn='';await readNodes();}
+  }));
+  press('Cancel','',()=>{stopping='';void readNodes();});
+ }else press('Stop being a node','server-leave',()=>{stopping=node.origin;void readNodes();}).disabled=node.state==='leaving';
+ item.append(actions);
+ return item;
+}
+$('nodes-open').onclick=()=>{problem('');void bridge.view('nodes');};
+$('nodes-back').onclick=()=>{void bridge.view('servers');};
 // ── the create page ──────────────────────────────────────────────────────────────────────
 // THE PLAN LIST IS THE SERVICE'S. This file never invents a plan, a price or a currency: it draws
 // the rows the account service returned and sends back the key the person chose. When the service

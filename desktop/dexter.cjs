@@ -15,6 +15,7 @@
 // Protocol (the server's core/dexter_devices.py owns it):
 //   device -> server  {type:'state', model:{state, progress?, images?}} | {type:'chunk', id, data}
 //                     | {type:'done', id} | {type:'error', id, message}
+//                     | {type:'unregister'}  (this desktop stops being a node there)
 //   server -> device  {type:'complete', id, body, modelId, effort} | {type:'cancel', id}
 //                     | {type:'expect', modelId}  (that model is wanted next: load it early)
 //                     | {type:'credential', token}  (how this node signs in from now on)
@@ -663,7 +664,11 @@ function createDexterLink({ engine, models = {}, artifacts = {}, server, socket,
           leased = false;
         } finally { heard = 0; }
       }
-      if (!signal.aborted) respond({ type: 'done', id });
+      if (!signal.aborted) {
+        respond({ type: 'done', id });
+        peer.answers += 1;
+        peer.answeredAt = Date.now();
+      }
     }).catch(error => {
       if (abort.signal.aborted) return;
       log.error('[Dexter] local turn:', error.name, error.code || '');
@@ -689,12 +694,37 @@ function createDexterLink({ engine, models = {}, artifacts = {}, server, socket,
       .catch(error => { if (!signal.aborted) log.error('[Dexter] early load:', modelId, error.name); });
   }
 
+  // STOPPING IS THE DESKTOP'S OWN DECISION (Owen, 2026-12-28). It serves nothing from that moment,
+  // reachable or not, and the credential is kept only until the server has been told.
+  const LEAVING_DAYS = 7;
+  function farewell(peer) {
+    send(peer, { type: 'unregister' });
+    clearTimeout(peer.farewell);
+    // A server from before this message never answers it.
+    peer.farewell = setTimeout(() => released(peer), 10000);
+    peer.farewell.unref?.();
+  }
+  function released(peer) {
+    if (peers.get(peer.origin) !== peer) return;
+    peer.leaving = 0;
+    peer.token = '';
+    keep(peer.origin, null);
+    if (!peer.cookie) return forget(peer);
+    drop(peer)?.close();
+    connect(peer);
+  }
+
   function receive(peer, raw) {
     let message;
     try { message = JSON.parse(String(raw)); } catch { return; }
     if (message?.type === 'credential' && typeof message.token === 'string' && message.token) {
       peer.token = message.token;
-      keep(peer.origin, message.token);
+      keep(peer.origin, peer.leaving ? { token: message.token, leaving: peer.leaving } : message.token);
+      return;
+    }
+    if (peer.leaving) {
+      if (message?.type === 'dexnet') farewell(peer);
+      else if (message?.type === 'unregistered') released(peer);
       return;
     }
     if (message?.type === 'dexnet') {
@@ -736,6 +766,7 @@ function createDexterLink({ engine, models = {}, artifacts = {}, server, socket,
     opened.addEventListener('open', () => {
       if (peer.ws !== opened) return;
       peer.failures = 0;
+      peer.connectedAt = Date.now();
       if (lifecycle.signal.aborted) lifecycle = new AbortController();
       report();
       void refresh();
@@ -750,6 +781,7 @@ function createDexterLink({ engine, models = {}, artifacts = {}, server, socket,
       if (event?.code === 4401 && token) {
         // The node was removed. An unlocked window may still connect, and can be added again.
         peer.token = '';
+        peer.leaving = 0;
         keep(peer.origin, null);
         if (peer.cookie) connect(peer);
         else forget(peer);
@@ -770,6 +802,7 @@ function createDexterLink({ engine, models = {}, artifacts = {}, server, socket,
   function drop(peer) {
     const current = peer.ws;
     peer.ws = null;
+    clearTimeout(peer.farewell);
     peer.registration?.(false);
     for (const abort of peer.turns.values()) abort.abort();
     if (!connected()) {
@@ -795,7 +828,8 @@ function createDexterLink({ engine, models = {}, artifacts = {}, server, socket,
       applyGpus();
     }
     const peer = { origin, token: '', cookie: '', ws: null, retry: null, failures: 0, dexNet: false,
-      expected: null, registration: null, turns: new Map(), ...signIn };
+      expected: null, registration: null, turns: new Map(),
+      leaving: 0, farewell: null, connectedAt: 0, answers: 0, answeredAt: 0, ...signIn };
     peers.set(origin, peer);
     connect(peer);
   }
@@ -819,7 +853,39 @@ function createDexterLink({ engine, models = {}, artifacts = {}, server, socket,
     },
     /** Serve the servers this desktop is a node of, whatever the window shows: `{origin: token}`. */
     resume(nodes) {
-      for (const [origin, token] of Object.entries(nodes)) if (token && !peers.has(origin)) add(origin, { token });
+      for (const [origin, saved] of Object.entries(nodes)) {
+        if (!saved || peers.has(origin)) continue;
+        const { token, leaving = 0 } = typeof saved === 'string' ? { token: saved } : saved;
+        // A server that has not answered in a week is not coming back for this.
+        if (leaving && Date.now() - leaving > LEAVING_DAYS * 86400_000) keep(origin, null);
+        else if (token) add(origin, { token, leaving });
+      }
+    },
+    /** Every server this desktop is a node of, for its owner to read. */
+    nodes: () => [...peers.values()].filter(peer => peer.token).map(peer => ({
+      origin: peer.origin,
+      state: peer.leaving ? 'leaving' : live(peer) ? 'connected' : 'away',
+      connectedAt: live(peer) ? peer.connectedAt : 0,
+      answering: peer.turns.size, answers: peer.answers, answeredAt: peer.answeredAt,
+      models: [...states].filter(([id, state]) => state.state === 'ready' && enabled(id) && accepts(peer, id)).map(([id]) => id),
+    })),
+    /**
+     * Stop being a node of one server without opening it. True once that server has been told;
+     * false when it could not be reached yet, and it is then told the next time it can be.
+     */
+    async leaveNode(origin) {
+      const peer = peers.get(origin);
+      if (!peer?.token) throw Error('This desktop is not a node of that e-server.');
+      if (!peer.leaving) {
+        peer.leaving = Date.now();
+        peer.dexNet = false;
+        keep(origin, { token: peer.token, leaving: peer.leaving });
+        for (const abort of peer.turns.values()) abort.abort();
+        if (live(peer)) farewell(peer);
+        else if (!peer.ws) { peer.failures = 0; connect(peer); }
+      }
+      for (let waited = 0; peer.leaving && waited < 6000; waited += 100) await new Promise(done => setTimeout(done, 100));
+      return !peer.leaving;
     },
     /** The window has left its server. Servers this desktop is a node of are still served. */
     leave() {
@@ -829,7 +895,7 @@ function createDexterLink({ engine, models = {}, artifacts = {}, server, socket,
       }
     },
     /** Whether this desktop is a node of any server. */
-    serving: () => [...peers.values()].some(peer => !!peer.token),
+    serving: () => [...peers.values()].some(peer => !!peer.token && !peer.leaving),
     /** Whether a reply is being written here now. */
     answering: () => running.size > 0,
     /** Close every connection, stop any running turn, and release the engine (and its VRAM). */

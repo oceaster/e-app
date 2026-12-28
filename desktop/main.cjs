@@ -761,6 +761,7 @@ function serverSocket(url,signIn){
 // One credential per account and server, encrypted by the OS keyring, so the node serves from the
 // moment the account is restored: before a PIN, behind a locked window, or on another server's page.
 // Without a keyring they are kept for this run only.
+// A server this desktop has left is {token,leaving} here until it has been told.
 let nodeCredentials={};
 async function keepNodes(account,origin,token){
  const rows={...nodeCredentials[account]};
@@ -1613,7 +1614,7 @@ ipcMain.handle('client:back-to-servers',async event=>{
  return {ok:true};
 });
  ipcMain.handle('client:view',(event,value)=>{
-  local(event);if(!['servers','add','create','delete','change-plan'].includes(value))throw Error('Unknown view.');
+  local(event);if(!['servers','add','create','delete','change-plan','nodes'].includes(value))throw Error('Unknown view.');
   // The heading is the view's, and it is published from here so a second renderer (or a resume)
   // cannot show one view's title over another view's content.
   // Every sentence is here, so returning to the list never leaves another view's instruction
@@ -1623,6 +1624,7 @@ ipcMain.handle('client:back-to-servers',async event=>{
    add:['Add an e-server.','Type the HTTPS address of an e-server you can reach.'],
    create:['Create a new e-server.','Choose a display name, a domain and a plan. The plan is paid through Stripe.'],
    delete:['Delete your e-server.','Review what happens before confirming.'],
+   nodes:['This desktop.','The e-servers this desktop runs Dexter for.'],
    'change-plan':['Change plan.','Choose the plan this instance should use.']}[value];
   publish({view:value,title:copy[0],message:copy[1]});
   // THE PLANS ARE READ WHEN THE PAGE NEEDS THEM, not on every list paint: a price list only
@@ -1669,6 +1671,11 @@ ipcMain.handle('client:back-to-servers',async event=>{
  }));
  // THE PERMISSION SCREEN'S TWO CALLS (desktop/preload.cjs wires them, so Diana's document carries
  // no script of ours): its answer, and the state to paint. Both are guarded to that one file.
+ ipcMain.handle('client:nodes',answered(()=>({ok:true,device:label(),nodes:dexter?.nodes()??[]})));
+ ipcMain.handle('client:node-leave',answered(async origin=>{
+  if(!dexter)throw Error('Dexter is not available on this desktop.');
+  return {ok:true,told:await dexter.leaveNode(String(origin||''))};
+ }));
  ipcMain.handle('client:permission-state',event=>{permissionFrame(event);return {...state,permission:permissionState};});
  ipcMain.on('client:permission-answer',(event,value)=>{try{permissionFrame(event);}catch{return;}void finishPermission(String(value||'deny'));});
  // OWEN, 2026-12-09: "you should have made an update mechanism that actually works." The download

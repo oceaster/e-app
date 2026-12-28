@@ -421,6 +421,35 @@ async function main() {
   assert.match(afterCreateSentence, /is paid for\. It will be ready/i, `the page says the payment is finished, measured "${afterCreateSentence}"`);
   assert.equal(await run(`document.getElementById('create-instance-view').hidden`), true, 'and returns to the menu');
 
+  // ── THIS DESKTOP AS A NODE: every server it serves, and stopping for one without opening it. ──
+  await push(BASE);
+  await run(`document.getElementById('nodes-open').click()`);
+  await until('the node page', `document.querySelectorAll('#nodes-list .server-row').length === 2`);
+  const nodeCard = n => `document.querySelectorAll('#nodes-list .server-row')[${n}]`;
+  assert.match(await run(nodeCard(0) + '.textContent'), /^Cycy\.instance.*Answering now.*3 hours ago.*Nano, Ultra Plus.*42.*5 minutes ago/);
+  assert.match(await run(nodeCard(1) + '.textContent'), /Not reachable.*keeps trying.*None/);
+  for (const width of [390, 680, 1200]) {
+    win.setContentSize(width, 900); await pause(150);
+    assert.ok(await run('document.documentElement.scrollWidth <= innerWidth'), 'nothing scrolls sideways at ' + width);
+    if (process.env.NODES_SHOT) fs.writeFileSync(process.env.NODES_SHOT + '-' + width + '.png', (await win.webContents.capturePage()).toPNG());
+  }
+  win.setContentSize(680, 900);
+  const pressIn = (n, text) => run(`[...${nodeCard(n)}.querySelectorAll('button')].find(b => b.textContent === '${text}').click()`);
+  await pressIn(0, 'Stop being a node');
+  await until('the question', `${nodeCard(0)}.textContent.includes('Stop running Dexter for Cy?')`);
+  assert.ok(!(await calls()).some(call => call[0] === 'leaveNode'), 'one press asks, it does not act');
+  if (process.env.NODES_SHOT) fs.writeFileSync(process.env.NODES_SHOT + '-ask.png', (await win.webContents.capturePage()).toPNG());
+  await pressIn(0, 'Stop');
+  await until('the server is gone from the list', `document.querySelectorAll('#nodes-list .server-row').length === 1`);
+  assert.deepEqual((await calls()).filter(call => call[0] === 'leaveNode' || call[0] === 'connect').at(-1), ['leaveNode', 'https://cy.instance.easter.company']);
+  await pressIn(0, 'Stop being a node');
+  await until('the second question', `${nodeCard(0)}.textContent.includes('Stop running')`);
+  await pressIn(0, 'Stop');
+  await until('it has stopped before the server knows', `${nodeCard(0)}.textContent.includes('no longer works for this e-server')`);
+  assert.equal(await run(`${nodeCard(0)}.querySelector('button').disabled`), true);
+  await run(`document.getElementById('nodes-back').click()`);
+  await until('the list again', `!document.getElementById('servers').hidden`);
+
   // ── a service without the plane says so, and does not offer an action it cannot honour ──────
   await push({ ...BASE, instances: { state: 'empty', rows: [], error: '', available: false } });
   const unavailable = await run(`(() => ({

@@ -15,6 +15,11 @@ let current = { phase: 'auth', version: '0.0.0-test', account: null, accountRead
 const listeners = []; // desktop/shell.mjs's bridge.onState(render)
 let pushes = 0;
 const calls = [];
+const node = (origin, state, more = {}) => ({ origin, state, connectedAt: 0, answering: 0, answers: 0, answeredAt: 0, models: ['nano', 'ultra-plus'], ...more });
+let nodes = [
+  node('https://cy.instance.easter.company', 'connected', { connectedAt: Date.now() - 3 * 3600_000, answering: 1, answers: 42, answeredAt: Date.now() - 5 * 60_000 }),
+  node('https://a-server-left-long-ago-with-a-long-name.instance.easter.company', 'away', { models: [] }),
+];
 let planAnswer = { ok: true };
 
 contextBridge.exposeInMainWorld('eServerSetup', {
@@ -58,6 +63,13 @@ contextBridge.exposeInMainWorld('eServerSetup', {
   undoDeleteInstance: async (id) => { calls.push(['undoDeleteInstance', id]); return { ok: true, payment: 'done' }; },
   deleteInstance: async (id) => { calls.push(['deleteInstance', id]); return { ok: true, deleted: false, deletion: { scheduledFor: '2026-12-15T12:00:00Z' } }; },
   leaveInstance: async (id) => { calls.push(['leaveInstance', id]); return { ok: true }; },
+  nodes: async () => ({ ok: true, device: 'Workshop PC', nodes }),
+  leaveNode: async (origin) => {
+    calls.push(['leaveNode', origin]);
+    const told = nodes.find(node => node.origin === origin).state === 'connected';
+    nodes = told ? nodes.filter(node => node.origin !== origin) : nodes.map(node => node.origin === origin ? { ...node, state: 'leaving' } : node);
+    return { ok: true, told };
+  },
   invitation: async (id, inviteId, action) => { calls.push(['invitation', id, inviteId, action]); return { ok: true }; },
 });
 
