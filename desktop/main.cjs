@@ -6,6 +6,7 @@ const {HEADER,CLIENT,socketHeaders,serverRequest,serverOrigin,externalURL,connec
 const updater=require('./updater.cjs');
 const bridge=require('./bridge.cjs');
 const {Connections}=require('./connections.cjs');
+const {asleepWatch}=require('./asleep.cjs');
 const {Instances,NO_LIST,beginList,answeredList,failedList,savedList}=require('./instances.cjs');
 const {createInstancePoller}=require('./instances-poll.cjs');
 const {openPayment,closePayment}=require('./payment.cjs');
@@ -642,6 +643,17 @@ async function wakeServer(origin){
    current:()=>turn===wakeTurn&&!!company?.authorized()&&company.key()===account});
  }finally{if(turn===wakeTurn)publish({waking:''});}
 }
+/** Somebody came back to a window whose server had gone to sleep (desktop/asleep.cjs). They see the
+ *  list say it is waking, as for any sleeping server, and then the page they left. */
+async function wakeOpenWindow(){
+ const current=win,origin=config.server;
+ publish({phase:'setup',view:'servers',title:'Your e-servers.',message:'',error:'',waking:origin});
+ setupWindow();
+ try{if(!await wakeServer(origin)||win!==current||current.isDestroyed())return;}
+ catch(error){publish({error:error.message});return;}
+ if(!setup||setup.isDestroyed())return; // they closed the list, which showed the page already
+ closeChooser();showWindow(current);void startFeed(current);
+}
 async function connectTo(value){
  const origin=serverOrigin(value,{development});
  if(!await wakeServer(origin))return {ok:false,cancelled:true};
@@ -1228,7 +1240,11 @@ async function connect(){
   if(!['GET','HEAD','OPTIONS'].includes(details.method)&&serverRequest(details.url,config.server))requests.add(details.id);
   callback({requestHeaders:headers});
  });
- const complete=details=>requests.delete(details.id);
+ const asleep=asleepWatch(wakeOpenWindow);
+ const complete=details=>{
+  requests.delete(details.id);
+  if(details.statusCode&&serverRequest(details.url,config.server))asleep.answered(details.statusCode);
+ };
  activeSession.webRequest.onCompleted(complete);activeSession.webRequest.onErrorOccurred(complete);
  let voicePermission;
  let voiceGranted = false;
@@ -1352,6 +1368,7 @@ async function connect(){
   const now=Date.now();
   if(win!==current||now-activity<300)return;
   activity=now;
+  if(asleep.touched())return;
   if(shellAttach.isShell(current.webContents.getURL(),config.server)){
    void current.webContents.executeJavaScript("window.dispatchEvent(new Event('easter:session-activity'))").catch(()=>{});
   }
