@@ -60,7 +60,7 @@ body.server-workspace > .account-main {
 }
 #server-list {
  display: grid;
- grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr));
+ grid-template-columns: repeat(auto-fill, minmax(min(100%, 400px), 1fr));
  gap: 16px;
  align-items: stretch;
  list-style: none;
@@ -176,7 +176,7 @@ body.server-workspace > .account-main {
 #servers-loading .wait-feedback-mark,.servers-checking .wait-feedback-mark { margin: 0; }
 .client-servers .servers-checking { margin: 0 0 12px; font-size: 13px; }
 .servers-checking[hidden] { display: none; }
-.servers-ghosts { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,280px),1fr)); gap: 16px; margin-top: 16px; }
+.servers-ghosts { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,400px),1fr)); gap: 16px; margin-top: 16px; }
 .servers-ghosts span { height: 190px; border: 1px solid var(--ec-line); border-radius: 12px; background: var(--ec-panel); animation: servers-ghost 1.6s ease-in-out infinite alternate; }
 @keyframes servers-ghost { from { opacity: .75; } to { opacity: .35; } }
 @media (prefers-reduced-motion: reduce) { .servers-ghosts span { animation: none; } }

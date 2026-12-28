@@ -207,6 +207,20 @@ async function main() {
   assert.equal(await run(`document.querySelectorAll('#server-list .server-row')[3].querySelector('.server-connect').disabled`), true, 'Connect is disabled when there is nowhere to go');
   assert.match(menu.create, /Create a new e-server/i, 'the create action is on the menu');
   assert.equal(menu.add, false, 'joining is by invitation only');
+  // A CARD IS WIDE ENOUGH FOR ITS OWN ROWS (Owen, 2026-12-28): the address and the actions each
+  // stay on one line, Undo included, at the desktop's widths.
+  for (const width of [1100, 1366, 1920]) {
+    win.setContentSize(width, 900); await pause(200);
+    const wrapped = await run(`(() => { const long = document.querySelector('.server-origin'), was = long.textContent;
+      long.textContent = 'cloud-staging-server.instance.easter.company';
+      const undo = document.createElement('button'); undo.textContent = 'Undo';
+      const row = document.querySelector('.server-actions'); row.prepend(undo);
+      const tops = [...row.children].map((b) => Math.round(b.getBoundingClientRect().top));
+      const said = [new Set(tops).size, Math.round(long.getBoundingClientRect().height) > 24];
+      undo.remove(); long.textContent = was; return said; })()`);
+    assert.deepEqual(wrapped, [1, false], `one line each at ${width}px`);
+  }
+  win.setContentSize(680, 900); await pause(200);
   if (process.env.INSTANCE_MENU_SHOT) {
     win.setContentSize(1100, 900); await pause(400);
     fs.writeFileSync(process.env.INSTANCE_MENU_SHOT, (await win.webContents.capturePage()).toPNG());
