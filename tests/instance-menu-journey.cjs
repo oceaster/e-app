@@ -138,6 +138,20 @@ async function main() {
   }
   await push(BASE);
 
+  // ── A SLEEPING SERVER SAYS IT IS WAKING, and cannot be pressed twice. Others stay usable. ────
+  await push({ ...BASE, waking: INSTANCES[0].origin });
+  const rowOf = id => `document.querySelector('.server-row[data-instance="${id}"] .server-connect')`;
+  const waking = await run(`({ busy: ${rowOf('cy')}.getAttribute('aria-busy'), off: ${rowOf('cy')}.disabled,
+    words: ${rowOf('cy')}.textContent, other: ${rowOf('workshop')}.disabled, wide: document.documentElement.scrollWidth <= innerWidth })`);
+  assert.ok(waking.words.includes('Waking up…') && waking.words.includes('Sorry for the wait.'), waking.words);
+  assert.deepEqual([waking.busy, waking.off, waking.other, waking.wide], ['true', true, false, true]);
+  if (process.env.WAKING_SHOT) {
+    await run(`${rowOf('cy')}.scrollIntoView({ block: 'center' })`); await pause(300);
+    fs.writeFileSync(process.env.WAKING_SHOT, (await win.webContents.capturePage()).toPNG());
+  }
+  await push({ ...BASE, waking: '' });
+  assert.equal(await run(`${rowOf('cy')}.disabled`), false, 'and it can be opened again afterwards');
+
   // ── the sign-in page RESPONDS. The regression this fixes was a module that threw before it
   //    subscribed to state, so the form looked alive and nothing ever happened. The real page's
   //    own form is submitted here, and the call it makes is the proof the module is wired.

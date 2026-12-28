@@ -26,9 +26,12 @@
 const {serverOrigin}=require('./security.cjs');
 
 const INSTANCES_PATH='/v2/accounts/instances';
+const WAKE_PATH='/v2/instances';
 const PLANS_PATH='/v2/accounts/instance-plans';
 const READ_TIMEOUT_MS=10000;
 const WRITE_TIMEOUT_MS=15000;
+// Waking a sleeping server: how often to ask, and when to stop. A cold start is a machine booting.
+const WAKE_POLL_MS=3000,WAKE_LIMIT_MS=5*60*1000;
 const MAX_DISPLAY_NAME=80;
 const MAX_DOMAIN=253;
 
@@ -56,6 +59,7 @@ const MESSAGES={
  database_unavailable:'Your instances could not be read. Try again in a moment.',
  unreachable:'The Easter Company account service could not be reached.',
  timeout:'The account service did not answer in time.',
+ wake_timeout:'Your e-server is taking too long to wake up. Try again in a moment.',
  invalid_response:'The account service answered with something this app cannot read.'
 };
 
@@ -311,6 +315,30 @@ class Instances{
   };
  }
 
+ /** Start a sleeping server and wait until it answers. True when it can be connected to, false
+  *  when `current()` says nobody is waiting any more.
+  *
+  *  A server we do not host, or a service that cannot be asked, is not a reason to refuse the
+  *  person: they connect as they always did, and the server answers for itself. Only a server we
+  *  KNOW is starting is waited for. `onWaking` is told once, when there is something to wait for. */
+ async awake(id,{onWaking=()=>{},current=()=>true,sleep=ms=>new Promise(done=>setTimeout(done,ms)),now=Date.now}={}){
+  if(!id)return current();
+  const until=now()+WAKE_LIMIT_MS;let waking=false;
+  while(current()){
+   let state='';
+   try{
+    const answer=await this.call(WAKE_PATH+'/'+encodeURIComponent(String(id))+'/wake',{method:'POST'});
+    state=text(answer&&answer.state);
+   }catch(error){if(!waking)return current();}
+   if(state==='ready')return current();
+   if(state==='starting'&&!waking){waking=true;onWaking();}
+   if(!waking)return current();
+   if(now()>=until)throw new InstanceError('wake_timeout',MESSAGES.wake_timeout);
+   await sleep(WAKE_POLL_MS);
+  }
+  return false;
+ }
+
  /** Leave an instance somebody else owns: this account's membership and the per-instance records
   *  the service holds for it are removed, and the caller removes it from the local list too. */
  async invitation(id,inviteId,action){
@@ -358,4 +386,4 @@ function savedList(document,account){
 }
 
 module.exports={NO_LIST,beginList,answeredList,failedList,savedList,Instances,InstanceError,instance,plan,originOf,MESSAGES,INSTANCES_PATH,PLANS_PATH,
- MAX_DISPLAY_NAME,MAX_DOMAIN,READ_TIMEOUT_MS,WRITE_TIMEOUT_MS};
+ MAX_DISPLAY_NAME,MAX_DOMAIN,READ_TIMEOUT_MS,WRITE_TIMEOUT_MS,WAKE_POLL_MS,WAKE_LIMIT_MS};

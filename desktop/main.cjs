@@ -626,8 +626,21 @@ async function removeServer(id,label){
  * used" live in one place. The PIN is the SERVER's question, asked by the server's own gate the
  * moment this window loads it - the app never holds, asks for or forwards a PIN.
  */
+let wakeTurn=0;
+/** Wake the server behind an origin, if it is one of ours and asleep. False: the person moved on. */
+async function wakeServer(origin){
+ const turn=++wakeTurn,account=company.key();
+ const row=(state.instances.rows||[]).find(item=>item.origin===origin);
+ if(!row)return true;
+ try{
+  return await instancesClient().awake(row.id,{
+   onWaking:()=>publish({waking:origin}),
+   current:()=>turn===wakeTurn&&!!company?.authorized()&&company.key()===account});
+ }finally{if(turn===wakeTurn)publish({waking:''});}
+}
 async function connectTo(value){
  const origin=serverOrigin(value,{development});
+ if(!await wakeServer(origin))return {ok:false,cancelled:true};
  const row=(state.servers.rows||[]).find(item=>item.origin===origin);
  // CHOOSING A SERVER IS A NEW ENTRY, NOT A WINDOW TO UNHIDE. A remembered PIN session used to
  // make this branch show the cached dashboard: measured 2026-11-12, the window had a valid

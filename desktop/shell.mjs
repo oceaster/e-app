@@ -295,8 +295,12 @@ function rowNode(entry){
  const billing=inst.development?'':billingLine(inst);
  if(billing){const line=detail(choose,'server-billing',billing);if(inst.deletion?.scheduledFor||inst.payment)line.dataset.going='';}
  choose.type='button';
- detail(choose,'server-connect-label',switchedOff(inst)?'Switched off':entry.origin?'Connect →':'Address unavailable');
- if(entry.origin&&!switchedOff(inst))choose.onclick=()=>action(()=>bridge.connect(entry.origin));
+ detail(choose,'server-connect-label',switchedOff(inst)?'Switched off':!entry.origin?'Address unavailable':current.waking===entry.origin?'Waking up…':'Connect →');
+ if(entry.origin&&current.waking===entry.origin){
+  choose.setAttribute('aria-busy','true');
+  detail(choose,'server-billing','Sorry for the wait. This e-server was asleep to save energy. It can take a minute or two to start.');
+ }
+ if(entry.origin&&!switchedOff(inst)&&current.waking!==entry.origin)choose.onclick=()=>action(()=>bridge.connect(entry.origin));
  else choose.disabled=true;
  if(inst.owned){
   const plan=document.createElement('button');plan.type='button';plan.className='server-plan';
@@ -373,7 +377,7 @@ function drawServers(state,shown){
  $('client-servers').dataset.state=stateName;
  // The rows are rebuilt only when the list they came from changed, so a keystroke in a form or a
  // publish from the updater cannot move the person's focus out of a row.
- const key=JSON.stringify([rows,confirmed(),current.autoJoin]);
+ const key=JSON.stringify([rows,confirmed(),current.autoJoin,current.waking]);
  if(key!==drawn){
   drawn=key;
   $('server-list').replaceChildren(...rows.map(rowNode));

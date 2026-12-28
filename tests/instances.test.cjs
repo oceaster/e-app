@@ -269,3 +269,30 @@ test('delete now posts once and the server is gone, even while the service finis
  assert.deepEqual(await instances.removeNow('cy'),{deleted:true,pending:true});
  assert.ok(calls.every(call=>call.url===ORIGIN+'/v2/accounts/instances/cy/delete-now'&&call.method==='POST'));
 });
+
+// ── waking a sleeping server ──────────────────────────────────────────────────────────────────
+const starting={status:202,body:{state:'starting'}},ready={body:{state:'ready'}};
+const quick={sleep:async()=>{}};
+
+test('a sleeping server is asked for until it is ready, and the person is told once',async()=>{
+ const {instances,calls}=client([starting,starting,{status:503,body:{error:'database_unavailable'}},ready]);
+ let told=0;
+ assert.equal(await instances.awake('cy',{...quick,onWaking:()=>told++}),true);
+ assert.equal(told,1);
+ assert.deepEqual([...new Set(calls.map(call=>call.method+' '+call.url))],['POST '+ORIGIN+'/v2/instances/cy/wake']);
+});
+test('a running server, one we do not host, and an unreachable service are connected to at once',async()=>{
+ for(const answer of [ready,{status:409,body:{error:'not_startable'}},{status:404,body:{message:'Not Found'}},Error('offline')]){
+  const {instances,calls}=client([answer]);let told=0;
+  assert.equal(await instances.awake('cy',{...quick,onWaking:()=>told++}),true);
+  assert.equal(calls.length,1);assert.equal(told,0);
+ }
+});
+test('a wait nobody wants ends, and one that never finishes says so',async()=>{
+ let wanted=true;
+ const left=client([starting,starting]);
+ assert.equal(await left.instances.awake('cy',{current:()=>wanted,sleep:async()=>{wanted=false;}}),false);
+ let clock=0;
+ const slow=client(Array.from({length:200},()=>starting));
+ await assert.rejects(slow.instances.awake('cy',{sleep:async ms=>{clock+=ms;},now:()=>clock}),{code:'wake_timeout'});
+});
