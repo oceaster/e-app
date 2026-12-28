@@ -70,6 +70,7 @@ jobs:
         timeout-minutes: 3
         run: |
           xvfb-run -a npm run test:instances
+          xvfb-run -a npm run test:asleep
           xvfb-run -a npm run test:account-ui
       - if: runner.os == 'Linux'
         run: npm run dist:linux

@@ -1,0 +1,39 @@
+// What an open page says while its server is asleep, drawn over the page so that nothing under it is
+// lost (Owen, 2026-12-28: "a second window opened (this shouldn't happen ever)"). Both apps run this
+// in the page they already show: (state) => Promise of what the person chose, 'wake' or 'back'.
+//   'asleep' waits for them · 'waking' · 'failed' offers it again · '' clears the screen
+(state=>{
+ const ID='easter-asleep';let box=document.getElementById(ID);
+ if(!state){const held=box?.easter.held;box?.close();box?.remove();try{held?.ownerDocument.defaultView.focus();held?.focus({preventScroll:true});}catch{/* It went away. */}return Promise.resolve('');}
+ if(!box){
+  // Where the cursor was, inside the page's own frames too.
+  let held=document.activeElement;
+  try{while(held?.contentDocument?.activeElement)held=held.contentDocument.activeElement;}catch{/* Another site's frame. */}
+  const styles=getComputedStyle(document.documentElement);
+  const color=(names,fallback)=>names.map(name=>styles.getPropertyValue(name).trim()).find(Boolean)||fallback;
+  const make=(tag,css,parent)=>{const node=document.createElement(tag);node.style.cssText=css;parent?.append(node);return node;};
+  box=make('dialog','position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;margin:0;padding:24px;border:0;box-sizing:border-box;overflow:auto;display:grid;place-items:center;font:16px/1.5 system-ui,sans-serif;outline:none');
+  box.id=ID;box.tabIndex=-1;box.setAttribute('aria-labelledby',ID+'-title');
+  box.style.background=color(['--ec-bg','--sf-ground','--bg'],'#0d1f28');box.style.color=color(['--ec-ink','--sf-ink','--text'],'#eef4f2');
+  const inside=make('div','max-width:34ch;text-align:center',box);
+  const title=make('h1','font:400 32px/1.15 Georgia,serif;margin:0 0 12px',inside);title.id=ID+'-title';
+  const words=make('p','margin:0 0 24px',inside);words.setAttribute('role','status');
+  const row=make('div','display:flex;flex-wrap:wrap;gap:10px;justify-content:center',inside);
+  const button=(text,name)=>{const one=make('button','min-height:44px;padding:10px 18px;border:1px solid currentColor;border-radius:10px;background:transparent;color:inherit;font:inherit;font-weight:650;cursor:pointer',row);one.type='button';one.textContent=text;one.name=name;return one;};
+  const wake=button('Wake it up','wake'),back=button('Back to server list','back');
+  box.easter={held,title,words,wake,back,choose:()=>{}};
+  const asked=event=>{if(event.isTrusted&&!wake.disabled&&!back.contains(event.target))box.easter.choose('wake');};
+  // Anywhere on the screen, and any key: somebody typing is back, wherever their hands are.
+  box.addEventListener('click',asked);
+  box.addEventListener('keydown',event=>{if(!['Tab','Shift','Control','Alt','Meta','Escape'].includes(event.key))asked(event);});
+  box.addEventListener('cancel',event=>event.preventDefault());
+  back.addEventListener('click',()=>box.easter.choose('back'));
+  document.body.append(box);box.showModal();box.focus();
+ }
+ const {title,words,wake,back}=box.easter,waking=state==='waking';
+ title.textContent=waking?'Waking up…':'This e-server is asleep';
+ words.textContent={asleep:'Nobody was using it, so it went to sleep to save energy. Click or press a key to wake it. Your page is still here.',
+  waking:'Sorry for the wait. It can take a minute or two to start.',failed:'It did not wake up. Try again in a moment.'}[state];
+ wake.disabled=waking;wake.style.opacity=waking?'.5':'';wake.textContent=state==='failed'?'Try again':'Wake it up';
+ return waking?Promise.resolve(''):new Promise(done=>{box.easter.choose=done;});
+})

@@ -643,16 +643,23 @@ async function wakeServer(origin){
    current:()=>turn===wakeTurn&&!!company?.authorized()&&company.key()===account});
  }finally{if(turn===wakeTurn)publish({waking:''});}
 }
-/** Somebody came back to a window whose server had gone to sleep (desktop/asleep.cjs). They see the
- *  list say it is waking, as for any sleeping server, and then the page they left. */
-async function wakeOpenWindow(){
- const current=win,origin=config.server;
- publish({phase:'setup',view:'servers',title:'Your e-servers.',message:'',error:'',waking:origin});
- setupWindow();
- try{if(!await wakeServer(origin)||win!==current||current.isDestroyed())return;}
- catch(error){publish({error:error.message});return;}
- if(!setup||setup.isDestroyed())return; // they closed the list, which showed the page already
- closeChooser();showWindow(current);void startFeed(current);
+/** The server behind the open window went to sleep and the person is back (desktop/asleep.cjs).
+ *  Everything happens in that window: it is woken, and true means it answers. */
+async function wakeOpenServer(){
+ const origin=config.server;
+ if(!(state.instances.rows||[]).some(row=>row.origin===origin))await refreshInstances();
+ if(!await wakeServer(origin))return false;
+ for(let i=0;i<20;i++){ // the address follows the server by a moment
+  if((await probeServer(origin))?.status===200)return true;
+  await new Promise(done=>setTimeout(done,1500));
+ }
+ return false;
+}
+const asleepScreen=require('node:fs').readFileSync(path.join(__dirname,'asleep-screen.js'),'utf8').trim();
+/** A page that was itself answered "asleep" has nothing under the screen: it is loaded again. */
+function reloadAsleepFrames(window,lost){
+ if(lost.has('main'))return void window.loadURL(config.server.replace(/\/+$/,'')+'/').catch(()=>{});
+ for(const frame of window.webContents.mainFrame.framesInSubtree)if(lost.has(frame.url))frame.reload();
 }
 async function connectTo(value){
  const origin=serverOrigin(value,{development});
@@ -1240,10 +1247,16 @@ async function connect(){
   if(!['GET','HEAD','OPTIONS'].includes(details.method)&&serverRequest(details.url,config.server))requests.add(details.id);
   callback({requestHeaders:headers});
  });
- const asleep=asleepWatch(wakeOpenWindow);
+ const lost=new Set();
+ const asleep=asleepWatch({
+  screen:async state=>current&&!current.isDestroyed()?current.webContents.executeJavaScript(asleepScreen+'('+JSON.stringify(state)+')',true):'',
+  wake:wakeOpenServer,back:changeServer,
+  woken:()=>{if(win!==current||current.isDestroyed())return;reloadAsleepFrames(current,lost);lost.clear();void startFeed(current);}});
  const complete=details=>{
   requests.delete(details.id);
-  if(details.statusCode&&serverRequest(details.url,config.server))asleep.answered(details.statusCode);
+  if(!details.statusCode||!serverRequest(details.url,config.server))return;
+  if(details.statusCode===421&&/Frame$/.test(details.resourceType))lost.add(details.resourceType==='mainFrame'?'main':details.url);
+  asleep.answered(details.statusCode);
  };
  activeSession.webRequest.onCompleted(complete);activeSession.webRequest.onErrorOccurred(complete);
  let voicePermission;
@@ -1368,7 +1381,6 @@ async function connect(){
   const now=Date.now();
   if(win!==current||now-activity<300)return;
   activity=now;
-  if(asleep.touched())return;
   if(shellAttach.isShell(current.webContents.getURL(),config.server)){
    void current.webContents.executeJavaScript("window.dispatchEvent(new Event('easter:session-activity'))").catch(()=>{});
   }
@@ -1410,6 +1422,7 @@ async function connect(){
  current.once('closed',()=>{if(shellCookieListener&&activeSession)activeSession.cookies.removeListener('changed',shellCookieListener);shellCookieListener=null;});
  current.webContents.on('did-finish-load',async()=>{
   if(win!==current)return;
+  asleep.loaded();
   // THE PERMISSION SCREEN COMES BEFORE THE INSTANCE (Owen, 2026-11-06), and only the first time
   // this device meets this e-server.
   if(await permissionScreenNeeded(current))return;

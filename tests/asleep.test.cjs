@@ -2,20 +2,28 @@
 const {test}=require('node:test');const assert=require('node:assert/strict');
 const {asleepWatch}=require('../desktop/asleep.cjs');
 const settle=()=>new Promise(done=>setImmediate(done));
-
-test('a window left open never wakes its server; the person coming back does, once',async()=>{
- let woken=0,finish;const watch=asleepWatch(()=>{woken++;return new Promise(done=>{finish=done;});});
- assert.equal(watch.touched(),false,'an awake server is left alone');
- for(let i=0;i<50;i++)watch.answered(421);
- await settle();assert.equal(woken,0);
- assert.equal(watch.touched(),true);assert.equal(watch.touched(),false,'one wake at a time');
- await settle();assert.equal(woken,1);
- watch.answered(200);finish();await settle();
- assert.equal(watch.touched(),false,'it answers again: nothing to wake');
+function page(wake=async()=>true){
+ const seen=[],all={seen,woken:0,wakes:0,backs:0};
+ all.watch=asleepWatch({screen:state=>{seen.push(state);return ['asleep','failed'].includes(state)?new Promise(done=>{all.choose=done;}):Promise.resolve('');},
+  wake:()=>{all.wakes++;return wake();},back:()=>all.backs++,woken:()=>all.woken++});
+ return all;
+}
+test('the page says it is asleep once, and only the person wakes it',async()=>{
+ const p=page();p.watch.answered(200);p.watch.answered(502);assert.deepEqual(p.seen,[]);
+ for(let i=0;i<50;i++)p.watch.answered(421);
+ await settle();assert.deepEqual(p.seen,['asleep']);assert.equal(p.wakes,0);
+ p.choose('wake');await settle();
+ assert.deepEqual(p.seen,['asleep','waking','']);assert.deepEqual([p.wakes,p.woken,p.watch.asleep()],[1,1,false]);
 });
-test('a wake that fails can be asked for again, and a server error is not sleep',async()=>{
- let woken=0;const watch=asleepWatch(async()=>{woken++;throw Error('no');});
- watch.answered(502);assert.equal(watch.touched(),false);
- watch.answered(421);watch.answered(502);assert.equal(watch.touched(),true);await settle();
- assert.equal(watch.touched(),true);await settle();assert.equal(woken,2);
+test('a wake that fails is offered again; a server woken elsewhere clears the screen',async()=>{
+ const p=page(async()=>{throw Error('no');});p.watch.answered(421);
+ p.choose('wake');await settle();assert.deepEqual(p.seen,['asleep','waking','failed']);
+ p.watch.answered(200);await settle();assert.equal(p.seen.at(-1),'');assert.equal(p.woken,1);
+ p.choose('wake');await settle();assert.equal(p.wakes,1,'an old press does nothing');
+});
+test('the list can be opened without waking it, and a new document gets the screen again',async()=>{
+ const p=page();p.watch.answered(421);p.choose('back');await settle();
+ assert.deepEqual([p.backs,p.wakes],[1,0]);p.watch.loaded();await settle();
+ assert.deepEqual(p.seen,['asleep','asleep','asleep']);
+ p.choose('wake');await settle();assert.equal(p.wakes,1);
 });
