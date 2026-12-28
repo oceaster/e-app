@@ -768,3 +768,6 @@ body:not([data-navigation-style="list"]) #nav-home [data-list-icon] { display: n
 
 /* The top bar's call shortcut, disabled with its reason when nothing of theirs can ring. */
 #shell-call:disabled { opacity: .4; cursor: default; }
+
+/* The page area and headings hold the focus for a screen reader; only things you can press show a ring. */
+[tabindex="-1"]:focus, [tabindex="-1"]:focus-visible { outline: none; }

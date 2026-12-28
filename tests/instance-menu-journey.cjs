@@ -375,6 +375,16 @@ async function main() {
   await push({ ...BASE, view: 'servers', paying: false });
   assert.equal(await run("document.querySelector('#payment').hidden"), true);
 
+  // It said so in a toast: floating, on screen, and gone by itself.
+  await pause(500);
+  if (process.env.TOAST_SHOT) fs.writeFileSync(process.env.TOAST_SHOT, (await win.webContents.capturePage()).toPNG());
+  const toast = await run(`(() => { const t = document.querySelector('.toast'), box = t.getBoundingClientRect(), s = getComputedStyle(t); return [s.position, s.opacity, box.left >= 0 && box.right <= innerWidth && box.bottom <= innerHeight]; })()`);
+  assert.deepEqual(toast, ['fixed', '1', true]);
+  await pause(6500);
+  assert.equal(await run("getComputedStyle(document.querySelector('.toast')).opacity"), '0', 'the toast leaves by itself');
+  // The list holding the focus draws no box around the page.
+  assert.equal(await run("(() => { const list = document.querySelector('#client-servers'); list.focus({ focusVisible: true }); return [document.activeElement === list, getComputedStyle(list).outlineStyle].join(); })()"), 'true,none');
+
   // ── create: a full page, the service's plans, and one request that names all three fields ───
   await push({ ...BASE, view: 'servers', plans: PLANS });
   await run(`document.getElementById('instance-create').click()`);

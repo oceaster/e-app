@@ -203,7 +203,16 @@ function since(at){
 function hostOf(origin){try{return new URL(origin).host}catch{return String(origin||'')}}
 // What changed, said once, politely: the rows are rebuilt on a list change and a screen reader
 // has no way to notice that on its own.
-function say(sentence){$('servers-status').textContent=sentence||'';}
+// A TOAST (Owen, 2026-12-28): what just happened, floating for a few seconds, then gone. Longer
+// sentences stay longer, and it waits while the pointer is on it. Problems are not toasts: they stay.
+let toastTimer=0;
+function say(sentence){
+ const toast=$('servers-status');clearTimeout(toastTimer);
+ if(!sentence){delete toast.dataset.shown;return;}
+ toast.textContent=sentence;toast.dataset.shown='true';
+ const leave=()=>{clearTimeout(toastTimer);toastTimer=setTimeout(()=>{delete toast.dataset.shown;},3500+sentence.length*40);};
+ toast.onpointerenter=()=>clearTimeout(toastTimer);toast.onpointerleave=leave;leave();
+}
 function hostnameOf(origin){try{return new URL(origin).hostname.toLowerCase()}catch{return String(origin||'').toLowerCase()}}
 function mergeRows(state){
  return (state.instances?.rows||[]).map(instance=>({instance,origin:instance.origin||''}));

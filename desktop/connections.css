@@ -179,8 +179,6 @@ body.server-workspace > .account-main {
 .servers-ghosts span { height: 190px; border: 1px solid var(--ec-line); border-radius: 12px; background: var(--ec-panel); animation: servers-ghost 1.6s ease-in-out infinite alternate; }
 @keyframes servers-ghost { from { opacity: .75; } to { opacity: .35; } }
 @media (prefers-reduced-motion: reduce) { .servers-ghosts span { animation: none; } }
-#servers-status { margin-bottom: 12px; }
-#servers-status:empty { display: none; }
 #servers-error:not(:first-child) { margin-top: 16px; }
 .client-servers .company-signin,.delete-review { max-width: 760px; }
 .client-servers form,.workspace-fields,.client-field,.delete-review {
