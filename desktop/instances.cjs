@@ -111,6 +111,7 @@ function instance(row){
   ownerName:text(row.ownerName),
   rank:role==='owner'?'owner':row.rank==='admin'?'admin':'user',
   development:row.development===true,
+  badge:typeof row.badge==='string'?row.badge.slice(0,60):'',
   inviteId:text(row.inviteId),
   usage:row.usage||{},
   state:text(row.state)||'active',

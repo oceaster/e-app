@@ -266,8 +266,9 @@ function rowNode(entry){
  const badges=detail(choose,'server-badges','');
  if(pending)detail(badges,'server-role','Invitation pending');
  else{
-  const plan=detail(badges,'server-role server-tier',inst.plan?.name||'Plan unavailable');
-  if(inst.development){plan.dataset.development='true';detail(badges,'server-role','Development server');}
+  // One of our own internal servers says so instead of naming a plan.
+  const tier=detail(badges,'server-role server-tier',inst.badge||inst.plan?.name||'Plan unavailable');
+  if(inst.badge)tier.dataset.internal='true';
   if(!inst.owned)detail(badges,'server-role',inst.rank==='admin'?'Admin':'User');
  }
  detail(choose,'server-owner','Owner · '+(inst.ownerName||'Unavailable')+(inst.owned?' (you)':''));

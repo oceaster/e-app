@@ -56,7 +56,7 @@ const INSTANCES = [
   },
   {
     id: 'easter-server', displayName: 'Easter Local', domain: 'local.example', origin: 'https://local.example',
-    role: 'owner', owned: true, ownerName: 'Owen Easter', rank: 'owner', development: true, usage: USAGE, state: 'active',
+    role: 'owner', owned: true, ownerName: 'Owen Easter', rank: 'owner', development: true, badge: 'Internal Development Server', usage: USAGE, state: 'active',
     plan: { key: 'development', name: 'Easter Development' },
     billing: { status: 'pending', cancelAtPeriodEnd: false, currentPeriodEnd: null },
     deletion: { scheduledFor: null },
@@ -200,8 +200,8 @@ async function main() {
     { name: 'Studio', domain: 'studio.instance.easter.company', badges: ['Professional'], owner: 'Owner · Owen Easter (you)', meters, actions: ['Plan', 'Payment method', 'Delete'], connect: true },
     { name: 'Workshop', domain: 'workshop.instance.easter.company', badges: ['Personal', 'Admin'], owner: 'Owner · Ada', meters: unread, actions: ['Leave'], connect: true },
     { name: 'Legacy', domain: 'No domain yet', badges: ['Plan unavailable', 'User'], owner: 'Owner · Ada', meters: unread, actions: ['Leave'], connect: true },
-    // THE DEVELOPMENT SERVER has its own badges and neither Plan nor Delete.
-    { name: 'Easter Local', domain: 'local.example', badges: ['Easter Development', 'Development server'], owner: 'Owner · Owen Easter (you)', meters, actions: [], connect: true },
+    // THE DEVELOPMENT SERVER has its own badge and neither Plan nor Delete.
+    { name: 'Easter Local', domain: 'local.example', badges: ['Internal Development Server'], owner: 'Owner · Owen Easter (you)', meters, actions: [], connect: true },
     { name: 'Guild', domain: '', badges: ['Invitation pending'], owner: 'Owner · Ada', meters: [], actions: ['Accept', 'Decline'], connect: false },
   ]);
   assert.equal(await run(`document.querySelectorAll('#server-list .server-row')[3].querySelector('.server-connect').disabled`), true, 'Connect is disabled when there is nowhere to go');

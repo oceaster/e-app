@@ -110,7 +110,7 @@ body.server-workspace > .account-main {
 }
 .server-badges { display:flex; gap:6px; flex-wrap:wrap; }
 .server-tier { color:var(--ec-accent-action); background:var(--ec-accent-wash); }
-.server-tier[data-development] { background:#432f71; color:#f5eaff; border-color:#8665bd; }
+.server-tier[data-internal] { background:#432f71; color:#f5eaff; border-color:#8665bd; }
 .server-owner { font-size:14px; overflow-wrap:anywhere; margin:4px 0; }
 .server-meter { display:flex; flex-wrap:wrap; gap:5px; justify-content:space-between; width:100%; font-size:13px; margin-top:6px; }
 .server-meter-value { font-variant-numeric:tabular-nums; }
