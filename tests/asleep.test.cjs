@@ -4,7 +4,7 @@ const {asleepWatch}=require('../desktop/asleep.cjs');
 const settle=()=>new Promise(done=>setImmediate(done));
 function page(wake=async()=>true){
  const seen=[],all={seen,woken:0,wakes:0,backs:0};
- all.watch=asleepWatch({screen:state=>{seen.push(state);return ['asleep','failed'].includes(state)?new Promise(done=>{all.choose=done;}):Promise.resolve('');},
+ all.watch=asleepWatch({screen:state=>{seen.push(state);return state?new Promise(done=>{all.choose=done;}):Promise.resolve('');},
   wake:()=>{all.wakes++;return wake();},back:()=>all.backs++,woken:()=>all.woken++});
  return all;
 }
@@ -26,4 +26,10 @@ test('the list can be opened without waking it, and a new document gets the scre
  assert.deepEqual([p.backs,p.wakes],[1,0]);p.watch.loaded();await settle();
  assert.deepEqual(p.seen,['asleep','asleep','asleep']);
  p.choose('wake');await settle();assert.equal(p.wakes,1);
+});
+test('the list can be opened while it wakes, and the wake goes on',async()=>{
+ let up;const p=page(()=>new Promise(done=>{up=done;}));p.watch.answered(421);
+ p.choose('wake');await settle();p.choose('back');await settle();
+ assert.deepEqual([p.backs,p.wakes,p.watch.asleep()],[1,1,true]);
+ up(true);await settle();assert.equal(p.watch.asleep(),false);
 });

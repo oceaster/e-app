@@ -145,6 +145,8 @@ async function main() {
   const waking = await run(`({ busy: ${rowOf('cy')}.getAttribute('aria-busy'), off: ${rowOf('cy')}.disabled,
     words: ${cardOf('cy')}.textContent, other: ${rowOf('workshop')}.disabled, wide: document.documentElement.scrollWidth <= innerWidth })`);
   assert.ok(waking.words.includes('Waking up…') && waking.words.includes('Sorry for the wait.'), waking.words);
+  const barAt = () => run(`${cardOf('cy')}.querySelector('progress[aria-label="Waking up"]').value`);
+  const first = await barAt(); await pause(900); assert.ok(await barAt() > first, 'the waking bar moves');
   assert.deepEqual([waking.busy, waking.off, waking.other, waking.wide], ['true', true, false, true]);
   if (process.env.WAKING_SHOT) {
     await run(`${rowOf('cy')}.scrollIntoView({ block: 'center' })`); await pause(300);

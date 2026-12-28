@@ -4,6 +4,7 @@
 //   'asleep' waits for them · 'waking' · 'failed' offers it again · '' clears the screen
 (state=>{
  const ID='easter-asleep';let box=document.getElementById(ID);
+ clearInterval(box?.easter.timer);
  if(!state){const held=box?.easter.held;box?.close();box?.remove();try{held?.ownerDocument.defaultView.focus();held?.focus({preventScroll:true});}catch{/* It went away. */}return Promise.resolve('');}
  if(!box){
   // Where the cursor was, inside the page's own frames too.
@@ -18,10 +19,16 @@
   const inside=make('div','max-width:34ch;text-align:center',box);
   const title=make('h1','font:400 32px/1.15 Georgia,serif;margin:0 0 12px',inside);title.id=ID+'-title';
   const words=make('p','margin:0 0 24px',inside);words.setAttribute('role','status');
+  // Nobody can say how far a waking server is. Most take about WAKE seconds, so the bar gets most of
+  // the way in that time, then only creeps: it never stands full while the person still waits.
+  const track=make('div','height:6px;margin:0 auto 24px;max-width:260px;border-radius:3px;overflow:hidden;background:rgba(127,127,127,.3)',inside);
+  track.setAttribute('role','progressbar');track.setAttribute('aria-label','Waking up');
+  const bar=make('div','height:100%;width:0;border-radius:3px;transition:width .5s linear',track);
+  bar.style.background=color(['--ec-accent-action','--sf-accent','--accent'],'#dfb563');
   const row=make('div','display:flex;flex-wrap:wrap;gap:10px;justify-content:center',inside);
   const button=(text,name)=>{const one=make('button','min-height:44px;padding:10px 18px;border:1px solid currentColor;border-radius:10px;background:transparent;color:inherit;font:inherit;font-weight:650;cursor:pointer',row);one.type='button';one.textContent=text;one.name=name;return one;};
   const wake=button('Wake it up','wake'),back=button('Back to server list','back');
-  box.easter={held,title,words,wake,back,choose:()=>{}};
+  box.easter={held,track,bar,title,words,wake,back,choose:()=>{}};
   const asked=event=>{if(event.isTrusted&&!wake.disabled&&!back.contains(event.target))box.easter.choose('wake');};
   // Anywhere on the screen, and any key: somebody typing is back, wherever their hands are.
   box.addEventListener('click',asked);
@@ -33,7 +40,12 @@
  const {title,words,wake,back}=box.easter,waking=state==='waking';
  title.textContent=waking?'Waking up…':'This e-server is asleep';
  words.textContent={asleep:'Nobody was using it, so it went to sleep to save energy. Click or press a key to wake it. Your page is still here.',
-  waking:'Sorry for the wait. It can take a minute or two to start.',failed:'It did not wake up. Try again in a moment.'}[state];
+  waking:'Sorry for the wait. It usually takes less than a minute.',failed:'It did not wake up. Try again in a moment.'}[state];
+ const {track,bar}=box.easter;track.style.display=waking?'':'none';
+ if(waking){
+  const WAKE=25,from=Date.now();bar.style.width='0';
+  box.easter.timer=setInterval(()=>{const t=(Date.now()-from)/1000/WAKE;bar.style.width=(t<1?85*t:85+13*(1-Math.exp(1-t)))+'%';},250);
+ }
  wake.disabled=waking;wake.style.opacity=waking?'.5':'';wake.textContent=state==='failed'?'Try again':'Wake it up';
- return waking?Promise.resolve(''):new Promise(done=>{box.easter.choose=done;});
+ return new Promise(done=>{box.easter.choose=done;});
 })

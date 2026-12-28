@@ -31,7 +31,7 @@ const PLANS_PATH='/v2/accounts/instance-plans';
 const READ_TIMEOUT_MS=10000;
 const WRITE_TIMEOUT_MS=15000;
 // Waking a sleeping server: how often to ask, and when to stop. A cold start is a machine booting.
-const WAKE_POLL_MS=3000,WAKE_LIMIT_MS=5*60*1000;
+const WAKE_POLL_MS=1500,WAKE_LIMIT_MS=5*60*1000;
 const MAX_DISPLAY_NAME=80;
 const MAX_DOMAIN=253;
 

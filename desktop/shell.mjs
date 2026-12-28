@@ -220,6 +220,15 @@ function mergeRows(state){
 function detail(parent,style,text){
  const node=document.createElement('span');node.className=style;node.textContent=text;parent.append(node);return node;
 }
+// An estimate, as on the sleeping screen (asleep-screen.js): most of the way in a usual wake, then
+// it only creeps. The list is redrawn while it waits, so the start is remembered here.
+let wakeOrigin='',wakeFrom=0,wakeTimer=null;
+function wakingBar(parent,origin){
+ if(wakeOrigin!==origin){wakeOrigin=origin;wakeFrom=Date.now();}
+ const bar=document.createElement('progress');bar.max=100;bar.setAttribute('aria-label','Waking up');parent.append(bar);
+ const step=()=>{const t=(Date.now()-wakeFrom)/25000;bar.value=t<1?85*t:85+13*(1-Math.exp(1-t));if(!bar.isConnected&&Date.now()-wakeFrom>1000)clearInterval(wakeTimer);};
+ clearInterval(wakeTimer);wakeTimer=setInterval(step,250);step();
+}
 function meter(parent,label,used,total,format){
  const line=detail(parent,'server-meter','');
  const value=n=>Number.isFinite(n)?format(n):'—';
@@ -311,7 +320,8 @@ function rowNode(entry){
  connect.textContent=(switchedOff(inst)?'Switched off':!entry.origin?'Address unavailable':current.waking===entry.origin?'Waking up…':'Connect');
  if(entry.origin&&current.waking===entry.origin){
   connect.setAttribute('aria-busy','true');connect.removeAttribute('aria-label');
-  detail(info,'server-billing','Sorry for the wait. This e-server was asleep to save energy. It can take a minute or two to start.');
+  detail(info,'server-billing','Sorry for the wait. This e-server was asleep to save energy. It usually takes less than a minute.');
+  wakingBar(detail(info,'server-meter',''),entry.origin);
  }
  if(entry.origin&&!switchedOff(inst)&&current.waking!==entry.origin)connect.onclick=()=>action(()=>bridge.connect(entry.origin));
  else{connect.disabled=true;connect.removeAttribute('aria-label');}
@@ -390,6 +400,7 @@ function drawServers(state,shown){
  $('client-servers').dataset.state=stateName;
  // The rows are rebuilt only when the list they came from changed, so a keystroke in a form or a
  // publish from the updater cannot move the person's focus out of a row.
+ if(!current.waking)wakeOrigin='';
  const key=JSON.stringify([rows,confirmed(),current.autoJoin,current.waking]);
  if(key!==drawn){
   drawn=key;
