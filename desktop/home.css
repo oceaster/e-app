@@ -31,6 +31,12 @@
   .home-tile:is([data-home-destination="agents"], [data-home-destination="pages"],
     [data-home-destination="security"]) { grid-column: span 2; }
 }
+/* An entry this person may not open is left out, and Security takes its room, so the rows stay full. */
+.home-tile[hidden], .sf-drawer-links a[hidden] { display: none; }
+.home-tiles[data-closed~="events"] .home-tile[data-home-destination="security"] { grid-column: span 2; }
+@media (min-width: 900px) {
+  .home-tiles[data-closed~="events"] .home-tile[data-home-destination="security"] { grid-column: span 3; }
+}
 .home-tile[data-home-destination="agents"] {
   border-color: color-mix(in srgb, var(--ec-accent-action) 45%, var(--ec-line));
   background: linear-gradient(120deg, var(--ec-panel) 30%, color-mix(in srgb, var(--ec-accent) 24%, var(--ec-panel)));

@@ -53,4 +53,15 @@ if(menu)TILES.forEach(function(tile){
  link.textContent=tile[1];
  menu.append(link);
 });
+/* What this person may not open is left out (Owen, 2026-12-29), on top of the server refusing it.
+   The server's own `/` names it on the page; the chrome asks (chrome-host.js refreshNavigation). */
+window.easterCloseNavigation=function(closed){
+ nav.dataset.closed=closed.join(" ");
+ document.querySelectorAll("[data-home-destination],[data-menu-destination]").forEach(function(link){
+  link.hidden=closed.includes(link.dataset.homeDestination||link.dataset.menuDestination);
+ });
+ var system=nav.querySelector('[data-home-destination="system"] .home-tile-words span');
+ system.textContent=closed.includes("system-settings")?"Status and hardware":"Status, Settings, Permissions and Billing";
+};
+if(nav.dataset.closed)window.easterCloseNavigation(nav.dataset.closed.split(" "));
 })();

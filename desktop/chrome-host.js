@@ -291,7 +291,7 @@ async function openLastApp(){
  if(!byKey(route))route=kept(LAST_APP);
  /* Something was opened while the app was answering. */
  if(pending||active&&!active.node.hidden)return;
- navigate(byKey(route)?route:"agents",{source:"last"});
+ navigate(byKey(route)&&!closedApps.includes(route)?route:"agents",{source:"last"});
 }
 function setNavigationStyle(value){
  navigationStyle=value==="list"?"list":"grid";
@@ -310,6 +310,21 @@ function setNavigationStyle(value){
  }
  paintInstanceLabels();
  if(list&&!home.hidden&&!pending)void openLastApp();
+}
+/* The sub-apps this person may not open, from the server's own rule. The last answer is kept, so
+   nothing appears and then goes away; a server from before the question leaves everything listed. */
+var CLOSED="easter.closed-navigation",closedApps=(kept(CLOSED)||"").split(" ").filter(Boolean);
+window.easterCloseNavigation(closedApps);
+async function refreshNavigation(){
+ try{
+  var response=await fetch("/api/me/navigation",{credentials:"same-origin",cache:"no-store",signal:AbortSignal.timeout(2500)});
+  if(!response.ok)return;
+  var answer=await response.json();
+  if(!Array.isArray(answer.closed))return;
+  closedApps=answer.closed.map(String);
+  kept(CLOSED,closedApps.join(" "));
+  window.easterCloseNavigation(closedApps);
+ }catch(error){/* Asked again when the window is next looked at. */}
 }
 async function refreshNavigationStyle(){
  var request=++navigationRead;
@@ -330,6 +345,7 @@ function navigationSaved(event){
 touchDevice.addEventListener("change",function(){setNavigationStyle(navigationChoice(navigationChoices));});
 document.addEventListener("easter:settings-saved",navigationSaved);
 window.addEventListener("focus",refreshNavigationStyle);
+window.addEventListener("focus",refreshNavigation);
 function backFromListApp(){
  if(active?.mobile?.view==="detail")mobileCommand(active,"back");
  else openNavigation();
@@ -1491,7 +1507,7 @@ function openSurface(surface){
 async function firstDestination(){
  /* Known from last time, so a list opens its app at once instead of after the account answers. */
  if(kept(STYLE)==="list")setNavigationStyle("list");
- var preference=refreshNavigationStyle();
+ var preference=Promise.all([refreshNavigationStyle(),refreshNavigation()]);
  if(byKey(ASKED)){navigate(ASKED,{source:"chrome"});return;}
  if(navigationStyle!=="list")await preference;
  if(navigationStyle==="list"){
