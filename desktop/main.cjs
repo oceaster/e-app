@@ -1752,6 +1752,13 @@ ipcMain.handle('client:back-to-servers',async event=>{
  ipcMain.handle('client:external',(event,value)=>{remote(event);return openExternal(value);});
  ipcMain.handle('client:embedded-video-playing',hasPlayingEmbeddedVideo);
  // This computer's own name (its hostname), for Media's list of the person's devices playing.
+ // One record for this client whatever server it is on, in settings.json: a server's own storage is
+ // cleared by a major update, and is not kept at all where this computer has no keyring.
+ ipcMain.handle('client:last-app',async(event,route)=>{
+  if(!chromeFrame(event))throw Error('This action is only available in e-server.');
+  if(/^[a-z]{1,24}$/.test(String(route||''))&&route!==config.lastApp){config.lastApp=route;await save();}
+  return config.lastApp||'';
+ });
  ipcMain.handle('client:device-name',event=>{if(!chromeFrame(event))throw Error('This action is only available in e-server.');return {name:label(),type:'computer'};});
  // CALL HELP (Owen, 2026-12-22: "assume users are dumb and need simple beautiful prompts"). When a
  // call cannot open the camera or microphone the call window asks why, opens the one Settings page

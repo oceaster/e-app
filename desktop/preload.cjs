@@ -239,6 +239,8 @@ if(location.protocol==='file:'||chromeDocument){
   settings:()=>window.postMessage({type:'e-app:chrome-row',surface:'settings'},'*'),
   hasPlayingEmbeddedVideo:()=>ipcRenderer.invoke('client:embedded-video-playing'),
   deviceName:()=>ipcRenderer.invoke('client:device-name'),
+  // The sub-app this client last had open: given one, it is kept; either way the answer is the record.
+  lastApp:route=>ipcRenderer.invoke('client:last-app',String(route||'')),
   mediaHelp:()=>ipcRenderer.invoke('client:media-help'),mediaSettings:kind=>ipcRenderer.invoke('client:media-settings',String(kind||'')),mediaRetry:()=>ipcRenderer.invoke('client:media-retry'),
   signOut:()=>ipcRenderer.invoke('company:signout')
  });

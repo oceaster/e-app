@@ -225,8 +225,39 @@ function openNavigation(){
   homeLink.setAttribute("aria-expanded","true");
  }else showHome();
 }
+/* WITH THE LIST THERE IS NO HOME SCREEN (Owen, 2026-12-28): the window opens on the sub-app this
+   client last had open, or Agents when there is no record. The record is the client's own, one for
+   every server, kept in the app's settings (desktop/main.cjs, MainActivity.java) so it outlives
+   exits, restarts and updates. A browser, or an app from before it, keeps it in the page's storage. */
+var LAST_APP="easter.last-app",STYLE="easter.navigation-style",remembered=null,menuFromBack=false,openedByStart=false;
+function kept(key,value){
+ try{if(value===undefined)return localStorage.getItem(key);localStorage.setItem(key,value);}
+ catch(error){/* No storage here: the app's own record is the one that counts. */}
+ return null;
+}
+async function clientRecord(route){
+ try{
+  if(/EasterAndroid\//.test(navigator.userAgent))return window.prompt("easter-android",JSON.stringify({action:"lastApp",save:route||""}));
+  if(window.eServerChrome?.lastApp)return await window.eServerChrome.lastApp(route||"");
+ }catch(error){/* an older app */}
+ return null;
+}
+function rememberApp(route){
+ if(route===remembered||!byKey(route))return;
+ remembered=route;
+ kept(LAST_APP,route);
+ void clientRecord(route);
+}
+async function openLastApp(){
+ var route=await clientRecord();
+ if(!byKey(route))route=kept(LAST_APP);
+ /* Something was opened while the app was answering. */
+ if(pending||active&&!active.node.hidden)return;
+ navigate(byKey(route)?route:"agents",{source:"last"});
+}
 function setNavigationStyle(value){
  navigationStyle=value==="list"?"list":"grid";
+ kept(STYLE,navigationStyle);
  var list=navigationStyle==="list";
  document.body.dataset.navigationStyle=navigationStyle;
  if(list){
@@ -240,6 +271,7 @@ function setNavigationStyle(value){
   if(!home.hidden)homeLink.setAttribute("aria-current","page");
  }
  paintInstanceLabels();
+ if(list&&!home.hidden&&!pending)void openLastApp();
 }
 async function refreshNavigationStyle(){
  var request=++navigationRead;
@@ -262,10 +294,7 @@ document.addEventListener("easter:settings-saved",navigationSaved);
 window.addEventListener("focus",refreshNavigationStyle);
 function backFromListApp(){
  if(active?.mobile?.view==="detail")mobileCommand(active,"back");
- else{
-  showHome();
-  if(navigationStyle==="list")openNavigation();
- }
+ else openNavigation();
 }
 backHome.addEventListener("click",function(){
  if(mobileListView())backFromListApp();
@@ -277,6 +306,7 @@ navigationMenu.addEventListener("click",function(event){
  if(event.target===navigationMenu&&event.clientX<navigationMenu.getBoundingClientRect().left)navigationMenu.close();
 });
 navigationMenu.addEventListener("close",function(){
+ menuFromBack=false;
  if(navigationStyle==="list")homeLink.setAttribute("aria-expanded","false");
 });
 railButton.addEventListener("click",function(){mobileCommand(active,"rail");});
@@ -287,14 +317,23 @@ callButton.addEventListener("click",function(){
 toolbar.addEventListener("keydown",function(event){if(event.key==="Escape")mobileCommand(active,"close");});
 window.eServerMobileBack=function(){
  if(!phone.matches)return null;
- if(navigationMenu.open){navigationMenu.close();return "handled";}
+ /* Back out of an app opens the menu, and Back again leaves for the server list. A menu the person
+    opened themselves only closes. */
+ if(navigationMenu.open){
+  var leaving=menuFromBack;
+  navigationMenu.close();
+  return leaving?"chooser":"handled";
+ }
+ if(navigationStyle==="list"){
+  if(mobileListView())backFromListApp();
+  else openNavigation();
+  menuFromBack=navigationMenu.open;
+  return "handled";
+ }
  if(!home.hidden&&!pending)return "chooser";
  else if(!home.hidden)showHome();
  else if(mobileListView())backFromListApp();
- else{
-  showHome();
-  if(navigationStyle==="list")openNavigation();
- }
+ else showHome();
  return "handled";
 };
 phone.addEventListener("change",function(){
@@ -519,8 +558,9 @@ function paintInstanceLabels(){
  homeLink.title=homeName;
  var list=mobileListView();
  var backLabel=list&&active?.mobile?.view==="detail"?"Back to "+mobileView.label+" list":
-  !list&&navigationStyle==="list"?"Open "+menuName:term==="Server"?"Back to e-server home":"Back to "+term+" home";
+  navigationStyle==="list"?"Open "+menuName:term==="Server"?"Back to e-server home":"Back to "+term+" home";
  backHome.setAttribute("aria-label",backLabel);
+ backHome.toggleAttribute("data-opens-menu",navigationStyle==="list"&&!(list&&active?.mobile?.view==="detail"));
 }
 
 var terminologyRead=0;
@@ -582,6 +622,7 @@ function show(entry,route,source,title,storageFragment){
  frame=entry.node;
  entry.route=route;
  entry.mobile=null;
+ rememberApp(route);
  frame.id="shell-frame";
  frame.classList.remove("sf-staging");
  frame.hidden=false;
@@ -613,9 +654,11 @@ function show(entry,route,source,title,storageFragment){
 }
 
 function fail(route,statusCode,timedOut){
- var storageFragment=pending?.storageFragment;
+ var storageFragment=pending?.storageFragment,source=pending?.source;
  stopPending();
  setLoading(false);
+ /* The last app is no longer this person's to open: start on Agents, not on a refusal. */
+ if(source==="last"&&route!=="agents"&&(statusCode===403||statusCode===404)){navigate("agents");return;}
  lastRoute=route;
  if(statusCode===401){
   for(var entry of resident.values())entry.node.remove();
@@ -763,6 +806,7 @@ function navigate(route,options){
  stopPending();
  cancelSurfaceAnimation();
  var source=options.source||"chrome";
+ openedByStart=source==="last";
  var storageFragment=options.storageFragment;
  markOpeningTile(options.tile||null);
  var cached=resident.get(cacheKey(route));
@@ -1401,13 +1445,18 @@ function openSurface(surface){
    frames. The wait pane is already in the markup; the frame is asked for a tick later, and
    from then on the page's load state is the instance page's own. */
 async function firstDestination(){
+ /* Known from last time, so a list opens its app at once instead of after the account answers. */
+ if(kept(STYLE)==="list")setNavigationStyle("list");
  var preference=refreshNavigationStyle();
- if(byKey(ASKED))navigate(ASKED,{source:"chrome"});
- else{
+ if(byKey(ASKED)){navigate(ASKED,{source:"chrome"});return;}
+ if(navigationStyle!=="list")await preference;
+ if(navigationStyle==="list"){
+  await openLastApp();
   await preference;
-  showHome();
-  if(navigationStyle==="list")openNavigation();
+  /* Changed to the grid on another device since: home after all, unless something was opened. */
+  if(navigationStyle==="list"||!openedByStart)return;
  }
+ showHome();
 }
 if(document.readyState==="complete"){setTimeout(firstDestination,0);}
 else{window.addEventListener("load",firstDestination,{once:true});}

@@ -612,7 +612,9 @@ html[data-easter-theme="light"] .shell-frame {
 
 body[data-navigation-style="list"] #shell-home-apps,
 body[data-navigation-style="list"] #nav-home [data-grid-icon],
-body:not([data-navigation-style="list"]) #nav-home [data-list-icon] { display: none; }
+body:not([data-navigation-style="list"]) #nav-home [data-list-icon],
+#shell-back-home[data-opens-menu] [data-back-icon],
+#shell-back-home:not([data-opens-menu]) [data-menu-icon] { display: none; }
 
 .sf-view-toolbar { display: none; }
 
