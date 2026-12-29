@@ -112,38 +112,37 @@ test('the plan list is formatted from the service, key and all',async()=>{
  assert.equal(answer.plans[0].monthlyPence,1299);
 });
 
-test('create names a display name, a domain and a plan, and answers the Checkout URL',async()=>{
+test('create sends a display name and a plan, never an address, and answers the Checkout URL',async()=>{
  const {instances,calls}=client([{status:201,body:{instance:ROW,checkout:{url:'https://checkout.stripe.com/c/pay/cs_test_1',sessionId:'cs_test_1'}}}]);
- const answer=await instances.create({displayName:'  Cy  ',domain:' CY.Instance.Easter.Company ',plan:'family'});
+ const answer=await instances.create({displayName:'  Cy  ',domain:'typed.example',plan:'family'});
  assert.equal(calls[0].url,ORIGIN+'/v2/accounts/instances');
  assert.equal(calls[0].method,'POST');
- assert.deepEqual(calls[0].body,{displayName:'Cy',domain:'cy.instance.easter.company',plan:'family'});
+ assert.deepEqual(calls[0].body,{displayName:'Cy',plan:'family'});
  assert.equal(answer.checkout,'https://checkout.stripe.com/c/pay/cs_test_1');
  assert.equal(answer.instance.id,'cy');
 });
 
 test('create passes on the service\'s no-email warning, and answers none when there is none',async()=>{
  const warned=client([{status:201,body:{instance:ROW,checkout:{url:'https://checkout.stripe.com/c/pay/cs_test_2',sessionId:'cs_test_2',warning:'Add an email.'}}}]);
- assert.equal((await warned.instances.create({displayName:'Cy',domain:'cy.instance.easter.company',plan:'family'})).warning,'Add an email.');
+ assert.equal((await warned.instances.create({displayName:'Cy',plan:'family'})).warning,'Add an email.');
  const quiet=client([{status:201,body:{instance:ROW,checkout:{url:'https://checkout.stripe.com/c/pay/cs_test_3',sessionId:'cs_test_3'}}}]);
- assert.equal((await quiet.instances.create({displayName:'Cy',domain:'cy.instance.easter.company',plan:'family'})).warning,null);
+ assert.equal((await quiet.instances.create({displayName:'Cy',plan:'family'})).warning,null);
 });
 
-test('create checks the fields before a round trip, and never invents a domain',async()=>{
+test('create checks the fields before a round trip',async()=>{
  const {instances,calls}=client([]);
- await assert.rejects(()=>instances.create({displayName:'',domain:'cy.example',plan:'family'}),e=>e.code==='invalid_display_name');
- await assert.rejects(()=>instances.create({displayName:'x'.repeat(MAX_DISPLAY_NAME+1),domain:'cy.example',plan:'family'}),e=>e.code==='invalid_display_name');
- await assert.rejects(()=>instances.create({displayName:'Cy',domain:'',plan:'family'}),e=>e.code==='invalid_domain');
+ await assert.rejects(()=>instances.create({displayName:'',plan:'family'}),e=>e.code==='invalid_display_name');
+ await assert.rejects(()=>instances.create({displayName:'x'.repeat(MAX_DISPLAY_NAME+1),plan:'family'}),e=>e.code==='invalid_display_name');
  assert.equal(calls.length,0);
  assert.equal(originOf('Cy.Example.Test'),'https://cy.example.test');
 });
 
 test('a refusal code and the service sentence travel out unchanged',async()=>{
- const {instances}=client([{status:409,body:{error:'domain_taken',message:'That domain is already in use by another instance.'}}]);
- await assert.rejects(()=>instances.create({displayName:'Cy',domain:'cy.example',plan:'family'}),error=>{
-  assert.equal(error.code,'domain_taken');
+ const {instances}=client([{status:409,body:{error:'instance_exists',message:'Taken.'}}]);
+ await assert.rejects(()=>instances.create({displayName:'Cy',plan:'family'}),error=>{
+  assert.equal(error.code,'instance_exists');
   assert.equal(error.status,409);
-  assert.equal(error.message,MESSAGES.domain_taken);
+  assert.equal(error.message,MESSAGES.instance_exists);
   return true;
  });
 });

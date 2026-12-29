@@ -412,8 +412,8 @@ async function pay(address){
  try{return await openPayment(window,address);}
  finally{publish({paying:false});await refreshInstances();}
 }
-async function createInstance({displayName,domain,plan}={}){
- const answer=await instancesClient().create({displayName,domain,plan});
+async function createInstance({displayName,plan}={}){
+ const answer=await instancesClient().create({displayName,plan});
  await refreshInstances();
  // The instance exists as `pending` until Stripe's webhook confirms the payment, which is what the
  // list will show on the next read.
@@ -1652,7 +1652,7 @@ ipcMain.handle('client:back-to-servers',async event=>{
   const copy={
    servers:['Your e-servers.','Choose an e-server to connect to. Or create your own.'],
    add:['Add an e-server.','Type the HTTPS address of an e-server you can reach.'],
-   create:['Create a new e-server.','Choose a display name, a domain and a plan. The plan is paid through Stripe.'],
+   create:['Create a new e-server.','Choose a display name and a plan. The plan is paid through Stripe.'],
    delete:['Delete your e-server.','Review what happens before confirming.'],
    nodes:['This desktop.','The e-servers this desktop runs Dexter for.'],
    'change-plan':['Change plan.','Choose the plan this instance should use.']}[value];

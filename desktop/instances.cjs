@@ -23,7 +23,6 @@
 // THE TOKEN NEVER COMES NEAR THE RENDERER. `credential()` is read per call by the main process and
 // is the only thing that leaves this module's bearer header; the page names an instance, a name or
 // a plan and never sees the Company session or the accounts origin.
-const {serverOrigin}=require('./security.cjs');
 
 const INSTANCES_PATH='/v2/accounts/instances';
 const WAKE_PATH='/v2/instances';
@@ -33,7 +32,6 @@ const WRITE_TIMEOUT_MS=15000;
 // Waking a sleeping server: how often to ask, and when to stop. A cold start is a machine booting.
 const WAKE_POLL_MS=1500,WAKE_LIMIT_MS=5*60*1000;
 const MAX_DISPLAY_NAME=80;
-const MAX_DOMAIN=253;
 
 /** Shown for a refusal whose code this client does not know; the service's own sentence wins. */
 const FALLBACK='The instance service refused this request.';
@@ -46,9 +44,7 @@ const MESSAGES={
  not_found:'That instance is no longer on your account.',
  instance_exists:'That name is already used by another instance. Choose a different display name.',
  account_owns_an_instance:'Your account already owns an instance. Delete it before creating another.',
- domain_taken:'That domain is already in use by another instance.',
  invalid_display_name:'A display name is 1 to '+MAX_DISPLAY_NAME+' characters.',
- invalid_domain:'That is not a usable instance domain.',
  invalid_plan:'Choose one of the plans offered.',
  checkout_not_configured:'Plans are not available on this service yet, so a new instance cannot be paid for.',
  deletion_already_scheduled:'This e-server is already going to be deleted.',
@@ -235,17 +231,11 @@ class Instances{
 
  /** Create one. The service derives the instance id, records the plan and returns the Stripe
   *  Checkout URL; the main process opens that URL in the person's own browser. */
- async create({displayName,domain,plan:planKey}={}){
+ async create({displayName,plan:planKey}={}){
   const name=String(displayName||'').trim();
-  const host=String(domain||'').trim().toLowerCase();
   if(!name||name.length>MAX_DISPLAY_NAME)throw new InstanceError('invalid_display_name',MESSAGES.invalid_display_name);
-  if(!host||host.length>MAX_DOMAIN)throw new InstanceError('invalid_domain',MESSAGES.invalid_domain);
-  // The domain is validated once more by the service; this is the same rule the page's field
-  // states so the person is corrected before a round trip.
-  try{serverOrigin(originOf(host),{development:this.development});}
-  catch{throw new InstanceError('invalid_domain',MESSAGES.invalid_domain);}
   const document=await this.call(INSTANCES_PATH,{method:'POST',timeout:WRITE_TIMEOUT_MS,
-   body:{displayName:name,domain:host,plan:String(planKey||'')}});
+   body:{displayName:name,plan:String(planKey||'')}});
   return {
    instance:instance(document&&document.instance),
    checkout:document&&document.checkout&&typeof document.checkout.url==='string'?document.checkout.url:null,
@@ -387,4 +377,4 @@ function savedList(document,account){
 }
 
 module.exports={NO_LIST,beginList,answeredList,failedList,savedList,Instances,InstanceError,instance,plan,originOf,MESSAGES,INSTANCES_PATH,PLANS_PATH,
- MAX_DISPLAY_NAME,MAX_DOMAIN,READ_TIMEOUT_MS,WRITE_TIMEOUT_MS,WAKE_POLL_MS,WAKE_LIMIT_MS};
+ MAX_DISPLAY_NAME,READ_TIMEOUT_MS,WRITE_TIMEOUT_MS,WAKE_POLL_MS,WAKE_LIMIT_MS};

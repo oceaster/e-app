@@ -20,7 +20,7 @@ const MAIN = read('desktop/main.cjs');
 
 test('the document carries the menu and the create page, and no rename page', () => {
   for (const id of ['client-servers', 'servers', 'server-list', 'instance-create', 'create-instance-view',
-    'create-instance', 'create-name', 'create-domain', 'plan-list', 'create-summary', 'create-submit',
+    'create-instance', 'create-name', 'plan-list', 'create-summary', 'create-submit',
     'instances-unavailable',
     'instances-error', 'instances-retry']) {
     assert.ok(CHROME.includes(`id="${id}"`), `the document must carry #${id}`);

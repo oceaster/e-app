@@ -408,7 +408,6 @@ async function main() {
 
   await run(`(() => {
     const name = document.getElementById('create-name'); name.value = 'Studio'; name.dispatchEvent(new Event('input', { bubbles: true }));
-    const domain = document.getElementById('create-domain'); domain.value = 'studio.instance.easter.company'; domain.dispatchEvent(new Event('input', { bubbles: true }));
     const second = document.querySelectorAll('#plan-list input')[1]; second.checked = true; second.dispatchEvent(new Event('change', { bubbles: true }));
     document.getElementById('create-instance').requestSubmit();
     return true;
@@ -417,8 +416,8 @@ async function main() {
   await until('successful create', "!document.querySelector('#servers').hidden");
   const afterCreate = await calls();
   assert.deepEqual(afterCreate.find(call => call[0] === 'createInstance'),
-    ['createInstance', { displayName: 'Studio', domain: 'studio.instance.easter.company', plan: 'personal' }],
-    `the create request carries the display name, the domain and the chosen plan, calls=${JSON.stringify(afterCreate)}`);
+    ['createInstance', { displayName: 'Studio', plan: 'personal' }],
+    `the create request carries the display name and the chosen plan, calls=${JSON.stringify(afterCreate)}`);
   const afterCreateSentence = await run(`document.getElementById('servers-status').textContent`);
   assert.match(afterCreateSentence, /is paid for\. It will be ready/i, `the page says the payment is finished, measured "${afterCreateSentence}"`);
   assert.equal(await run(`document.getElementById('create-instance-view').hidden`), true, 'and returns to the menu');

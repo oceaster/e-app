@@ -579,9 +579,9 @@ function drawCreate(state){
  drawSummary(state);
 }
 function drawSummary(state){
- const name=$('create-name').value.trim(),domain=$('create-domain').value.trim();
+ const name=$('create-name').value.trim();
  const plan=(state.plans?.rows||[]).find(row=>row.key===chosenPlan);
- $('create-summary').hidden=!(name||domain||plan);
+ $('create-summary').hidden=!(name||plan);
  $('create-summary-name').textContent=name||'';
  $('create-summary-plan').textContent=plan?plan.name:'';
  $('create-summary-price').textContent=plan?moneyLabel(plan):'';
@@ -706,24 +706,22 @@ $('plan-retry').onclick=()=>action(async()=>{await bridge.plans();});
 $('instance-create').onclick=()=>{problem('');$('create-problem').textContent='';$('create-wait').hidden=true;void bridge.view('create');};
 $('create-cancel').onclick=()=>{void bridge.view('servers');};
 $('create-name').addEventListener('input',()=>drawSummary(current));
-$('create-domain').addEventListener('input',()=>drawSummary(current));
 // THE CREATE PAGE'S ONE WRITE. The fields are checked here so a typo costs no round trip, the
 // service checks them again (it is the authority), and a refusal is printed under the form. A
 // answer comes once the payment page (desktop/payment.cjs) is finished or closed; the
 // list is where they come back to, and the instance appears as `pending` until Stripe confirms it.
 $('create-instance').onsubmit=event=>{
  event.preventDefault();
- const displayName=$('create-name').value.trim(),domain=$('create-domain').value.trim();
+ const displayName=$('create-name').value.trim();
  $('create-problem').textContent='';
  if(!displayName){$('create-problem').textContent='Enter a display name for the instance.';$('create-name').focus();return;}
- if(!domain){$('create-problem').textContent='Enter the domain the instance will answer on.';$('create-domain').focus();return;}
  if(!chosenPlan){$('create-problem').textContent='Choose a plan.';return;}
  const form=$('create-instance'),submit=$('create-submit');
  form.dataset.busy='true';submit.disabled=true;$('create-wait').hidden=false;
- bridge.createInstance({displayName,domain,plan:chosenPlan}).then(answer=>{
+ bridge.createInstance({displayName,plan:chosenPlan}).then(answer=>{
   form.dataset.busy='false';submit.disabled=false;$('create-wait').hidden=true;
   if(answer&&answer.ok){
-   $('create-name').value='';$('create-domain').value='';chosenPlan='';
+   $('create-name').value='';chosenPlan='';
    void bridge.view('servers');
    say((answer.instance?.displayName||displayName)+(answer.payment==='done'?' is paid for. It will be ready in a few minutes.':answer.payment?' was created, but its plan is not paid for yet.':' was created.')+(answer.warning?' '+answer.warning:''));
    return;

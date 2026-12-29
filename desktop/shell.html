@@ -56,14 +56,12 @@
 
 </section>
 <section id="create-instance-view" hidden>
-<div class="workspace-intro"><div><h1 tabindex="-1">Create an e-server</h1><p class="workspace-description">Choose a name, address and plan. Your e-server will be ready after payment is confirmed.</p></div></div>
+<div class="workspace-intro"><div><h1 tabindex="-1">Create an e-server</h1><p class="workspace-description">Choose a name and a plan. Your e-server will be ready after payment is confirmed.</p></div></div>
 <div class="company-signin">
 <form id="create-instance" data-busy="false" novalidate>
 <div class="workspace-fields"><div class="client-field"><label for="create-name">Display name</label>
 <input id="create-name" type="text" maxlength="80" required autocomplete="off" spellcheck="false" placeholder="Family server"></div>
-<div class="client-field"><label for="create-domain">Domain</label>
-<input id="create-domain" aria-describedby="create-domain-hint" type="text" required autocomplete="off" spellcheck="false" placeholder="cy.instance.easter.company">
-<p class="client-hint" id="create-domain-hint">The instance's own address, as a host name. It becomes https://&lt;domain&gt;.</p></div></div>
+<p class="client-hint">Your e-server gets its own web address, made for you.</p></div>
 <fieldset class="plan-fieldset" id="plan-fieldset"><legend>Plan</legend><div class="plan-list" id="plan-list"></div><p class="client-copy" id="plan-empty" hidden></p><button id="plan-retry" type="button" class="account-provider" hidden>Reload plans</button></fieldset>
 <div class="create-summary" id="create-summary" hidden><span id="create-summary-name"></span><span id="create-summary-plan"></span><span id="create-summary-price"></span></div>
 <p class="client-copy">AI use beyond your plan, cloud storage and Overclock CPU are charged as you use them, up to $10, $5 and $1 a month. You can change any limit or turn it off in your server’s settings.</p>
