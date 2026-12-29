@@ -493,6 +493,8 @@ body.shell-frame:has(> .sf-notice:not([hidden])) { grid-template-rows: var(--sf-
   padding: 10px 16px; border-bottom: 1px solid var(--sf-line);
   background: var(--ec-danger-bg, var(--sf-panel)); color: var(--ec-danger, var(--sf-text)); font: 500 14px/1.45 var(--sf-font);
 }
+.sf-notice.is-calm { background: var(--sf-panel); color: var(--sf-text); }
+.sf-notice.is-calm button { border-color: var(--sf-line); }
 .sf-notice[hidden] { display: none; }
 .sf-notice p { flex: 1 1 260px; margin: 0; max-width: 110ch; overflow-wrap: anywhere; }
 .sf-notice button {

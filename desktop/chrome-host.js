@@ -1337,13 +1337,27 @@ function paintMarkName(node,label){
    "Loading…" takes the same row while it lasts (chrome-adapter.css). */
 /* What is going to happen to this server, above every app, until it no longer is: an unpaid charge
    (it is switched off, then deleted) or a plan that was cancelled. The server sends the times and who
-   is asking; they are written here, in this device's own clock and language. */
+   is asking; they are written here, in this device's own clock and language.
+   With none of those, what the server is running out of (e-server core/server_health.py), in its own words.
+   That one can be put away, and stays away until it is over or something else is wrong. */
+var noticeGoes=null,noticeKind=null,noticePutAway=null;
 function paintNotice(notice){
  var box=document.getElementById("shell-notice");
  if(!box)return;
- var text=noticeText(notice),line=box.querySelector("p"),billing=box.querySelector("button");
+ var text=noticeText(notice),line=box.querySelector("p"),go=box.querySelector("[data-go]"),dismiss=box.querySelector("[data-dismiss]");
+ var health=!text&&notice&&notice.health&&typeof notice.health.text==="string"?notice.health:null;
+ noticeKind=health?health.kind:null;
+ if(!noticeKind)noticePutAway=null;
+ if(health&&health.kind===noticePutAway)health=null;
+ noticeGoes=null;
+ if(text&&notice.owner===true)noticeGoes=["Billing","/system/billing","Open Billing"];
+ else if(health&&health.label&&/^\/system\/[a-z]+$/.test(health.path||""))noticeGoes=[health.label.replace(/^Open /,""),health.path,health.label];
+ if(health)text=health.text;
  if(line.textContent!==text)line.textContent=text;
- billing.hidden=!text||notice.owner!==true;
+ go.hidden=!noticeGoes;
+ if(noticeGoes&&go.textContent!==noticeGoes[2])go.textContent=noticeGoes[2];
+ dismiss.hidden=!health;
+ box.classList.toggle("is-calm",!!health&&health.kind!=="full"&&health.kind!=="stopped");
  box.hidden=!text;
 }
 function noticeText(notice){
@@ -1363,9 +1377,14 @@ function noticeText(notice){
    (notice.owner===true?". Choose Undo in your server list to keep it.":", unless its owner undoes it.");
  return "";
 }
-document.querySelector("#shell-notice button")?.addEventListener("click",function(){
+document.querySelector("#shell-notice [data-go]")?.addEventListener("click",function(){
+ if(!noticeGoes)return;
  stopPending();setLoading(true);
- loadDestination("system","Billing","/system/billing","chrome");
+ loadDestination("system",noticeGoes[0],noticeGoes[1],"chrome");
+});
+document.querySelector("#shell-notice [data-dismiss]")?.addEventListener("click",function(){
+ noticePutAway=noticeKind;
+ document.getElementById("shell-notice").hidden=true;
 });
 (function watchActivity(){
  var pill=document.getElementById("shell-activity"),list=document.getElementById("shell-activity-list");

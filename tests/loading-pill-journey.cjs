@@ -150,7 +150,7 @@ async function main() {
   assert.equal(await work(), null, 'gone when the work is done');
 
   // What is going to happen to the server stands between the bar and the page, and covers neither.
-  const told = () => run("(()=>{const n=document.getElementById('shell-notice');if(n.hidden)return null;const b=n.getBoundingClientRect(),p=document.getElementById('shell-content').getBoundingClientRect(),t=document.getElementById('shell-bar').getBoundingClientRect();return {text:n.querySelector('p').textContent,pay:!n.querySelector('button').hidden,stacked:Math.abs(t.bottom-b.top)<1&&Math.abs(b.bottom-p.top)<1&&Math.abs(p.bottom-innerHeight)<1,wide:document.documentElement.scrollWidth>innerWidth}})()");
+  const told = () => run("(()=>{const n=document.getElementById('shell-notice');if(n.hidden)return null;const b=n.getBoundingClientRect(),p=document.getElementById('shell-content').getBoundingClientRect(),t=document.getElementById('shell-bar').getBoundingClientRect();return {text:n.querySelector('p').textContent,pay:!n.querySelector('[data-go]').hidden,go:n.querySelector('[data-go]').textContent,away:!n.querySelector('[data-dismiss]').hidden,stacked:Math.abs(t.bottom-b.top)<1&&Math.abs(b.bottom-p.top)<1&&Math.abs(p.bottom-innerHeight)<1,wide:document.documentElement.scrollWidth>innerWidth}})()");
   assert.equal(await told(), null);
   const payment = { strike: 1, switchesOffAt: '2026-12-17T09:00:00Z', deletesAt: '2026-12-19T09:00:00Z' };
   for (const [width, name] of [[1100, 'wide'], [390, 'phone']]) {
@@ -167,11 +167,38 @@ async function main() {
   }
   notice = { payment, owner: true };
   await look();
-  await run("document.querySelector('#shell-notice button').click();new Promise(r=>setTimeout(r,800))");
+  await run("document.querySelector('#shell-notice [data-go]').click();new Promise(r=>setTimeout(r,800))");
   assert.match(await run("[...document.querySelectorAll('iframe')].map(f=>f.contentWindow.location.pathname).join(' ')"), /\/system\/billing/);
   notice = null;
   await look();
   assert.equal(await told(), null, 'gone when it is paid');
+
+  // What the server is running out of: said in its own words, put away until it is over or worse.
+  const storage = { kind: 'storage', text: 'This server\u2019s storage is nearly full: 0.8 GB left.', label: 'Open Storage', path: '/system/storage' };
+  const stopped = { kind: 'stopped', text: 'This server ran out of memory and had to stop a program.', label: 'Open RAM', path: '/system/ram' };
+  for (const [width, name] of [[1100, 'wide'], [390, 'phone']]) {
+    notice = { health: storage, owner: false };
+    await size(width, 760); await look();
+    const seen = await told();
+    assert.deepEqual([seen.text, seen.go, seen.pay, seen.away, seen.stacked, seen.wide], [storage.text, 'Open Storage', true, true, true, false]);
+    await picture('health-' + name);
+  }
+  const away = () => run("document.querySelector('#shell-notice [data-dismiss]').click()");
+  await away();
+  await look();
+  assert.equal(await told(), null, 'put away, it stays away');
+  notice = { health: stopped, owner: false };
+  await look();
+  assert.equal((await told()).go, 'Open RAM', 'something else is said');
+  notice = { health: stopped, payment, owner: true };
+  await look();
+  assert.deepEqual([(await told()).go, (await told()).away], ['Open Billing', false], 'a failed payment comes first and cannot be put away');
+  notice = { health: null }; await look();
+  notice = { health: storage, owner: false }; await look();
+  assert.equal((await told()).text, storage.text, 'once it was over, it is said again');
+  await run("document.querySelector('#shell-notice [data-go]').click();new Promise(r=>setTimeout(r,800))");
+  assert.match(await run("[...document.querySelectorAll('iframe')].map(f=>f.contentWindow.location.pathname).join(' ')"), /\/system\/storage/);
+  notice = null; await look();
   console.log('LOADING_PILL_PASS');
 }
 main().then(() => { clearTimeout(deadline); app.exit(0); }, error => { console.error(error); app.exit(1); });
