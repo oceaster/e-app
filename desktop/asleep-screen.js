@@ -1,11 +1,14 @@
 // What an open page says while its server is asleep, drawn over the page so that nothing under it is
 // lost (Owen, 2026-12-28: "a second window opened (this shouldn't happen ever)"). Both apps run this
 // in the page they already show: (state) => Promise of what the person chose, 'wake' or 'back'.
+// A page that was told its server is about to update (chrome-host.js paintNotice) says that instead, and
+// comes back by itself: nobody is asked to wake a server that is only being updated.
 //   'asleep' waits for them · 'waking' · 'failed' offers it again · '' clears the screen
 (state=>{
  const ID='easter-asleep';let box=document.getElementById(ID);
  clearInterval(box?.easter.timer);
  if(!state){const held=box?.easter.held;box?.close();box?.remove();try{held?.ownerDocument.defaultView.focus();held?.focus({preventScroll:true});}catch{/* It went away. */}return Promise.resolve('');}
+ const updating=Date.now()-Number(document.documentElement.dataset.updating||0)<15*60*1000;
  if(!box){
   // Where the cursor was, inside the page's own frames too.
   let held=document.activeElement;
@@ -41,15 +44,21 @@
   back.addEventListener('click',()=>box.easter.choose('back'));
   document.body.append(box);box.showModal();box.focus();
  }
- const {title,words,wake,back}=box.easter,waking=state==='waking';
- title.textContent=waking?'Waking up…':'This e-server is asleep';
+ const {title,words,wake,back,track,bar}=box.easter,waking=state==='waking';
+ title.textContent=updating&&state!=='failed'?'Updating…':waking?'Waking up…':'This e-server is asleep';
+ if(updating&&state==='failed')title.textContent='Still updating';
  words.textContent={asleep:'Nobody was using it, so it went to sleep to save energy. Click or press a key to wake it. Your page is still here.',
   waking:'Sorry for the wait. It usually takes less than a minute.',failed:'It did not wake up. Try again in a moment.'}[state];
- const {track,bar}=box.easter;track.style.display=waking?'':'none';
+ if(updating)words.textContent=state==='failed'?'This is taking longer than usual. Try again in a moment.':
+  'This e-server is getting its new version. It usually takes two or three minutes, and this page comes back by itself.';
+ track.setAttribute('aria-label',updating?'Updating':'Waking up');
+ track.style.display=waking?'':'none';
  if(waking){
-  const WAKE=25,from=Date.now();bar.style.width='0';
+  const WAKE=updating?120:25,from=Date.now();bar.style.width='0';
   box.easter.timer=setInterval(()=>{const t=(Date.now()-from)/1000/WAKE;bar.style.width=(t<1?85*t:85+13*(1-Math.exp(1-t)))+'%';},250);
  }
+ wake.style.display=updating&&state!=='failed'?'none':'';
  wake.disabled=waking;wake.style.opacity=waking?'.5':'';wake.textContent=state==='failed'?'Try again':'Wake it up';
+ if(updating&&state==='asleep')return Promise.resolve('wake');
  return new Promise(done=>{box.easter.choose=done;});
 })

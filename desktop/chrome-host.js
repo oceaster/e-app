@@ -1342,6 +1342,9 @@ function paintMarkName(node,label){
    That one can be put away, and stays away until it is over or something else is wrong. */
 var noticeGoes=null,noticeKind=null,noticePutAway=null;
 function paintNotice(notice){
+ /* Kept on the page for the screen that covers it once the server is away (asleep-screen.js): updating is not asleep. */
+ var mark=document.documentElement.dataset;
+ if(notice&&notice.health&&notice.health.kind==="updating")mark.updating=String(Date.now());else delete mark.updating;
  var box=document.getElementById("shell-notice");
  if(!box)return;
  var text=noticeText(notice),line=box.querySelector("p"),go=box.querySelector("[data-go]"),dismiss=box.querySelector("[data-dismiss]");

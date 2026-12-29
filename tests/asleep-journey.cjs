@@ -41,5 +41,15 @@ const pause=ms=>new Promise(done=>setTimeout(done,ms));
  assert.equal(await title(),'');
  assert.equal(await run(box+'.value'),'hello','the unsent words are still there, and the waking key is not among them');
  assert.equal(await run("document.activeElement.tagName"),'IFRAME','and the cursor is back where it was');
+ // The page had been told of an update: it says so, asks nobody, and comes back by itself.
+ await run("document.documentElement.dataset.updating=String(Date.now());0");
+ sleeping=true;finish=null;await run("fetch('/check').then(()=>0)");await pause(300);
+ assert.equal(await title(),'Updating…');
+ assert.match(await run("document.querySelector('#easter-asleep p').textContent"),/new version/);
+ assert.equal(await run("[...document.querySelectorAll('#easter-asleep button')].filter(b=>b.offsetParent).map(b=>b.textContent).join()"),'Back to server list');
+ assert.equal(typeof finish,'function','it is already waiting for the server');await shot('-updating');
+ finish(false);await pause(200);assert.equal(await title(),'Still updating');
+ sleeping=false;await run("delete document.documentElement.dataset.updating;fetch('/check').then(()=>0)");await pause(300);
+ assert.equal(await title(),'');
  console.log('PASS: asleep, woken by a key in the same window, page and words kept');app.exit(0);
 })().catch(error=>{console.error(error);app.exit(1);});
