@@ -142,6 +142,8 @@ const isObject = value => Boolean(value) && typeof value === 'object' && !Array.
 // the same object (the comparison is what decides whether the buttons exist).
 const clone = value => ({version: value.version, language: value.language, theme: value.theme,
   navigationStyle: value.navigationStyle === 'list' ? 'list' : 'grid',
+  // Without its own answer, mobile is what the one setting was before the two were split.
+  mobileNavigationStyle: (value.mobileNavigationStyle || value.navigationStyle) === 'list' ? 'list' : 'grid',
   sharedAiCompute: value.sharedAiCompute !== false,
   errorReports: value.errorReports !== false,
   chat: {enter: value.chat.enter, shiftEnter: value.chat.shiftEnter, ctrlEnter: value.chat.ctrlEnter},
@@ -150,7 +152,7 @@ const same = (left, right) => JSON.stringify(left) === JSON.stringify(right);
 // A default document for the moments before the first answer arrives: the same defaults the
 // service writes (api/settings_document.py), so the panel never shows a shape the cloud cannot
 // produce. It is replaced by the real document the moment a read answers.
-const freshDocument = () => ({version: 1, language: 'auto', theme: 'system', navigationStyle: 'grid', sharedAiCompute: true, errorReports: true, chat: {enter: 'submit', shiftEnter: 'newline', ctrlEnter: 'interrupt'}, editor: {vim: false}});
+const freshDocument = () => ({version: 1, language: 'auto', theme: 'system', navigationStyle: 'grid', mobileNavigationStyle: 'grid', sharedAiCompute: true, errorReports: true, chat: {enter: 'submit', shiftEnter: 'newline', ctrlEnter: 'interrupt'}, editor: {vim: false}});
 
 // Search matching for the language picker: case and diacritics folded, and the hyphenated BCP-47
 // spelling of a code accepted as an alias for Minecraft's underscore form (`en-US` finds `en_us`).
@@ -303,12 +305,22 @@ function createPanel({seam, doc, win, host}) {
   themeFieldset.append(themeLegend, themeHelp, themeSegments);
   themeSection.append(themeFieldset);
 
-  const navigationSection = el('section', 'es-chat-row');
-  const navigationLabel = el('label', null, 'Preferred navigation style');
-  const navigationSelect = el('select');
-  navigationLabel.htmlFor = navigationSelect.id = 'es-navigation-style';
-  navigationSelect.append(new Option('Grid', 'grid'), new Option('List', 'list'));
-  navigationSection.append(navigationLabel, navigationSelect);
+  // One choice for phones and tablets, one for computers; the app window follows its own device's.
+  const navigationSection = el('section');
+  const navigationSelects = new Map();
+  for (const [key, id, label] of [
+    ['mobileNavigationStyle', 'es-mobile-navigation-style', 'Preferred Mobile navigation style'],
+    ['navigationStyle', 'es-navigation-style', 'Preferred Desktop navigation style'],
+  ]) {
+    const row = el('div', 'es-chat-row');
+    const text = el('label', null, label);
+    const select = el('select');
+    text.htmlFor = select.id = id;
+    select.append(new Option('Grid', 'grid'), new Option('List', 'list'));
+    row.append(text, select);
+    navigationSection.append(row);
+    navigationSelects.set(key, select);
+  }
 
   // Preferred Chat Behaviour ------------------------------------------------------------------
   const chatSection = el('section');
@@ -593,7 +605,7 @@ function createPanel({seam, doc, win, host}) {
     reportsSwitch.setAttribute('aria-checked', String(draft.errorReports));
   };
   const paintChat = () => {
-    navigationSelect.value = draft.navigationStyle;
+    for (const [key, select] of navigationSelects) select.value = draft[key];
     for (const [key, select] of chatSelects) select.value = draft.chat[key];
   };
   const paintTheme = () => {
@@ -729,7 +741,7 @@ function createPanel({seam, doc, win, host}) {
     draft.editor.vim = draft.editor.vim !== true;
     edited();
   };
-  navigationSelect.onchange = () => { draft.navigationStyle = navigationSelect.value; edited(); };
+  for (const [key, select] of navigationSelects) select.onchange = () => { draft[key] = select.value; edited(); };
   computeSwitch.onclick = () => { draft.sharedAiCompute = !draft.sharedAiCompute; edited(); };
   reportsSwitch.onclick = () => { draft.errorReports = !draft.errorReports; edited(); };
   for (const [key, select] of chatSelects) select.onchange = () => { draft.chat[key] = select.value; edited(); };
@@ -852,7 +864,7 @@ function createPanel({seam, doc, win, host}) {
     body.inert = true;
     paintActions();
     let sent = clone(draft);
-    const preferences = ['navigationStyle', 'sharedAiCompute', 'errorReports'];
+    const preferences = ['navigationStyle', 'mobileNavigationStyle', 'sharedAiCompute', 'errorReports'];
     const patch = Object.fromEntries(preferences.filter(key => draft[key] !== stored[key]).map(key => [key, draft[key]]));
     if (same({...draft, ...Object.fromEntries(preferences.map(key => [key, stored[key]]))}, stored)) sent = patch;
     else for (const key of preferences) if (!(key in patch)) delete sent[key];

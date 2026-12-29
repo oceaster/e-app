@@ -49,7 +49,14 @@ var phone=window.matchMedia("(max-width: 599px)");
 var home=document.getElementById("shell-home");
 var homeLink=document.getElementById("nav-home");
 var navigationMenu=document.getElementById("shell-menu");
-var navigationStyle="grid",navigationRead=0;
+var navigationStyle="grid",navigationRead=0,navigationChoices={};
+/* A phone or a tablet by what it is, not by the window's width: one turned sideways is still
+   mobile, and a narrow window on a computer is still a desktop. */
+var touchDevice=window.matchMedia("(hover: none) and (pointer: coarse)");
+function navigationChoice(settings){
+ var mobile=touchDevice.matches||/EasterAndroid\//.test(navigator.userAgent);
+ return mobile&&settings.mobileNavigationStyle||settings.navigationStyle;
+}
 var toolbar=document.getElementById("shell-view-toolbar");
 var backHome=document.getElementById("shell-back-home");
 var viewTitle=document.getElementById("shell-view-title");
@@ -240,15 +247,17 @@ async function refreshNavigationStyle(){
   var response=await fetch("/api/me/settings",{cache:"no-store",signal:AbortSignal.timeout(2500)});
   if(!response.ok)return;
   var settings=await response.json();
-  if(request===navigationRead)setNavigationStyle(settings.navigationStyle);
+  if(request===navigationRead)setNavigationStyle(navigationChoice(navigationChoices=settings));
  }catch(error){/* Keep the current selection until the account can be reached. */}
 }
 function navigationSaved(event){
- var value=event.detail?.document?.navigationStyle;
+ var saved=event.detail?.document||{},value=navigationChoice(saved);
  if(value!=="grid"&&value!=="list")return;
  navigationRead++;
+ navigationChoices=saved;
  setNavigationStyle(value);
 }
+touchDevice.addEventListener("change",function(){setNavigationStyle(navigationChoice(navigationChoices));});
 document.addEventListener("easter:settings-saved",navigationSaved);
 window.addEventListener("focus",refreshNavigationStyle);
 function backFromListApp(){
