@@ -15,8 +15,12 @@
   const make=(tag,css,parent)=>{const node=document.createElement(tag);node.style.cssText=css;parent?.append(node);return node;};
   box=make('dialog','position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;margin:0;padding:24px;border:0;box-sizing:border-box;overflow:auto;display:grid;place-items:center;font:16px/1.5 system-ui,sans-serif;outline:none');
   box.id=ID;box.tabIndex=-1;box.setAttribute('aria-labelledby',ID+'-title');
-  box.style.background=color(['--ec-bg','--sf-ground','--bg'],'#0d1f28');box.style.color=color(['--ec-ink','--sf-ink','--text'],'#eef4f2');
-  const inside=make('div','max-width:34ch;text-align:center',box);
+  // The person's own page stays in sight under it, dimmed: it is all still there (Owen, 2026-12-28).
+  const ground=color(['--ec-bg','--sf-ground','--bg'],'#0d1f28');
+  box.style.background=ground; // what a browser without color-mix keeps
+  box.style.background='color-mix(in srgb,'+ground+' 60%,transparent)';box.style.color=color(['--ec-ink','--sf-ink','--text'],'#eef4f2');
+  const inside=make('div','box-sizing:border-box;width:min(100%,400px);padding:32px 28px;border:1px solid rgba(127,127,127,.35);border-radius:16px;box-shadow:0 18px 60px rgba(0,0,0,.35);text-align:center',box);
+  inside.style.background=ground;
   const title=make('h1','font:400 32px/1.15 Georgia,serif;margin:0 0 12px',inside);title.id=ID+'-title';
   const words=make('p','margin:0 0 24px',inside);words.setAttribute('role','status');
   // Nobody can say how far a waking server is. Most take about WAKE seconds, so the bar gets most of

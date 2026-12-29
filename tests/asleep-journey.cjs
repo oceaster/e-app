@@ -14,7 +14,7 @@ const pause=ms=>new Promise(done=>setTimeout(done,ms));
  let sleeping=false,finish;
  const server=http.createServer((request,response)=>{
   response.writeHead(sleeping?421:200,{'Content-Type':'text/html','Content-Security-Policy':"default-src 'self'; script-src 'self'; style-src 'self'"});
-  response.end(request.url==='/frame'?'<textarea></textarea>':'<!doctype html><title>e-server</title><iframe src="/frame"></iframe>');
+  response.end(request.url==='/frame'?'<textarea></textarea>':'<!doctype html><title>e-server</title><h1>Messages</h1><p>The last thing you were reading</p><iframe src="/frame"></iframe>');
  });
  await new Promise(done=>server.listen(0,'127.0.0.1',done));
  const origin='http://127.0.0.1:'+server.address().port;
@@ -28,6 +28,7 @@ const pause=ms=>new Promise(done=>setTimeout(done,ms));
  sleeping=true;await run("fetch('/check').then(()=>0)");await pause(200);
  const title=()=>run("document.querySelector('#easter-asleep h1')?.textContent||''");
  assert.equal(await title(),'This e-server is asleep');
+ assert.match(await run("getComputedStyle(document.querySelector('#easter-asleep')).backgroundColor"),/0\.6\)$/,'the page stays in sight');
  const shot=async name=>{if(process.env.SHOT)fs.writeFileSync(process.env.SHOT+name+'.png',(await win.webContents.capturePage()).toPNG());};
  await shot('-asleep');
  win.setContentSize(390,760);await pause(150);assert.ok(await run('document.querySelector("#easter-asleep").scrollWidth<=innerWidth'));win.setContentSize(1100,760);
