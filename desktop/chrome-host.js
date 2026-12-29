@@ -199,15 +199,25 @@ function mobileCommand(entry,control,storageFragment){
 }
 function setMobileView(route,label){
  home.hidden=true;
+ leftView=null;
  mobileView={route:route,label:label};
  paintMobileView();
 }
+/* HOME IS OVER THE VIEW, NOT INSTEAD OF IT (Owen, 2026-12-29): with the grid, its button pressed again
+   on the home screen returns to the view that was there, exactly as it was. */
+var leftView=null;
 function showHome(){
  var returning=home.hidden&&Boolean(active&&!active.node.hidden);
+ if(home.hidden&&mobileView)leftView={
+  entry:returning?active:null,route:returning?active.route:null,mobileView:mobileView,title:document.title,
+  status:!status.hidden,request:pending&&{route:pending.route,source:pending.source,storageFragment:pending.storageFragment}
+ };
  stopPending();
  cancelSurfaceAnimation();
- mobileCommand(active,"close");
- if(active){active.node.hidden=true;active.node.inert=true;}
+ if(active){
+  if(returning)active.node.classList.add("sf-resting");
+  active.node.hidden=true;active.node.inert=true;
+ }
  status.hidden=true;
  setLoading(false);
  currentMark("home");
@@ -218,6 +228,34 @@ function showHome(){
  paintMobileView();
  document.getElementById("shell-home-title").focus();
  warmSoon();
+}
+function closeHome(){
+ var view=leftView,entry=view?.entry;
+ if(!view||entry&&(entry!==active||!entry.node.isConnected))return;
+ cancelSurfaceAnimation();
+ leftView=null;
+ home.hidden=true;
+ if(entry){
+  entry.node.classList.remove("sf-resting");
+  entry.node.hidden=false;
+  entry.node.inert=false;
+  shownAgain(entry);
+ }
+ status.hidden=!view.status;
+ mobileView=view.mobileView;
+ currentMark(view.route);
+ paintMobileView();
+ document.title=view.title;
+ if(entry)animateSurface(entry.node,"translateY(6px) scale(.99)");
+ if(view.status)statusHeading.focus();
+ else if(entry)entry.node.contentWindow.focus();
+ say(mobileView.label+" opened.");
+ /* It was still opening when the home screen was: it goes on opening. */
+ if(view.request)navigate(view.request.route,{source:view.request.source,storageFragment:view.request.storageFragment});
+}
+/* A kept page may have been out of sight for hours: it looks again now. */
+function shownAgain(entry){
+ if(entry.key&&entry.key!=="harness"&&entry.node.contentDocument)entry.node.contentDocument.dispatchEvent(new Event("easter:shown"));
 }
 function openNavigation(){
  if(navigationStyle==="list"){
@@ -300,7 +338,11 @@ backHome.addEventListener("click",function(){
  if(mobileListView())backFromListApp();
  else openNavigation();
 });
-homeLink.addEventListener("click",openNavigation);
+homeLink.addEventListener("click",function(){
+ /* A tile still opening is only cancelled: the home screen stays. */
+ if(navigationStyle==="grid"&&!home.hidden&&!pending)closeHome();
+ else openNavigation();
+});
 navigationMenu.querySelector("button").addEventListener("click",function(){navigationMenu.close();});
 navigationMenu.addEventListener("click",function(event){
  if(event.target===navigationMenu&&event.clientX<navigationMenu.getBoundingClientRect().left)navigationMenu.close();
@@ -606,6 +648,9 @@ function show(entry,route,source,title,storageFragment){
  var fromHome=source==="home"&&!home.hidden;
  var origin=fromHome?tileOrigin():"center";
  var previous=active;
+ /* Chosen again from the home screen, an app starts afresh: only its button returns to it as it was. */
+ if(previous===entry&&!home.hidden)mobileCommand(entry,"close");
+ if(previous)previous.node.classList.remove("sf-resting");
  if(previous&&previous!==entry){
   mobileCommand(previous,"close");
   if(!previous.key){
@@ -634,8 +679,7 @@ function show(entry,route,source,title,storageFragment){
  setMobileView(route,label);
  if(fromHome)animateSurface(frame,"scale(.975)",origin);
  mobileCommand(entry,storageFragment?"open":"start",storageFragment);
- /* A kept page may have been out of sight for hours: it looks again now. */
- if(entry.key&&entry.key!=="harness"&&entry.node.contentDocument)entry.node.contentDocument.dispatchEvent(new Event("easter:shown"));
+ shownAgain(entry);
  warmSoon();
  document.title=label.endsWith(" — e-server")?label:label+" — e-server";
  if(!entry.key&&scrollPositions.has(route)){
@@ -667,7 +711,7 @@ function fail(route,statusCode,timedOut){
   scrollPositions.clear();
   if(active)active.node.remove();
   active=null;
- }else if(active){active.node.hidden=true;active.node.inert=true;}
+ }else if(active){active.node.classList.remove("sf-resting");active.node.hidden=true;active.node.inert=true;}
  paintMusic();
  currentMark(null);
  var key=timedOut?"timeout":statusCode===403?"403":statusCode===404?"404":statusCode===401?"signin":

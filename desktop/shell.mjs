@@ -441,8 +441,8 @@ function drawServers(state,shown){
  // A control that cannot act is disabled, never removed (Owen, 2026-12-11).
  $('instance-create').disabled=unavailable||instanceProblem;
  $('instance-create').title=unavailable||instanceProblem?'Not available until the connection to your account is back.':'';
- // Only a desktop can be a node: where this screen is shared with a phone the control is disabled.
- $('nodes-open').disabled=!bridge.nodes;$('nodes-open').title=bridge.nodes?'':'Only a desktop can be a node.';
+ // Only a desktop can be a node: a phone, which shares this screen, is never offered it (Owen, 2026-12-29).
+ $('nodes-open').hidden=!bridge.nodes;
  // A WAIT IS VISIBLE, IN DIANA'S WORDS AND HER LAYOUT. Unchanged from the connections list: the
  // wait belongs to the read of this list, and it ends when that read does.
  const loading=stateName==='loading',line=$('servers-loading'),words=$('servers-loading-text');

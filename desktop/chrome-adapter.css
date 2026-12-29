@@ -228,6 +228,8 @@ body.shell-frame { height: 100dvh; }
 #shell-frame { display: block; width: 100%; height: 100%; min-height: 0; }
 /* Loading ahead of time: full size, so its layout is right, and outside the window. */
 .sf-content .sf-warming { position:absolute; top:0; left:-200vw; pointer-events:none; }
+/* Under the home screen the view keeps its layout, so its scroll and open panels are still there on return. */
+.sf-content .sf-resting[hidden] { display:block !important; position:absolute; top:0; left:-200vw; pointer-events:none; }
 .sf-content .sf-staging { position:absolute; inset:0; opacity:0; pointer-events:none; }
 
 /* THE ANNOUNCER IS NOT A GRID ROW. `chrome.html` carries a status paragraph after the content
