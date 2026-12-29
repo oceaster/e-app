@@ -470,7 +470,7 @@ async function leaveInstance(id){
  const name=row?row.displayName:'this instance';
  const choice=await dialog.showMessageBox(setup||win||undefined,{type:'warning',buttons:['Cancel','Leave'],
   defaultId:0,cancelId:0,message:'Leave '+name+'?',
-  detail:'Your records on it and your access to it are removed. The instance itself is not changed.'});
+  detail:'Your files on it are deleted for good. Your messages, and anything you added to Media, stay.'});
  if(choice.response!==1)return {ok:false,cancelled:true};
  await instancesClient().leave(id);
  if(row)await removeConnectionRow(row.origin).catch(()=>{});
