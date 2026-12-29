@@ -33,3 +33,14 @@ test('the list can be opened while it wakes, and the wake goes on',async()=>{
  assert.deepEqual([p.backs,p.wakes,p.watch.asleep()],[1,1,true]);
  up(true);await settle();assert.equal(p.watch.asleep(),false);
 });
+test('the server\'s own answers end the wait before the cloud says it is up',async()=>{
+ let time=0,up;const seen=[];let choose,woken=0;
+ const watch=asleepWatch({now:()=>time,woken:()=>woken++,wake:()=>new Promise(done=>{up=done;}),
+  screen:state=>{seen.push(state);return state?new Promise(done=>{choose=done;}):Promise.resolve('');}});
+ watch.answered(421);choose('wake');await settle();
+ watch.answered(200);watch.answered(200);assert.equal(watch.asleep(),true,'a last reply from before it went');
+ time=9000;watch.answered(421);watch.answered(200);assert.equal(watch.asleep(),true,'one answer is not enough');
+ watch.answered(200);assert.deepEqual([watch.asleep(),woken,seen.at(-1)],[false,1,'']);
+ up(false);await settle();assert.equal(seen.at(-1),'','the cloud\'s late word changes nothing');
+ watch.answered(421);assert.equal(watch.asleep(),true,'and it can go to sleep again');
+});

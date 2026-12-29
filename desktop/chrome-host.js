@@ -595,6 +595,8 @@ window.addEventListener("easter:pin-locked",function(){
 });
 window.addEventListener("easter:pin-unlocked",function(){
  if(musicIsland){musicHome.insertBefore(musicIsland,loadingIndicator.nextSibling);paintMusic();}
+ /* A page that asked while the server was locked was refused, and nobody is signed out: go back to it. */
+ if(refusedWhileLocked&&!status.hidden)openAgain();
 });
 function setLoading(on){
  opening=on;
@@ -713,6 +715,14 @@ function show(entry,route,source,title,storageFragment){
  say(label+" opened.");
 }
 
+var refusedWhileLocked=false;
+function openAgain(storageFragment){
+ var destination=byKey(lastRoute);
+ if(destination)navigate(lastRoute,{source:"retry",fresh:true,storageFragment:storageFragment});
+ else for(var surface of Object.values(ROW_SURFACES)){
+  if(surface.route===lastRoute){openSurface(surface);break;}
+ }
+}
 function fail(route,statusCode,timedOut){
  var storageFragment=pending?.storageFragment,source=pending?.source;
  stopPending();
@@ -739,13 +749,8 @@ function fail(route,statusCode,timedOut){
  status.hidden=false;
  retry.hidden=key==="403"||key==="404";
  retry.textContent=key==="signin"?SIGNIN_LABEL:RETRY_LABEL;
- retry.onclick=key==="signin"?openAccount:function(){
-  var destination=byKey(lastRoute);
-  if(destination)navigate(lastRoute,{source:"retry",fresh:true,storageFragment:storageFragment});
-  else for(var surface of Object.values(ROW_SURFACES)){
-   if(surface.route===lastRoute){openSurface(surface);break;}
-  }
- };
+ retry.onclick=key==="signin"?openAccount:function(){openAgain(storageFragment);};
+ refusedWhileLocked=key==="signin";
  statusHeading.focus();
  say(copy[0]+".");
 }
