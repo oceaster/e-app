@@ -254,8 +254,29 @@ function instanceTime(value){return new Date(value).toLocaleTimeString(undefined
 function unpaidOff(inst){return (inst?.payment?.strike||0)>=2;}
 /** It cannot be opened: its plan is over, until its owner undoes the deletion, or nobody paid. */
 function switchedOff(inst){return unpaidOff(inst)||!!inst?.deletion?.scheduledFor&&!inst.deletion.switchesOffAt&&inst.billing?.status==='none';}
-/** Created, and its owner has not paid for the plan yet: the one thing to do with it is to pay. */
-function toBePaid(inst){return !!inst?.owned&&!inst.development&&inst.billing?.status==='pending';}
+/** A NEW SERVER'S FIRST START (Owen, 2026-12-29): how far it is and what is happening, in the service's own
+ *  words. The bar moves between two answers and never goes back, also when the row is drawn again. */
+const setups=new Map();
+let setupTimer=null;
+function setupBar(info,inst){
+ const {percent,step,steps,hint}=inst.setup,line=detail(info,'server-meter server-setup','');
+ detail(line,'server-meter-label',step?'Step '+step+' of '+steps:'Not finished');
+ if(percent!==null){
+  const held=setups.get(inst.id)||{shown:percent};held.target=Math.max(held.target||0,percent);setups.set(inst.id,held);
+  held.label=detail(line,'server-meter-value','');
+  held.bar=document.createElement('progress');held.bar.max=100;held.bar.setAttribute('aria-label','Setting up '+inst.displayName);line.append(held.bar);
+  const move=()=>{
+   let any=false;
+   for(const one of setups.values()){
+    one.shown+=(one.target-one.shown)*.12;one.bar.value=one.shown;one.label.textContent=Math.round(one.shown)+'%';any||=one.bar.isConnected;
+   }
+   if(!any)clearInterval(setupTimer);
+  };
+  clearInterval(setupTimer);move();setupTimer=setInterval(move,250);
+ }
+ detail(info,'server-billing',hint);
+ if(percent!==null)detail(info,'server-billing','You can leave. It carries on without you.');
+}
 function billingLine(inst){
  if(!inst)return '';
  const {scheduledFor,switchesOffAt}=inst.deletion||{};
@@ -270,7 +291,6 @@ function billingLine(inst){
  if(scheduledFor)return 'Switched off. Everything on it is deleted for good on '+instanceDay(scheduledFor)+' at '+instanceTime(scheduledFor)+'.';
  if(inst.pendingPlan?.effectiveAt)return planNameOf(inst.pendingPlan.key)+' starts on '+instanceDay(inst.pendingPlan.effectiveAt);
  if(inst.billing?.cancelAtPeriodEnd&&inst.billing.currentPeriodEnd)return 'Plan ends on '+instanceDay(inst.billing.currentPeriodEnd);
- if(inst.billing?.status==='pending')return inst.owned?'Not paid for yet. It starts once its plan is paid.':'Waiting for the plan payment';
  if(inst.billing?.status==='past_due')return 'Payment failed. Update your payment method to keep this e-server.';
  return '';
 }
@@ -292,7 +312,7 @@ function rowNode(entry){
   if(inst.badge)tier.dataset.internal='true';
   if(!inst.owned)detail(badges,'server-role',inst.rank==='admin'?'Admin':'User');
  }
- detail(info,'server-owner','Owner · '+(inst.ownerName||'Unavailable')+(inst.owned?' (you)':''));
+ detail(info,'server-owner','Owner · '+(inst.ownerName?inst.ownerName+(inst.owned?' (you)':''):inst.owned?'You':'Unavailable'));
  const actions=document.createElement('div');actions.className='server-actions';
  if(pending){
   for(const decision of ['accept','decline']){
@@ -311,29 +331,24 @@ function rowNode(entry){
   }
   item.append(info,actions);return item;
  }
- const usage=inst.usage||{};
- meter(info,'Weekly AI',usage.aiUsedNano,usage.aiTotalNano,n=>'$'+(n/1e9).toFixed(2));
- meter(info,'Storage',usage.storageUsed,usage.storageTotal,n=>(n/1e9).toLocaleString(undefined,{maximumFractionDigits:2})+' GB');
+ if(inst.setup)setupBar(info,inst);
+ else{
+  const usage=inst.usage||{};
+  meter(info,'Weekly AI',usage.aiUsedNano,usage.aiTotalNano,n=>'$'+(n/1e9).toFixed(2));
+  meter(info,'Storage',usage.storageUsed,usage.storageTotal,n=>(n/1e9).toLocaleString(undefined,{maximumFractionDigits:2})+' GB');
+ }
  const billing=inst.development?'':billingLine(inst);
  if(billing){const line=detail(info,'server-billing',billing);if(inst.deletion?.scheduledFor||inst.payment)line.dataset.going='';}
  // CONNECT IS THE CARD'S LAST ROW, full width under the other actions (Owen, 2026-12-28).
  const connect=document.createElement('button');connect.type='button';connect.className='server-connect';
  connect.setAttribute('aria-label','Connect to '+label);
- connect.textContent=(switchedOff(inst)?'Switched off':!entry.origin?'Address unavailable':current.waking===entry.origin?'Waking up…':'Connect');
+ connect.textContent=(inst.setup?(inst.setup.stage==='failed'?'Not available':'Setting up…'):switchedOff(inst)?'Switched off':!entry.origin?'Address unavailable':current.waking===entry.origin?'Waking up…':'Connect');
  if(entry.origin&&current.waking===entry.origin){
   connect.setAttribute('aria-busy','true');connect.removeAttribute('aria-label');
   detail(info,'server-billing','Sorry for the wait. This e-server was asleep to save energy. It usually takes less than a minute.');
   wakingBar(detail(info,'server-meter',''),entry.origin);
  }
- if(toBePaid(inst)){
-  connect.textContent='Pay for this plan';connect.setAttribute('aria-label','Pay for '+label);
-  connect.disabled=!confirmed();
-  connect.onclick=()=>action(async()=>{
-   const answer=await bridge.paymentMethod(inst.id);
-   if(answer&&answer.ok===false)throw Error(answer.error);
-   say(answer?.payment==='done'?label+' is paid for and is being set up. It can take a few minutes.':label+' is not paid for yet. Nothing was charged.');
-  });
- }else if(entry.origin&&!switchedOff(inst)&&current.waking!==entry.origin)connect.onclick=()=>action(()=>bridge.connect(entry.origin));
+ if(entry.origin&&!inst.setup&&!switchedOff(inst)&&current.waking!==entry.origin)connect.onclick=()=>action(()=>bridge.connect(entry.origin));
  else{connect.disabled=true;connect.removeAttribute('aria-label');}
  if(inst.owned){
   const plan=document.createElement('button');plan.type='button';plan.className='server-plan';
@@ -376,12 +391,13 @@ function rowNode(entry){
   const off=switchedOff(inst)?['server-plan','server-card']:['server-plan'];
   if(off.includes(button.className)){button.disabled=true;button.title='This e-server is going to be deleted. Choose Undo to keep it.';}
  }
- if(toBePaid(inst))for(const button of actions.children)if(button.className!=='server-delete'){
-  button.disabled=true;button.title='Pay for this plan first.';
+ // Nothing on it can be changed before it exists. One that failed can be deleted.
+ if(inst.setup)for(const button of actions.children)if(inst.setup.stage!=='failed'||button.className!=='server-delete'){
+  button.disabled=true;button.title='Available once your e-server is ready.';
  }
  // AUTO JOIN: one server per account and device. The main process skips this list for it, once, on
  // a launch that signed in by itself.
- if(actions.childElementCount&&entry.origin){
+ if(actions.childElementCount&&entry.origin&&!inst?.setup){
   const on=autoJoins(entry.origin);
   const auto=document.createElement('button');auto.type='button';auto.className='server-auto-join';
   auto.dataset.on=String(on);auto.textContent=on?'Disable':'Auto Join';
@@ -721,8 +737,8 @@ $('create-cancel').onclick=()=>{void bridge.view('servers');};
 $('create-name').addEventListener('input',()=>drawSummary(current));
 // THE CREATE PAGE'S ONE WRITE. The fields are checked here so a typo costs no round trip, the
 // service checks them again (it is the authority), and a refusal is printed under the form. A
-// answer comes once the payment page (desktop/payment.cjs) is finished or closed; the
-// list is where they come back to, and the instance appears as `pending` until Stripe confirms it.
+// answer comes once the payment page (desktop/payment.cjs) is finished or closed. Paid, they come back to
+// the list, where the new server shows how far its setup is; not paid, to this page as they left it.
 $('create-instance').onsubmit=event=>{
  event.preventDefault();
  const displayName=$('create-name').value.trim();
@@ -733,10 +749,16 @@ $('create-instance').onsubmit=event=>{
  form.dataset.busy='true';submit.disabled=true;$('create-wait').hidden=false;
  bridge.createInstance({displayName,plan:chosenPlan}).then(answer=>{
   form.dataset.busy='false';submit.disabled=false;$('create-wait').hidden=true;
-  if(answer&&answer.ok){
+  if(answer&&answer.ok&&answer.payment==='done'){
    $('create-name').value='';chosenPlan='';
-   void bridge.view('servers');
-   say((answer.instance?.displayName||displayName)+(answer.payment==='done'?' is paid for. It will be ready in a few minutes.':answer.payment?' was created, but its plan is not paid for yet.':' was created.')+(answer.warning?' '+answer.warning:''));
+   void Promise.resolve(bridge.view('servers')).then(()=>setTimeout(()=>
+    document.querySelector('.server-row[data-instance="'+CSS.escape(answer.instance.id)+'"]')?.scrollIntoView({block:'center'}),100));
+   say(answer.instance.displayName+' is paid for and is being created now.'+(answer.warning?' '+answer.warning:''));
+   return;
+  }
+  if(answer&&answer.ok){
+   $('create-problem').textContent=answer.payment==='cancelled'?'The payment was not made, so nothing was created or charged.'
+    :'The payment page was closed. If you had already paid, your e-server appears in your list by itself. Otherwise nothing was created or charged.';
    return;
   }
   $('create-problem').textContent=(answer&&answer.error)||'The instance could not be created.';

@@ -1,20 +1,16 @@
 'use strict';
-// A PAID INSTANCE BECOMES ACTIVE WHILE THE PERSON IS LOOKING AT THE MENU.
+// A NEW SERVER STARTS WHILE THE PERSON IS LOOKING AT THE MENU.
 //
-// The create page opens Stripe Checkout in the person's own browser; the app cannot see the
-// payment. The subscription's activation arrives at the webhook, so the row's `billing.status`
-// stays `pending` until the next read. Asking once would usually be too early: a test-mode card
-// clears in seconds, a real one can take longer. So while at least one row is `pending`, this
-// polls the account's instances on a fixed interval, bounded by a deadline, and stops the moment
-// no row is pending. It is a view refresh, not a state machine: the service remains the only
-// author of the status.
+// The service creates it when it is paid, and says how far it is in `setup`. While any row has one,
+// this reads the account's instances again on a fixed interval, bounded by a deadline, and stops the
+// moment none has. It is a view refresh, not a state machine: the service carries on without it.
 //
 // The clock and the timers are injected, so the behaviour is proved without waiting in a test.
-const DEFAULT_INTERVAL_MS = 5000;
-const DEFAULT_LIMIT_MS = 10 * 60 * 1000;
+const DEFAULT_INTERVAL_MS = 3000;
+const DEFAULT_LIMIT_MS = 60 * 60 * 1000;
 
 function pending(rows) {
-  return Array.isArray(rows) && rows.some((row) => row && row.billing && row.billing.status === 'pending');
+  return Array.isArray(rows) && rows.some((row) => row && row.setup && row.setup.stage !== 'failed');
 }
 
 /**
@@ -22,7 +18,7 @@ function pending(rows) {
  *          setTimeout?:Function, clearTimeout?:Function}} options
  * @returns {{observe:Function, stop:Function, active:Function}}
  *   `observe(rows)` is called after every published list. It starts the poll when a row is
- *   pending, and stops it when none is (or the deadline passed).
+ *   being set up, and stops it when none is (or the deadline passed).
  */
 function createInstancePoller({ refresh, intervalMs = DEFAULT_INTERVAL_MS,
   limitMs = DEFAULT_LIMIT_MS, now = Date.now,
@@ -58,7 +54,7 @@ function createInstancePoller({ refresh, intervalMs = DEFAULT_INTERVAL_MS,
       .catch(() => {})
       .then(() => {
         // `observe` runs from the refresh's own publisher and has the last word: if the rows
-        // are no longer pending it calls stop(), and nothing here restarts it.
+        // are no longer being set up it calls stop(), and nothing here restarts it.
         if (wanted) scheduleNext();
       });
   }

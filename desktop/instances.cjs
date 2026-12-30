@@ -32,6 +32,8 @@ const WRITE_TIMEOUT_MS=15000;
 // Waking a sleeping server: how often to ask, and when to stop. A cold start is a machine booting.
 const WAKE_POLL_MS=1500,WAKE_LIMIT_MS=5*60*1000;
 const MAX_DISPLAY_NAME=80;
+const PAID_WAIT_MS=30*60*1000;
+const PAID=new Map(); // new servers this app has seen paid and the list does not name yet
 
 /** Shown for a refusal whose code this client does not know; the service's own sentence wins. */
 const FALLBACK='The instance service refused this request.';
@@ -96,6 +98,8 @@ function instance(row){
  const deletion=row.deletion&&typeof row.deletion==='object'?row.deletion:null;
  // Present only while a charge is unpaid: the strike, and when each thing happens if it stays so.
  const payment=row.payment&&typeof row.payment==='object'?row.payment:null;
+ // Present only while a new server starts for the first time (e-cloud api/hosting_mark.py, setup).
+ const setup=row.setup&&typeof row.setup==='object'?row.setup:null;
  const role=row.role==='owner'?'owner':row.role==='pending'?'pending':'member';
  return {
   id,
@@ -119,6 +123,8 @@ function instance(row){
    currentPeriodEnd:iso(billing.currentPeriodEnd)}:{status:'none',cancelAtPeriodEnd:false,currentPeriodEnd:null},
   deletion:{scheduledFor:deletion?iso(deletion.scheduledFor):null,switchesOffAt:deletion?iso(deletion.switchesOffAt):null},
   payment:payment?{strike:number(payment.strike)||1,switchesOffAt:iso(payment.switchesOffAt),deletesAt:iso(payment.deletesAt)}:null,
+  setup:setup?{stage:text(setup.stage),percent:number(setup.percent),step:number(setup.step),steps:number(setup.steps),
+   hint:text(setup.hint)}:null,
   createdAt:iso(row.createdAt),
   updatedAt:iso(row.updatedAt)
  };
@@ -197,13 +203,24 @@ class Instances{
  }
 
  /** Every instance this account owns or is a member of, in the service's order. */
+ /** A server whose payment was just made. The service creates it when the bank's answer reaches it,
+  *  a few seconds later; until the list names it, the list shows it as the first step of its setup. */
+ bought(row){
+  PAID.set(row.id,{until:Date.now()+PAID_WAIT_MS,row:{...row,setup:{stage:'payment',percent:4,step:1,steps:5,
+   hint:'Payment approved. Waiting for the bank\u2019s confirmation to reach us.'}}});
+ }
+ /** At sign-out: the next person's list is their own. */
+ forget(){PAID.clear();}
  async list(){
   try{
    const document=await this.call(INSTANCES_PATH,{repeat:true});
    // An answer without a list is not an empty list: it must never read as "you have no servers".
    if(!document||!Array.isArray(document.instances))throw new InstanceError('invalid_response',MESSAGES.invalid_response);
-   const rows=document.instances;
-   return {instances:rows.map(instance),count:number(document&&document.count)??rows.length};
+   const rows=document.instances.map(instance);
+   for(const [id,held] of PAID){
+    if(rows.some(row=>row.id===id)||Date.now()>held.until)PAID.delete(id);else rows.push(held.row);
+   }
+   return {instances:rows,count:rows.length};
   }catch(error){
    // The LIST path has no per-resource 404: a 404 here is this service not routing the plane at
    // all, which is a capability answer rather than a missing instance.
@@ -230,7 +247,7 @@ class Instances{
  }
 
  /** Create one. The service derives the instance id, records the plan and returns the Stripe
-  *  Checkout URL; the main process opens that URL in the person's own browser. */
+  *  Checkout URL. Nothing exists until that page is paid: paying is what creates the server. */
  async create({displayName,plan:planKey}={}){
   const name=String(displayName||'').trim();
   if(!name||name.length>MAX_DISPLAY_NAME)throw new InstanceError('invalid_display_name',MESSAGES.invalid_display_name);

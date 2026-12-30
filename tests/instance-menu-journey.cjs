@@ -208,13 +208,26 @@ async function main() {
     { name: 'Guild', domain: '', badges: ['Invitation pending'], owner: 'Owner · Ada', meters: [], actions: ['Accept', 'Decline'], connect: false },
   ]);
   assert.equal(await run(`document.querySelectorAll('#server-list .server-row')[3].querySelector('.server-connect').disabled`), true, 'Connect is disabled when there is nowhere to go');
-  // CREATED AND NOT PAID FOR: the one thing to do is to pay, or to delete it.
-  const toPay = await run(`(() => {
-    const row = document.querySelector('.server-row[data-instance="studio"]'), pay = row.querySelector('.server-connect');
-    return [pay.textContent, pay.disabled, row.querySelector('.server-billing').textContent,
-      ...[...row.querySelectorAll('.server-actions button:not(.server-auto-join)')].map(b => b.disabled)];
+  // A NEW SERVER'S FIRST START: how far it is, what is happening, and nothing to press yet.
+  const setting = setup => push({ ...BASE, instances: { ...BASE.instances, rows: [INSTANCES[0], { ...INSTANCES[1], setup }] } });
+  const look = () => run(`(() => {
+    const row = document.querySelector('.server-row[data-instance="studio"]'), connect = row.querySelector('.server-connect');
+    return { text: row.querySelector('.server-info').innerText, connect: connect.textContent, off: connect.disabled,
+      bar: row.querySelector('progress')?.value ?? null, buttons: [...row.querySelectorAll('.server-actions button')].map(b => b.disabled) };
   })()`);
-  assert.deepEqual(toPay, ['Pay for this plan', false, 'Not paid for yet. It starts once its plan is paid.', true, true, false]);
+  await setting({ stage: 'creating', percent: 20, step: 3, steps: 5, hint: 'Creating your e-server.' });
+  let card = await look();
+  assert.deepEqual([card.connect, card.off, card.buttons], ['Setting up…', true, [true, true, true]]);
+  for (const words of ['Step 3 of 5', 'Creating your e-server.', 'You can leave. It carries on without you.']) assert.ok(card.text.includes(words), card.text);
+  const from = card.bar;
+  await setting({ stage: 'starting', percent: 60, step: 4, steps: 5, hint: 'Starting it.' });
+  await pause(1200); card = await look();
+  assert.ok(card.bar > from && card.bar < 60, 'the bar moves smoothly from where it was: ' + card.bar);
+  if (process.env.SETUP_SHOT) fs.writeFileSync(process.env.SETUP_SHOT, (await win.webContents.capturePage()).toPNG());
+  await setting({ stage: 'failed', percent: null, step: null, steps: 5, hint: 'Something went wrong.' });
+  card = await look();
+  assert.deepEqual([card.connect, card.off, card.buttons, card.bar], ['Not available', true, [true, true, false], null]);
+  await push(BASE);
   assert.match(menu.create, /Create a new e-server/i, 'the create action is on the menu');
   assert.equal(menu.add, false, 'joining is by invitation only');
   // A CARD IS WIDE ENOUGH FOR ITS OWN ROWS (Owen, 2026-12-28): the address and the actions each
@@ -426,7 +439,7 @@ async function main() {
     ['createInstance', { displayName: 'Studio', plan: 'personal' }],
     `the create request carries the display name and the chosen plan, calls=${JSON.stringify(afterCreate)}`);
   const afterCreateSentence = await run(`document.getElementById('servers-status').textContent`);
-  assert.match(afterCreateSentence, /is paid for\. It will be ready/i, `the page says the payment is finished, measured "${afterCreateSentence}"`);
+  assert.match(afterCreateSentence, /is paid for and is being created now/i, `the page says the payment is finished, measured "${afterCreateSentence}"`);
   assert.equal(await run(`document.getElementById('create-instance-view').hidden`), true, 'and returns to the menu');
 
   // ── THIS DESKTOP AS A NODE: every server it serves, and stopping for one without opening it. ──

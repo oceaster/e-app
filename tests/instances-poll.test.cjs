@@ -1,6 +1,6 @@
 'use strict';
-// THE PENDING-INSTANCE POLL: it starts on a pending row, reads on a bounded interval, and stops
-// the moment the service says nothing is pending. The clock and timers are injected, so this is
+// THE POLL FOR A NEW SERVER: it starts on a row that is being set up, reads on a bounded interval, and stops
+// the moment the service says nothing is being set up. The clock and timers are injected, so this is
 // proved without waiting ten minutes for a deadline. The refresh callback publishes its list
 // through `observe`, exactly as desktop/main.cjs does, so the stop path is the product's.
 const test = require('node:test');
@@ -8,7 +8,7 @@ const assert = require('node:assert/strict');
 const { createInstancePoller, pending, DEFAULT_INTERVAL_MS, DEFAULT_LIMIT_MS } =
   require('../desktop/instances-poll.cjs');
 
-const row = (status) => ({ id: 'cy', billing: { status } });
+const row = (status) => ({ id: 'cy', setup: status === 'setup' ? { stage: 'starting' } : null });
 
 /** A manual clock, a timer queue, and a scripted list the refresh publishes. */
 function harness({ fail = false } = {}) {
@@ -16,7 +16,7 @@ function harness({ fail = false } = {}) {
   let nextId = 1;
   const timers = new Map();
   const refreshes = [];
-  let script = [row('pending')];
+  let script = [row('setup')];
   const poller = createInstancePoller({
     refresh: async () => {
       refreshes.push(moment);
@@ -48,13 +48,13 @@ function harness({ fail = false } = {}) {
   };
 }
 
-test('a pending row starts a poll, and no pending row starts nothing', async () => {
+test('a row being set up starts a poll, and no such row starts nothing', async () => {
   const { poller, advance, timers, refreshes } = harness();
   poller.observe([row('active')]);
   assert.equal(poller.active(), false, 'an active-only list polls nothing');
   assert.equal(timers.size, 0);
 
-  poller.observe([row('pending')]);
+  poller.observe([row('setup')]);
   assert.equal(poller.active(), true, 'a pending row starts one timer');
   assert.equal(timers.size, 1);
 
@@ -66,7 +66,7 @@ test('a pending row starts a poll, and no pending row starts nothing', async () 
 
 test('the poll stops itself when the service reports no pending row', async () => {
   const h = harness();
-  h.poller.observe([row('pending')]);
+  h.poller.observe([row('setup')]);
   h.setScript([row('active'), row('canceling')]);
   await h.advance(DEFAULT_INTERVAL_MS);
   assert.equal(h.refreshes.length, 1, 'the tick made one read');
@@ -76,7 +76,7 @@ test('the poll stops itself when the service reports no pending row', async () =
 
 test('the wait is bounded: the deadline ends the poll', async () => {
   const h = harness();
-  h.poller.observe([row('pending')]);
+  h.poller.observe([row('setup')]);
   await h.advance(DEFAULT_LIMIT_MS - DEFAULT_INTERVAL_MS);
   assert.equal(h.poller.active(), true, 'still polling just before the bound');
   await h.advance(DEFAULT_INTERVAL_MS);
@@ -86,7 +86,7 @@ test('the wait is bounded: the deadline ends the poll', async () => {
 
 test('a failed refresh does not break the rhythm', async () => {
   const h = harness({ fail: true });
-  h.poller.observe([row('pending')]);
+  h.poller.observe([row('setup')]);
   await h.advance(DEFAULT_INTERVAL_MS);
   assert.equal(h.refreshes.length, 1);
   assert.equal(h.poller.active(), true, 'a refusal is retried until the bound');
@@ -98,5 +98,6 @@ test('a list with no billing field is not pending, and malformed rows are ignore
   assert.equal(pending([]), false);
   assert.equal(pending([{ id: 'x' }, null]), false);
   assert.equal(pending([{ id: 'x', billing: { status: 'active' } }]), false);
-  assert.equal(pending([{ id: 'x', billing: { status: 'pending' } }]), true);
+  assert.equal(pending([{ id: 'x', setup: { stage: 'creating' } }]), true);
+  assert.equal(pending([{ id: 'x', setup: { stage: 'failed' } }]), false, 'nothing more happens by itself');
 });

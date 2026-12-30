@@ -235,7 +235,7 @@ function changeServer(){if(!company?.authorized()){setupWindow();return;}void op
 // destructive action.
 function endCompanySession(){
  const leaving=company?.authorized()?String(company.key()):'';
- if(leaving){void keepList(leaving,null);void keepNodes(leaving,null).catch(()=>{});}
+ if(leaving){if(accountsOrigin)instancesClient().forget();void keepList(leaving,null);void keepNodes(leaving,null).catch(()=>{});}
  dexter?.stop();
  const origin=config.server,connected=activeSession;
  // THE CONNECTED WINDOW OUTLIVES A SIGN-OUT, but the shell attach does not: it is one-shot per
@@ -413,11 +413,13 @@ async function pay(address){
  finally{publish({paying:false});await refreshInstances();}
 }
 async function createInstance({displayName,plan}={}){
+ // NOTHING EXISTS UNTIL IT IS PAID (Owen, 2026-12-29). The payment creates the server, on the service:
+ // from here on it is only watched, and leaving changes nothing.
  const answer=await instancesClient().create({displayName,plan});
- await refreshInstances();
- // The instance exists as `pending` until Stripe's webhook confirms the payment, which is what the
- // list will show on the next read.
  const payment=answer.checkout?await pay(answer.checkout):'';
+ if(payment==='done'){instancesClient().bought(answer.instance);await refreshInstances();}
+ // Closed by hand, perhaps just after paying: look again shortly.
+ else for(const wait of [8000,30000])setTimeout(()=>{void refreshInstances();},wait).unref();
  return {ok:true,instance:answer.instance,payment,warning:answer.warning||null};
 }
 async function changePlanInstance(id,planKey){

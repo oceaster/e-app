@@ -55,7 +55,7 @@ test('the list is read from the account route, in the shape the menu renders',as
   plan:{key:'family',name:'Family',includedTokensBillions:0},
   pendingPlan:null,
   billing:{status:'active',cancelAtPeriodEnd:false,currentPeriodEnd:'2026-12-01T00:00:00Z'},
-  deletion:{scheduledFor:null,switchesOffAt:null},createdAt:'2026-11-01T00:00:00Z',updatedAt:'2026-11-01T00:00:00Z',payment:null
+  deletion:{scheduledFor:null,switchesOffAt:null},createdAt:'2026-11-01T00:00:00Z',updatedAt:'2026-11-01T00:00:00Z',payment:null,setup:null
  });
 });
 
@@ -294,4 +294,15 @@ test('a wait nobody wants ends, and one that never finishes says so',async()=>{
  let clock=0;
  const slow=client(Array.from({length:200},()=>starting));
  await assert.rejects(slow.instances.awake('cy',{sleep:async ms=>{clock+=ms;},now:()=>clock}),{code:'wake_timeout'});
+});
+
+test('a server just paid for is in the list from the first moment, until the service names it',async()=>{
+ const setup={stage:'starting',percent:44,step:4,steps:5,hint:'Starting it.'};
+ const {instances}=client([{body:{instances:[ROW]}},{body:{instances:[ROW,{...ROW,id:'new',setup}]}},{body:{instances:[ROW]}}]);
+ instances.bought({...instance(ROW),id:'new',displayName:'New'});
+ let rows=(await instances.list()).instances;
+ assert.equal(rows[1].id,'new');assert.deepEqual([rows[1].setup.stage,rows[1].setup.step,rows[1].setup.steps],['payment',1,5]);
+ rows=(await instances.list()).instances;
+ assert.equal(rows.length,2);assert.deepEqual(rows[1].setup,setup);
+ assert.equal((await instances.list()).instances.length,1,'and it is the service\u2019s from then on');
 });
