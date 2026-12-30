@@ -208,6 +208,13 @@ async function main() {
     { name: 'Guild', domain: '', badges: ['Invitation pending'], owner: 'Owner · Ada', meters: [], actions: ['Accept', 'Decline'], connect: false },
   ]);
   assert.equal(await run(`document.querySelectorAll('#server-list .server-row')[3].querySelector('.server-connect').disabled`), true, 'Connect is disabled when there is nowhere to go');
+  // CREATED AND NOT PAID FOR: the one thing to do is to pay, or to delete it.
+  const toPay = await run(`(() => {
+    const row = document.querySelector('.server-row[data-instance="studio"]'), pay = row.querySelector('.server-connect');
+    return [pay.textContent, pay.disabled, row.querySelector('.server-billing').textContent,
+      ...[...row.querySelectorAll('.server-actions button:not(.server-auto-join)')].map(b => b.disabled)];
+  })()`);
+  assert.deepEqual(toPay, ['Pay for this plan', false, 'Not paid for yet. It starts once its plan is paid.', true, true, false]);
   assert.match(menu.create, /Create a new e-server/i, 'the create action is on the menu');
   assert.equal(menu.add, false, 'joining is by invitation only');
   // A CARD IS WIDE ENOUGH FOR ITS OWN ROWS (Owen, 2026-12-28): the address and the actions each

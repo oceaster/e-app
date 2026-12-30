@@ -254,6 +254,8 @@ function instanceTime(value){return new Date(value).toLocaleTimeString(undefined
 function unpaidOff(inst){return (inst?.payment?.strike||0)>=2;}
 /** It cannot be opened: its plan is over, until its owner undoes the deletion, or nobody paid. */
 function switchedOff(inst){return unpaidOff(inst)||!!inst?.deletion?.scheduledFor&&!inst.deletion.switchesOffAt&&inst.billing?.status==='none';}
+/** Created, and its owner has not paid for the plan yet: the one thing to do with it is to pay. */
+function toBePaid(inst){return !!inst?.owned&&!inst.development&&inst.billing?.status==='pending';}
 function billingLine(inst){
  if(!inst)return '';
  const {scheduledFor,switchesOffAt}=inst.deletion||{};
@@ -268,7 +270,7 @@ function billingLine(inst){
  if(scheduledFor)return 'Switched off. Everything on it is deleted for good on '+instanceDay(scheduledFor)+' at '+instanceTime(scheduledFor)+'.';
  if(inst.pendingPlan?.effectiveAt)return planNameOf(inst.pendingPlan.key)+' starts on '+instanceDay(inst.pendingPlan.effectiveAt);
  if(inst.billing?.cancelAtPeriodEnd&&inst.billing.currentPeriodEnd)return 'Plan ends on '+instanceDay(inst.billing.currentPeriodEnd);
- if(inst.billing?.status==='pending')return 'Waiting for the plan payment';
+ if(inst.billing?.status==='pending')return inst.owned?'Not paid for yet. It starts once its plan is paid.':'Waiting for the plan payment';
  if(inst.billing?.status==='past_due')return 'Payment failed. Update your payment method to keep this e-server.';
  return '';
 }
@@ -323,7 +325,15 @@ function rowNode(entry){
   detail(info,'server-billing','Sorry for the wait. This e-server was asleep to save energy. It usually takes less than a minute.');
   wakingBar(detail(info,'server-meter',''),entry.origin);
  }
- if(entry.origin&&!switchedOff(inst)&&current.waking!==entry.origin)connect.onclick=()=>action(()=>bridge.connect(entry.origin));
+ if(toBePaid(inst)){
+  connect.textContent='Pay for this plan';connect.setAttribute('aria-label','Pay for '+label);
+  connect.disabled=!confirmed();
+  connect.onclick=()=>action(async()=>{
+   const answer=await bridge.paymentMethod(inst.id);
+   if(answer&&answer.ok===false)throw Error(answer.error);
+   say(answer?.payment==='done'?label+' is paid for and is being set up. It can take a few minutes.':label+' is not paid for yet. Nothing was charged.');
+  });
+ }else if(entry.origin&&!switchedOff(inst)&&current.waking!==entry.origin)connect.onclick=()=>action(()=>bridge.connect(entry.origin));
  else{connect.disabled=true;connect.removeAttribute('aria-label');}
  if(inst.owned){
   const plan=document.createElement('button');plan.type='button';plan.className='server-plan';
@@ -365,6 +375,9 @@ function rowNode(entry){
   // Delete stays: on a server already going, it deletes it now (Owen, 2026-12-24).
   const off=switchedOff(inst)?['server-plan','server-card']:['server-plan'];
   if(off.includes(button.className)){button.disabled=true;button.title='This e-server is going to be deleted. Choose Undo to keep it.';}
+ }
+ if(toBePaid(inst))for(const button of actions.children)if(button.className!=='server-delete'){
+  button.disabled=true;button.title='Pay for this plan first.';
  }
  // AUTO JOIN: one server per account and device. The main process skips this list for it, once, on
  // a launch that signed in by itself.
