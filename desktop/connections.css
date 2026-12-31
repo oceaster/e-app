@@ -332,3 +332,10 @@ body.server-workspace > .account-main {
 .carousel-bar i[data-on]::before { width: 20px; background: var(--ec-accent-action); }
 .carousel-said { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); }
 @media (prefers-reduced-motion: reduce) { .carousel-bar i::before { transition: none; } }
+
+/* DEXNET, as a mark of its own: this desktop in the middle of the others (Owen, 2026-12-31). */
+.workspace-intro h1.dexnet { display: flex; align-items: center; gap: 12px; }
+.dexnet svg { flex: none; width: 1.05em; height: 1.05em; fill: var(--ec-ink); stroke: var(--ec-control-line); stroke-width: 1.8; }
+.dexnet circle { stroke: none; }
+.dexnet .here { fill: var(--ec-accent-action); }
+.dexnet b { color: var(--ec-accent-action); font-weight: inherit; }

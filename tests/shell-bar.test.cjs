@@ -125,9 +125,10 @@ test('the site’s account-control sheet and mark are the site’s own bytes', (
     'desktop/vendor/launcher/site/account-control.css must stay the site’s sheet (one url() was repointed at the vendored mark)');
   assert.equal(digest(path.join(dir, 'ec-logo.svg')), recorded['ec-logo.svg'],
     'desktop/vendor/launcher/site/ec-logo.svg must stay the site’s phoenix');
-  // And the row itself reads the site's tokens, never a colour of its own.
+  // And the row itself reads the site's tokens, never a colour of its own. The one exception is the gold of
+  // the site's own wordmark, which the site writes out as well (Owen, 2026-12-31: the same as on the web).
   const css = read(path.join(ROOT, 'desktop', 'app-bar.css'));
-  assert.equal(/#[0-9a-f]{3,8}\b/i.test(css), false, 'app-bar.css declares no colour: the site’s tokens do the painting');
+  assert.equal(/#[0-9a-f]{3,8}\b/i.test(css.replace('color: #e5d4b1;', '')), false, 'app-bar.css declares no colour: the site’s tokens do the painting');
   // THE SITE'S TOKEN BRIDGE IS WHAT LETS ITS SHEET PAINT AT ALL. The vendored account-control sheet
   // names its colours `--accent`/`--gold`/…, this window's theme names them `--ec-*`; without the six
   // declarations easter.company/styles.css opens with (line 1, read 2026-12-08), `--accent` was

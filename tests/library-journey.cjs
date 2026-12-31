@@ -50,11 +50,11 @@ let shot=async()=>{};
  console.log('ok a server without a PIN is here at once, and the others are not');
 
  // Choosing a server above asks for its PIN; a wrong one is refused in place.
- await pad(`document.querySelector('[data-server="${house.origin}"]').click()`);
+ await pad(`document.querySelector('#sources-open').click()`);await shot('servers');await pad(`document.querySelector('[data-server="${house.origin}"]').click()`);
  await until('the pad',async()=>(await padOpen())==='Home');await shot('pad');
  await enter('0000');await until('the refusal',()=>pad("document.querySelector('#pin-feedback').textContent.includes('Wrong PIN')"));
  await enter('1234');await until('Home’s song',()=>within('media.html',"document.body.innerText.includes('Harbour Lights')"));
- await pad(`document.querySelector('[data-server="${cloud.origin}"]').click()`);await until('the second pad',async()=>(await padOpen())==='Cloud');
+ await pad(`document.querySelector('#sources-open').click()`);await pad(`document.querySelector('[data-server="${cloud.origin}"]').click()`);await until('the second pad',async()=>(await padOpen())==='Cloud');
  await enter('9999');await until('Cloud’s song',()=>within('media.html',"document.body.innerText.includes('Paper Boats')"));
  assert.equal(await within('media.html',"document.body.innerText.includes('Secret holiday')"),false);
  await shot('music');

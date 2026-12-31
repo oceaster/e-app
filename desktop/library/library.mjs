@@ -26,6 +26,7 @@ window.addEventListener('message',event=>{
 /** The phone's Back: what is open over the page goes first. False: nothing was. */
 function back(){
  const pad=$('server-pin-ask');if(pad?.open){pad.querySelector('.pin-back').click();return true;}
+ if(sourcesOpen()){openSources(false);return true;}
  const inside=$(current)?.contentDocument;if(!inside)return false;
  if(current==='messages')return $('messages').contentWindow.easterLibrary?.back?.()===true;
  const dialog=inside.querySelector('dialog[open]');if(dialog){dialog.close();return true;}
@@ -93,17 +94,28 @@ function when(at){
 function paintServers(){
  const list=library.servers();
  $('servers').hidden=!list.length;
- $('servers').querySelector('ul').replaceChildren(...list.map(one=>{
+ const live=list.filter(one=>one.live).length,held=document.activeElement?.dataset?.server;
+ $('sources-open').children[1].textContent=live+' of '+list.length;$('sources-open').setAttribute('aria-label','Servers, '+live+' of '+list.length+' up to date');
+ $('sources-list').replaceChildren(...list.map(one=>{
   const item=document.createElement('li'),button=document.createElement('button'),name=document.createElement('strong'),state=document.createElement('span');
   button.type='button';button.dataset.server=one.server;button.toggleAttribute('data-live',one.live);button.disabled=one.live;
   name.textContent=one.name;state.textContent=one.live?'up to date':one.at?when(one.at):one.asleep?'asleep':'not connected yet';
   button.title=one.live?one.name+' is up to date':'Update from '+one.name;button.setAttribute('aria-label',one.name+', '+state.textContent);
-  button.append(name,state);button.onclick=()=>void library.ensure(one.server,{full:true});item.append(button);return item;
+  button.append(name,state);button.onclick=()=>{openSources(false);void library.ensure(one.server,{full:true});};item.append(button);return item;
  }));
+ if(held)$('sources-list').querySelector('[data-server="'+CSS.escape(held)+'"]:not(:disabled)')?.focus();
  const bare=list.length&&!library.docs().length;
  $('empty').hidden=Boolean(library.docs().length)||!loaded;
- $('empty').textContent=bare?'Nothing is kept on this device yet. Choose an e-server above, or connect to it from Servers, and what is on it appears here.':'You do not have an e-server yet.';
+ $('empty').textContent=bare?'Nothing is kept on this device yet. Choose one under Servers above, or connect to it from Servers, and what is on it appears here.':'You do not have an e-server yet.';
 }
+/** The servers are behind one button at the end of the row (Owen, 2026-12-31). A press anywhere else closes them,
+ *  also in the pages below, which take the focus from this one. */
+function openSources(on){$('sources-list').hidden=!on;$('sources-open').setAttribute('aria-expanded',String(on));}
+const sourcesOpen=()=>!$('sources-list').hidden;
+$('sources-open').onclick=()=>openSources(!sourcesOpen());
+document.addEventListener('pointerdown',event=>{if(sourcesOpen()&&!$('sources').contains(event.target))openSources(false);});
+document.addEventListener('keydown',event=>{if(event.key==='Escape'&&sourcesOpen()){openSources(false);$('sources-open').focus();}});
+window.addEventListener('blur',()=>openSources(false));
 let loaded=false,current=null;
 library.on(what=>{paintServers();if(what==='content')place();});
 library.ready=library.start().catch(()=>notice('Your e-servers could not be read. Try again in a moment.')).finally(()=>{loaded=true;paintServers();place();});

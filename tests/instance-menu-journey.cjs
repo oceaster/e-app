@@ -513,7 +513,7 @@ async function main() {
 
   // ── THIS DESKTOP AS A NODE: every server it serves, and stopping for one without opening it. ──
   await push(BASE);
-  assert.deepEqual(await run(`[...document.querySelectorAll('#servers-actions button')].map(b => b.title)`), ['This desktop as a node', 'Show as a list', 'Refresh']);
+  assert.deepEqual(await run(`[...document.querySelectorAll('#servers-actions button')].map(b => b.title)`), ['DexNet', 'Show as a list', 'Refresh']);
   await run(`document.getElementById('nodes-open').click()`);
   await until('the node page', `document.querySelectorAll('#nodes-list .server-row').length === 2`);
   const nodeCard = n => `document.querySelectorAll('#nodes-list .server-row')[${n}]`;
@@ -538,6 +538,7 @@ async function main() {
   await pressIn(0, 'Stop');
   await until('it has stopped before the server knows', `${nodeCard(0)}.textContent.includes('no longer works for this e-server')`);
   assert.equal(await run(`${nodeCard(0)}.querySelector('button').disabled`), true);
+  if (process.env.EASTER_SHOTS) for (const width of [390, 1200]) { win.setContentSize(width, 800); await pause(300); fs.writeFileSync(process.env.EASTER_SHOTS + '/dexnet-' + width + '.png', (await win.webContents.capturePage()).toPNG()); }
   await run(`document.getElementById('nodes-back').click()`);
   await until('the list again', `!document.getElementById('servers').hidden`);
 

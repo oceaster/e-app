@@ -96,14 +96,16 @@
 .wordmark {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 9px;
   text-decoration: none;
-  font-size: 15px;
-  font-weight: 650;
-  letter-spacing: -.02em;
-  color: var(--ink);
+  /* The website's own (site/ui/navigation.css, .ec-wordmark). */
+  font: 23px Georgia, serif;
+  letter-spacing: -.04em;
+  white-space: nowrap;
+  color: #e5d4b1;
 }
-.wordmark img { width: 22px; height: 22px; object-fit: contain; }
+html[data-easter-theme="light"] .wordmark { color: var(--accent); }
+.wordmark img { width: 26px; height: 26px; object-fit: contain; }
 #app-home:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 
 /* THE SIGNED-OUT MOOD IS STILL GLASS. Owen, 2026-11-09: "top nav bar should be glassy when no user

@@ -1,3 +1,4 @@
-- Your servers are now cards you move through. A wide window shows three in a row, with the next one each way fading into the background, and the row goes round without an end.
-- Drag the cards, use the arrow keys, a trackpad or the arrows below them, or press a faint card to bring it to the middle. The app remembers which server was in the middle.
-- The detailed list is still there, behind the layout button.
+- In Media and Messages, your servers are now in one menu at the right end of the row. It says how many are up to date, and choosing one connects to it.
+- The page for this desktop as a node is now called DexNet, with a mark of its own.
+- The Easter Company name at the top looks the same as on the website.
+- Regions in the store read USA (East) and USA (West).

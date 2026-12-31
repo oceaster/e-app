@@ -11,8 +11,8 @@ const FLAGS={
 };
 // Where an e-server can run: its flag, its name, and whether it is on offer. The servers are in Ohio.
 export const REGIONS=[
-  ['us','USA, East',true],
-  ['us','USA, West'],
+  ['us','USA (East)',true],
+  ['us','USA (West)'],
   ['ca','Canada'],
   ['uk','United Kingdom'],
   ['eu','European Union'],
