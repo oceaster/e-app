@@ -101,6 +101,17 @@ test('an unrouted plan catalogue is an empty catalogue, not a broken page',async
  assert.deepEqual(await instances.plans(),{configured:false,mode:null,plans:[]});
 });
 
+test('the options for extra usage come from the service, and the choice goes back with the order',async()=>{
+ const {instances,calls}=client([{body:{configured:true,mode:'test',plans:[],usageNote:'Paying also authorises…',usage:[
+  {key:'fullSpeed',name:'Overclock CPU',description:'Faster',enabled:true,capCents:100,includedIn:['ultimate']},{key:'nameless'}]}},
+  {status:201,body:{instance:ROW,checkout:{url:'https://checkout.stripe.com/c/pay/cs_test_1'}}}]);
+ const answer=await instances.plans(),spending={fullSpeed:{enabled:false,capCents:100}};
+ assert.equal(answer.usageNote,'Paying also authorises…');
+ assert.deepEqual(answer.usage,[{key:'fullSpeed',name:'Overclock CPU',description:'Faster',enabled:true,capCents:100,includedIn:['ultimate']}]);
+ await instances.create({displayName:'Cy',plan:'nano',spending});
+ assert.deepEqual(calls[1].body,{displayName:'Cy',plan:'nano',spending});
+});
+
 test('the plan list is formatted from the service, key and all',async()=>{
  const {instances,calls}=client([{body:{configured:true,mode:'test',plans:[
   {key:'family',name:'Family',monthlyPence:1299,currency:'GBP',includedTokensBillions:0,description:'Metered'}

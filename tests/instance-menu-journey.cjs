@@ -73,6 +73,12 @@ const SERVERS = {
 };
 const PLANS = {
   loaded: true, configured: true, mode: 'test', error: '',
+  usage: [
+    { key: 'paidAi', name: 'Unlimited AI', description: 'Your plan includes AI every week. On, agents carry on when it runs out and the extra is charged at each model’s rate. Off, they pause until the week resets.', enabled: true, capCents: 1000, includedIn: [] },
+    { key: 'paidStorage', name: 'Unlimited cloud storage', description: 'Photos, films and music in Media are kept in cloud storage: $0.035 per GB for the most you store in a month.', enabled: true, capCents: 500, includedIn: [] },
+    { key: 'fullSpeed', name: 'Overclock CPU', description: 'Quick work always runs at full speed. On, long work does too, at $0.07 per active compute hour.', enabled: true, capCents: 100, includedIn: ['family'] },
+  ],
+  usageNote: 'Paying also authorises Easter Company to charge extra usage to the same card.',
   rows: [
     { key: 'family', name: 'Family', monthlyPence: 1299, currency: 'GBP', includedTokensBillions: 0, description: 'Metered usage', price: '£12.99 / month' },
     { key: 'personal', name: 'Personal', monthlyPence: 499, currency: 'GBP', includedTokensBillions: 1, description: 'One billion tokens', price: '£4.99 / month' },
@@ -429,15 +435,41 @@ async function main() {
   await run(`(() => {
     const name = document.getElementById('create-name'); name.value = 'Studio'; name.dispatchEvent(new Event('input', { bubbles: true }));
     const second = document.querySelectorAll('#plan-list input')[1]; second.checked = true; second.dispatchEvent(new Event('change', { bubbles: true }));
-    document.getElementById('create-instance').requestSubmit();
     return true;
   })()`);
+  // Extra usage: the service's words and defaults, and the buyer's own limits before they pay.
+  const usage = () => run(`(() => ({ open: document.getElementById('usage-options').open, said: document.getElementById('usage-said').textContent,
+    note: document.getElementById('usage-note').textContent, wrong: document.getElementById('create-problem').textContent,
+    rows: [...document.querySelectorAll('.usage-option')].map(r => { const [on, cap] = r.querySelectorAll('input'); return [r.dataset.usage, on.checked, on.disabled, cap.value, cap.disabled]; }) }))()`);
+  const offered = await usage();
+  assert.deepEqual(offered.rows, [['paidAi', true, false, '10.00', false], ['paidStorage', true, false, '5.00', false], ['fullSpeed', true, false, '1.00', false]]);
+  assert.equal(offered.said, 'Extra usage up to $16.00 a month');
+  assert.match(offered.note, /Paying also authorises/);
+  await run(`(() => { const first = document.querySelector('#plan-list input'); first.checked = true; first.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+  assert.deepEqual((await usage()).rows[2], ['fullSpeed', true, true, '1.00', true], 'a plan that is always at full speed has nothing to turn on');
+  assert.equal((await usage()).said, 'Extra usage up to $15.00 a month');
+  const change = (key, on, cap) => run(`(() => { const [box, limit] = document.querySelectorAll('[data-usage="${key}"] input'); if (box.checked !== ${on}) box.click(); limit.value = '${cap}'; limit.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+  await run(`(() => { const second = document.querySelectorAll('#plan-list input')[1]; second.checked = true; second.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+  await change('paidAi', true, ''); await change('paidStorage', false, '5.00');
+  await run(`document.getElementById('create-instance').requestSubmit()`);
+  const refused = await usage();
+  assert.match(refused.wrong, /Enter a monthly limit for Unlimited AI/); assert.equal(refused.open, true, 'and the box is on screen');
+  assert.ok(!(await calls()).some(call => call[0] === 'createInstance'), 'nothing was ordered');
+  await change('paidAi', true, '25');
+  assert.equal((await usage()).said, 'Extra usage up to $26.00 a month');
+  await change('fullSpeed', true, '0');
+  assert.equal((await usage()).said, 'No spending limit on Overclock CPU');
+  await push({ ...BASE, view: 'create', plans: PLANS });
+  assert.equal((await usage()).rows[0][3], '25', 'a redraw keeps what was typed');
+  if (process.env.EASTER_SHOTS) for (const width of [1100, 390]) { win.setContentSize(width, 1000); await new Promise(r => setTimeout(r, 500)); await run(`document.getElementById('usage-options').scrollIntoView()`); await new Promise(r => setTimeout(r, 300)); require('node:fs').writeFileSync(process.env.EASTER_SHOTS + '/usage' + width + '.png', (await win.webContents.capturePage()).toPNG()); }
+  await run(`document.getElementById('create-instance').requestSubmit()`);
 
   await until('successful create', "!document.querySelector('#servers').hidden");
   const afterCreate = await calls();
   assert.deepEqual(afterCreate.find(call => call[0] === 'createInstance'),
-    ['createInstance', { displayName: 'Studio', plan: 'personal' }],
-    `the create request carries the display name and the chosen plan, calls=${JSON.stringify(afterCreate)}`);
+    ['createInstance', { displayName: 'Studio', plan: 'personal', spending: {
+      paidAi: { enabled: true, capCents: 2500 }, paidStorage: { enabled: false, capCents: 500 }, fullSpeed: { enabled: true, capCents: 0 } } }],
+    `the create request carries the display name, the chosen plan and the choice of extra usage, calls=${JSON.stringify(afterCreate)}`);
   const afterCreateSentence = await run(`document.getElementById('servers-status').textContent`);
   assert.match(afterCreateSentence, /is paid for and is being created now/i, `the page says the payment is finished, measured "${afterCreateSentence}"`);
   assert.equal(await run(`document.getElementById('create-instance-view').hidden`), true, 'and returns to the menu');

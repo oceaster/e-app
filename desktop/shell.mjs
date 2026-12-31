@@ -583,7 +583,7 @@ function drawCreate(state){
    const option=document.createElement('label');option.className='plan-option';
    const input=document.createElement('input');input.type='radio';input.name='plan';input.value=plan.key;
    input.checked=plan.key===chosenPlan;
-   input.onchange=()=>{chosenPlan=plan.key;drawSummary(state);};
+   input.onchange=()=>{chosenPlan=plan.key;drawSummary(state);drawUsage();};
    const copy=document.createElement('span');
    const name=document.createElement('span');name.className='plan-name';name.textContent=plan.name;
    copy.append(name);
@@ -605,7 +605,56 @@ function drawCreate(state){
  const ready=plans.loaded&&plans.configured&&(plans.rows||[]).length>0&&!!chosenPlan;
  $('create-submit').disabled=!ready;
  $('plan-fieldset').hidden=!(plans.rows||[]).length&&plans.loaded&&!plans.error;
+ buildUsage(plans);
  drawSummary(state);
+}
+// EXTRA USAGE, CHOSEN BEFORE PAYING: AI beyond the plan, cloud storage and Overclock CPU. The service
+// sends the words, the prices and the defaults (e-cloud api/purchase_usage.py) and saves the choice on
+// the new server, where its settings page has the same switches.
+let usageRows=[];
+function buildUsage(plans){
+ const options=plans.usage||[],key=JSON.stringify(options);
+ $('usage-options').hidden=!options.length;
+ $('usage-note').hidden=!plans.usageNote;$('usage-note').textContent=plans.usageNote||'';
+ if($('usage-list').dataset.key===key)return drawUsage();
+ $('usage-list').dataset.key=key;
+ usageRows=options.map(option=>{
+  const row=document.createElement('section'),head=document.createElement('label'),on=document.createElement('input');
+  const name=document.createElement('strong'),words=document.createElement('p'),limit=document.createElement('label');
+  const cap=document.createElement('input'),said=document.createElement('small');
+  row.className='usage-option';row.dataset.usage=option.key;head.className='usage-head';limit.className='usage-cap';
+  on.type='checkbox';on.checked=option.enabled;name.textContent=option.name;head.append(on,name);
+  words.textContent=option.description;
+  cap.type='number';cap.min='0';cap.max='10000';cap.step='0.01';cap.inputMode='decimal';cap.value=(option.capCents/100).toFixed(2);
+  limit.append('Most to spend each month, in dollars',cap);said.textContent='0 means no limit.';
+  row.append(head,words,limit,said);
+  on.onchange=cap.oninput=()=>{$('create-problem').textContent='';drawUsage();};
+  return {option,row,on,cap,said};
+ });
+ $('usage-list').replaceChildren(...usageRows.map(one=>one.row));
+ drawUsage();
+}
+function drawUsage(){
+ let cents=0;const unlimited=[],on=[];
+ for(const one of usageRows){
+  const included=one.option.includedIn.includes(chosenPlan);
+  one.on.disabled=included;one.cap.disabled=included||!one.on.checked;
+  one.said.textContent=included?'Your plan always runs at full speed, so this is never charged.':'0 means no limit.';
+  if(included||!one.on.checked)continue;
+  on.push(one);
+  if(Number(one.cap.value)>0)cents+=Math.round(Number(one.cap.value)*100);else unlimited.push(one.option.name);
+ }
+ $('usage-said').textContent=!on.length?'Extra usage is off'
+  :unlimited.length?'No spending limit on '+unlimited.join(' and '):'Extra usage up to $'+(cents/100).toFixed(2)+' a month';
+}
+/** The choice as the service takes it, or the first box that needs an answer. */
+function usageChoice(){
+ const spending={};
+ for(const {option,on,cap} of usageRows){
+  if(!cap.disabled&&(cap.value.trim()===''||!cap.checkValidity()))return {wrong:cap,name:option.name};
+  spending[option.key]={enabled:on.checked,capCents:Math.max(0,Math.round(Number(cap.checkValidity()?cap.value:0)*100))||0};
+ }
+ return usageRows.length?{spending}:{};
 }
 function drawSummary(state){
  const name=$('create-name').value.trim();
@@ -745,9 +794,14 @@ $('create-instance').onsubmit=event=>{
  $('create-problem').textContent='';
  if(!displayName){$('create-problem').textContent='Enter a display name for the instance.';$('create-name').focus();return;}
  if(!chosenPlan){$('create-problem').textContent='Choose a plan.';return;}
+ const usage=usageChoice();
+ if(usage.wrong){
+  $('create-problem').textContent='Enter a monthly limit for '+usage.name+', from 0 to 10,000 dollars. 0 means no limit.';
+  $('usage-options').open=true;usage.wrong.focus();return;
+ }
  const form=$('create-instance'),submit=$('create-submit');
  form.dataset.busy='true';submit.disabled=true;$('create-wait').hidden=false;
- bridge.createInstance({displayName,plan:chosenPlan}).then(answer=>{
+ bridge.createInstance({displayName,plan:chosenPlan,...usage}).then(answer=>{
   form.dataset.busy='false';submit.disabled=false;$('create-wait').hidden=true;
   if(answer&&answer.ok&&answer.payment==='done'){
    $('create-name').value='';chosenPlan='';
