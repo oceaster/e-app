@@ -122,7 +122,7 @@ class Library{
  }
  async pictures(server,wanted){
   const left=[...wanted||[]];
-  await Promise.all([1,2,3].map(async()=>{for(let where;(where=left.shift());)if(PICTURE.test(where))await this.picture(where,[server]);}));
+  await Promise.all([1,2,3].map(async()=>{for(let where;(where=left.shift());)if(PICTURE.test(where)&&!await fs.access(this.pictureFile(where)).then(()=>true,()=>false))await this.picture(where,[server]);}));
  }
 
  // ── the pages, and what they play ──

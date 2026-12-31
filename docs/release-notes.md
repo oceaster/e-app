@@ -1,1 +1,3 @@
-- My Servers has one On Startup menu, across from the server count: show the menu, or open a server of your choice. It replaces Auto Join on each server.
+- Media and Messages show everything, also from servers that are asleep or locked. Films, songs, posters and details are kept on this device, and each picture says when its server is sleeping.
+- Choose a film, a song or a conversation on a sleeping server and the app wakes it, shows that it is waiting, then plays it or loads the messages.
+- My Servers is now the same page here and on the website. A long server address stays on one line.

@@ -4,13 +4,15 @@
 // `askPin` is the pad.
 import {expire,letters} from './collect.mjs';
 import {createMessages,hasMusic,keeperOf,media} from './merge.mjs';
+// Why a server cannot be used at once, as its conversations and films say it.
+const AWAY={asleep:'Server sleeping',pin:'PIN needed',refused:'No access',signin:'Sign in again',offline:'Not reachable'};
 const FRESH=5*60*1000,LETTERS=8000,FILE_LIMIT=32*1024*1024;
 const ok=(body,status=200)=>({status,body});
 const no=(status,detail)=>({status,body:{detail}});
 
 export function createLibrary({call,askPin,notice=()=>{},now=Date.now}){
  let servers=[],slotOf=new Map();
- const access=new Map(),declined=new Set(),opening=new Map(),listeners=new Set(),playingFrom=new Map();
+ const access=new Map(),states=new Map(),asking=new Set(),declined=new Set(),opening=new Map(),listeners=new Set(),playingFrom=new Map();
  let pads=Promise.resolve();
  const slot={pack:(server,id)=>id*1000+slotOf.get(server),open:id=>({server:servers.find(one=>one.slot===id%1000)?.server,id:Math.floor(id/1000)})};
  const find=server=>servers.find(one=>one.server===server);
@@ -19,19 +21,27 @@ export function createLibrary({call,askPin,notice=()=>{},now=Date.now}){
  const changed=what=>{for(const run of listeners)run(what);};
  const level=server=>{const held=access.get(server);return held&&now()-held.at<FRESH?held.level:'';};
  const live=server=>access.get(server)?.level==='full';
- const chats=createMessages(slot,nameOf,live);
+ let wakingNow='';
+ /** Null while a server can be used, or not known yet. `full` is for its messages: a server that plays without its
+  *  PIN does not show those. `busy`: somebody chose something on it, and it is on its way. */
+ function away(server,full=false){
+  if(asking.has(server))return {kind:'busy',busy:true,words:wakingNow===server?'Waking…':states.get(server)==='open'?'Loading…':'Connecting…'};
+  const state=states.get(server),kind=full&&state==='media'?'pin':state;
+  return AWAY[kind]?{kind,busy:false,words:AWAY[kind]}:null;
+ }
+ const chats=createMessages(slot,nameOf,live,server=>away(server,true));
  const serverOf=key=>keeperOf(docs(),key)?.server||null;
 
  const stale=doc=>{if(doc?.messages)doc.messages=expire(doc.messages,now());};
  function take(list){
   // What was read or written on this page since is newer than the copy the app holds.
-  for(const one of list){const here=find(one.server);if(here?.doc&&here.doc.at>=(one.doc?.at||0))one.doc=here.doc;one.asleep=here?.asleep;stale(one.doc);}
+  for(const one of list){const here=find(one.server);if(here?.doc&&here.doc.at>=(one.doc?.at||0))one.doc=here.doc;stale(one.doc);}
   servers=list;slotOf=new Map(list.map(one=>[one.server,one.slot]));for(const server of access.keys())if(!slotOf.has(server))access.delete(server);
  }
  function settle(server,answer){
   if(answer.access==='full'||answer.access==='media'){access.set(server,{level:answer.access,at:now()});declined.delete(server);}
   else access.delete(server);
-  const one=find(server);if(one)one.asleep=answer.access==='asleep';
+  states.set(server,answer.access==='full'?'open':answer.access);
   changed('access');
   return answer.access;
  }
@@ -46,6 +56,7 @@ export function createLibrary({call,askPin,notice=()=>{},now=Date.now}){
   if(!chosen&&declined.has(server))return 'declined';
   const mark=server+(full?'+':'');
   if(!opening.has(mark))opening.set(mark,(async()=>{
+   if(chosen){asking.add(server);changed('access');}
    try{
     const found=settle(server,await call('open',server,null,{wake:chosen,full}));
     if(enough(server,full)){notice('');return 'open';}
@@ -66,8 +77,8 @@ export function createLibrary({call,askPin,notice=()=>{},now=Date.now}){
     }
     if(!chosen)declined.add(server);
     notice(why(found,server));return found;
-   }catch{notice(why('offline',server));if(!chosen)declined.add(server);return 'offline';}
-   finally{opening.delete(mark);}
+   }catch{states.set(server,'offline');notice(why('offline',server));if(!chosen)declined.add(server);return 'offline';}
+   finally{opening.delete(mark);if(asking.delete(server))changed('access');}
   })());
   const ended=await opening.get(mark);
   if(ended==='open'&&live(server))void gather(server);
@@ -88,13 +99,26 @@ export function createLibrary({call,askPin,notice=()=>{},now=Date.now}){
  /** The list, then every server that lets this person in without being asked anything. */
  async function start(){
   take(await call('servers'));changed('content');
-  await Promise.all(servers.map(async one=>{
-   try{if(settle(one.server,await call('open',one.server,null,{quiet:true,full:true}))==='full')await gather(one.server);}catch{/* It keeps its copy. */}
-  }));
+  await look();
+ }
+ /** Which of them can be used now. It wakes none, asks for no PIN, and reads again what has just come within reach. */
+ let looking=null;
+ function look(){
+  return looking||=Promise.all(servers.map(async({server})=>{
+   if(opening.has(server)||opening.has(server+'+'))return;
+   const was=states.get(server);
+   try{
+    let answer=await call('open',server,null,{quiet:true,full:true});
+    // Its owner may let films and music play without the PIN.
+    if(answer.access==='pin')answer=await call('open',server,null,{});
+    if(opening.has(server)||opening.has(server+'+'))return;
+    if(settle(server,answer)==='full'&&was!=='open')await gather(server);
+   }catch{states.set(server,'offline');changed('access');}
+  })).finally(()=>{looking=null;});
  }
  async function ask(server,path,init={}){
   const answer=await call('ask',server,path,init);
-  if(answer.status===401)access.delete(server),changed('access');
+  if(answer.status===401||answer.status===421){access.delete(server);states.set(server,answer.status===421?'asleep':'pin');changed('access');}
   let body=null;try{body=JSON.parse(answer.body);}catch{/* Not a document. */}
   return {status:answer.status,body:body??{}};
  }
@@ -233,9 +257,29 @@ export function createLibrary({call,askPin,notice=()=>{},now=Date.now}){
   return got;
  }
 
- const api={start,ensure,gather,docs,serverOf,nameOf,ready:null,
-  refresh:async()=>{take(await call('servers'));changed('content');},
-  servers:()=>servers.map(one=>({server:one.server,name:one.name,asleep:one.asleep===true,live:live(one.server),at:one.doc?.at||0,media:(one.doc?.media?.objects||[]).length})),
+ const api={start,look,ensure,gather,docs,serverOf,nameOf,ready:null,
+  refresh:async()=>{take(await call('servers'));changed('content');await look();},
+  /** Which server is being woken, as the app says it. */
+  waking:server=>{wakingNow=server||'';changed('access');},
+  /** Why one file cannot play at once, or null. */
+  awayOf:key=>{const server=serverOf(key);return server?away(server):null;},
+  /** A conversation was chosen: its server is woken if it sleeps, and what was written there since is read. */
+  reach:async thread=>{
+   const at=chats.places(docs(),thread);
+   if(!at.length||at.some(one=>live(one.server)))return;
+   const {server}=at[0];
+   if(await ensure(server,{full:true})!=='open')return;
+   asking.add(server);changed('access');
+   try{await gather(server);}finally{asking.delete(server);changed('content');}
+  },
+  /** What is said over a conversation whose server is not here, or ''. */
+  waiting:thread=>{
+   const at=chats.places(docs(),thread);if(!at.length||at.some(one=>!away(one.server,true)))return null;
+   const {server}=at[0],{busy,kind}=away(server,true),name=nameOf(server);
+   return {busy,words:busy?(wakingNow===server?'Waking '+name+'…':states.get(server)==='open'?'Loading messages from '+name+'…':'Connecting to '+name+'…')
+    :({asleep:name+' is asleep.',pin:name+' asks for its PIN.'}[kind]||why(kind,server))+' These are the messages kept here.'};
+  },
+  servers:()=>servers.map(one=>({server:one.server,name:one.name,asleep:states.get(one.server)==='asleep',away:away(one.server,true),live:live(one.server),at:one.doc?.at||0,media:(one.doc?.media?.objects||[]).length})),
   live:everyLive,
   opening:server=>opening.has(server)||opening.has(server+'+'),
   /** Whether this person is an owner or admin wherever the conversation is. The server decides again. */

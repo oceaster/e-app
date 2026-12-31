@@ -6,3 +6,22 @@
 #media-viewer{left:0!important}
 .media-app>[data-workspace-detail]{display:block!important;grid-column:1/-1!important}
 [aria-disabled="true"]{opacity:.45;cursor:not-allowed}
+/* On a server that sleeps or is locked: still here, and it says why it does not play at once. */
+.media-card[data-away]:not([data-away=busy]) .media-art>:not(.away),.music-cover[data-away]:not([data-away=busy]) .media-art>:not(.away){opacity:.42}
+.media-art>.away{position:absolute;inset:auto 6px 6px;z-index:3;display:flex;align-items:center;gap:5px;width:fit-content;max-width:calc(100% - 12px);box-sizing:border-box;padding:3px 8px 3px 6px;border-radius:99px;background:#0b141acc;color:#fff;font-size:11px;font-style:normal;line-height:1.4}
+.media-art>.away b{min-width:0;overflow:hidden;font-weight:550;text-overflow:ellipsis;white-space:nowrap}
+.media-art>.away svg{flex:none;width:12px;height:12px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+.music-artist .media-art>.away{inset-inline:0;margin-inline:auto}
+.away .turns circle{stroke-dasharray:20 15}
+.library-wait{position:absolute;inset:0;z-index:4;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;margin:0;color:var(--ec-ink);pointer-events:none}
+.library-wait i{width:34px;height:34px;border:3px solid #8886;border-top-color:currentColor;border-radius:50%;box-sizing:border-box}
+#media-viewer[data-kind=video] .library-wait{color:#fff}
+/* A song's turns on its cover; the words are the notice's. */
+.now-art:has(>.library-wait){position:relative}
+.now-art>.library-wait{border-radius:inherit;background:#0008;color:#fff}
+.now-art>.library-wait i{width:22px;height:22px;border-width:2px}
+.now-art>.library-wait span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.media-art>.away.small{inset:0;width:auto;max-width:none;justify-content:center;padding:0;border-radius:inherit;background:#0b141a99}
+.away.small b{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.away.small svg{width:16px;height:16px}
+@media(prefers-reduced-motion:no-preference){.away .turns,.library-wait i{animation:library-turns .9s linear infinite;transform-origin:center}@keyframes library-turns{to{transform:rotate(1turn)}}}

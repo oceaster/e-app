@@ -163,15 +163,36 @@ let shot=async()=>{};
  await within('media.html',"document.getElementById('media-exit').click()");
  console.log('ok a film waits for the PIN, and Cancel puts it away');
 
- // Asleep: woken when somebody chooses it.
- cloud.asleep=true;for(const one of all)one.lock();await pad("for(const one of library.servers())library.forget(one.server)");
- await shell("document.getElementById('media-open').click()");await start('Paper Boats');
+ // Asleep: everything of it is still here and says so (Owen, 2026-12-31), without waking it.
+ const chip=title=>within('media.html',`[...document.querySelectorAll('[data-key]')].find(c=>c.innerText.includes(${JSON.stringify(title)}))?.querySelector('.away')?.innerText||''`);
+ cloud.asleep=true;open.asleep=true;wakes=0;await pad("library.look()");
+ await within('media.html',"document.querySelector('[data-library=music]').click()");
+ await until('Paper Boats asleep',async()=>(await chip('Paper Boats'))==='Server sleeping');await shot('asleep-music');
+ await within('media.html',"document.querySelector('[data-library=movies]').click()");await pause(300);await shot('asleep-movies');
+ await shell("document.getElementById('messages-open').click()");
+ const rowOf=thread=>within('messages.html',`(()=>{const row=document.querySelector('[data-testid="ui-people-row-${thread}"]');return [row.dataset.away||'',row.querySelector('[data-testid^=ui-people-state-]').textContent];})()`);
+ await until('Studio’s chat asleep',async()=>(await rowOf('chat:'+open.origin))[1]==='Server sleeping');
+ // Mira is also on Home, which is awake: she can be reached.
+ assert.equal((await rowOf('person:2'))[0],'');assert.equal(wakes,0,'looking wakes nothing');await shot('asleep-messages');
+ // Chosen, it is woken: said once, turning, with what is kept here to read meanwhile.
+ await within('messages.html',`document.querySelector('[data-testid="ui-people-open-chat:${open.origin}"]').click()`);
+ await until('the chat’s wait',()=>within('messages.html',"document.querySelector('.app-messages-wait[data-busy]')?.textContent.startsWith('Waking Studio…')"));
+ assert.deepEqual(await pad("[document.getElementById('notice').hidden,document.getElementById('notice').textContent]"),[false,'Waking Studio…']);
+ assert.equal((await rowOf('chat:'+open.origin))[0],'busy');assert.ok(await within('messages.html',"document.body.innerText.includes('Mix is ready')"));await shot('waking-messages');
+ await until('the chat, awake',async()=>(await rowOf('chat:'+open.origin))[0]===''&&await within('messages.html',"!document.querySelector('.app-messages-wait')"));
+ await within('messages.html',"document.querySelector('[data-testid=\"ui-people-open-person:2\"]').click()");
+ console.log('ok conversations of a sleeping server are listed, and choosing one wakes it');
+ // The account's stand-in wakes only the server it was asked for.
+ cloud.asleep=true;wakes=0;for(const one of all)one.lock();await pad("for(const one of library.servers())library.forget(one.server)");await pad("library.look()");
+ await shell("document.getElementById('media-open').click()");
+ await start('Paper Boats');
  const said=()=>shell("document.getElementById('shell-loading').hidden?'':document.getElementById('shell-loading').textContent");
  await until('the wait in words',async()=>(await said())==='Waking Cloud…');
+ await until('its picture turning',async()=>(await chip('Paper Boats'))==='Waking…'&&await within('media.html',"!!document.querySelector('.away .turns')&&document.querySelector('.library-wait').textContent==='Waking Cloud…'"));await shot('waking-music');
  await until('the sleeping server woken',()=>!cloud.asleep);
  await until('its song playing',()=>within('media.html',"[...document.querySelectorAll('audio')].some(a=>a.src.includes('Paper')&&a.currentTime>0)"));
  // The words go with the wait, not a minute later (Owen, 2026-12-31).
- assert.equal(await said(),'');
+ assert.equal(await said(),'');await until('nothing turning',()=>within('media.html',"!document.querySelector('.library-wait,.turns')"));
  console.log('ok a sleeping server is woken for something chosen');
 
  // Narrow, as a phone or a small window has it.

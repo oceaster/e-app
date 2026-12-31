@@ -341,7 +341,7 @@ function albumsOf(tracks){
 function albumCard(album){
   const label=album.title+(album.artist?' by '+album.artist:'');
   const card=action('',()=>{shelfPicked('album',album.id);startFrom(album.tracks);});
-  card.className='music-cover music-album';card.title=label;card.setAttribute('aria-label','Play '+label);
+  card.dataset.lead=album.tracks[0].key;card.className='music-cover music-album';card.title=label;card.setAttribute('aria-label','Play '+label);
   const art=node('span');art.className='media-art';art.setAttribute('aria-hidden','true');
   artwork(art,album.tracks[0]);art.append(node('span','♪'));
   const caption=node('span');caption.className='music-caption';
@@ -368,7 +368,7 @@ function artistsOf(tracks){
 function artistCard(artist){
   const count=artist.tracks.length,label=artist.name+', '+count+(count===1?' track':' tracks');
   const card=action('',()=>{shelfPicked('artist',artist.id);startFrom(makeMix(artist.tracks));});
-  card.className='music-cover music-artist';card.title=label;card.setAttribute('aria-label','Play '+label);
+  card.dataset.lead=artist.tracks[0].key;card.className='music-cover music-artist';card.title=label;card.setAttribute('aria-label','Play '+label);
   const art=node('span');art.className='media-art';art.setAttribute('aria-hidden','true');
   artwork(art,artist.tracks[0]);art.querySelector(':scope>img.media-cover')?.remove();art.append(node('span','♪'));
   if(artist.cover){
@@ -486,16 +486,13 @@ function renderMusic(tracks,items){
   }
   empty.hidden=true;
   artwork(feature,tracks[0]);
-  const copy=node('div');copy.className='music-feature-copy';const play=action('Play all',()=>{
-    const queue=makeMix(tracks);
-    playFrom(queue[0],queue,tracks);
-  });
+  const copy=node('div');copy.className='music-feature-copy';const play=action('Play all',()=>void playAll());
   const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
   const path=document.createElementNS(svg.namespaceURI,'path');
   svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('aria-hidden','true');
   path.setAttribute('d','M3 6h3c5 0 7 12 12 12h3m-4-4 4 4-4 4M3 18h3c5 0 7-12 12-12h3m-4-4 4 4-4 4');
   svg.append(path);play.prepend(svg);
-  play.setAttribute('aria-label','Play all shuffled');play.disabled=Boolean(state.cursor);
+  play.setAttribute('aria-label','Play all shuffled');
   copy.append(node('h2','My Music'),play);feature.append(copy);
   // The albums in the library, fanned out where the record was: covers already kept by this server.
   const fanned=albumsOf(tracks).slice(0,5);
@@ -754,22 +751,74 @@ async function ready(){
     if(file&&!posters.has(file)){const image=new Image();image.src='/api/media/art/w342/'+file;posters.set(file,image);}
   }
 }
+// ONE READER OF THE LIBRARY AT A TIME, AND A CALLER IS NEVER DROPPED. A second caller used to be
+// turned away with nothing by `if(state.loading)return`, and its resume was lost: the page that
+// was already in flight could then decline to continue (a panel was open, the library had
+// changed), which left `state.cursor` set with nothing loading and Play all dead until a manual
+// refresh. Now a caller that arrives mid-read waits for that page and may carry on itself.
+let reading=null,gathering=null;
 async function load(reset=true,fresh=false){
-  if(state.loading)return;
-  state.loading=true;$('media-error').hidden=true;$('media-refresh').disabled=true;
-  $('media-status').textContent='Loading media…';
-  try{
-    const data=await api(reset?fresh?'?fresh=1':'':'?'+new URLSearchParams({cursor:state.cursor}));
-    state.objects=reset?(data.objects||[]):[...state.objects,...(data.objects||[])];void films.convert();if(reset)void suggestions.refresh();
-    state.known=true;state.cursor=data.cursor||null;void films.refresh();if(reset)void loadWatching();
-    $('media-status').textContent='';
-  }catch(e){
-    error(e.message==='no such route'?Error('Media storage is unavailable. Refresh to try again.'):e);
-    $('media-status').textContent='';
-  }
-  finally{state.loading=false;$('media-refresh').disabled=false;render();if(state.film?.show&&!(state.cursor&&$('media-error').hidden))films.show(state.film);}
+  if(reading)return reading;
+  const page=(async()=>{
+    state.loading=true;$('media-error').hidden=true;$('media-refresh').disabled=true;
+    $('media-status').textContent='Loading media…';
+    try{
+      const data=await api(reset?fresh?'?fresh=1':'':'?'+new URLSearchParams({cursor:state.cursor}));
+      state.objects=reset?(data.objects||[]):[...state.objects,...(data.objects||[])];void films.convert();if(reset)void suggestions.refresh();
+      state.known=true;state.cursor=data.cursor||null;void films.refresh();if(reset)void loadWatching();
+      $('media-status').textContent='';
+    }catch(e){
+      error(e.message==='no such route'?Error('Media storage is unavailable. Refresh to try again.'):e);
+      $('media-status').textContent='';
+    }
+    finally{state.loading=false;$('media-refresh').disabled=false;render();if(state.film?.show&&!(state.cursor&&$('media-error').hidden))films.show(state.film);}
+  })();
+  reading=page;
+  try{await page;}finally{if(reading===page)reading=null;}
   // Shows and music rankings need the complete library before ordering its entries.
-  if(state.cursor&&!state.panel&&['movies','music'].includes(state.library)&&$('media-error').hidden)await load(false);
+  if(state.cursor&&!state.panel&&['movies','music'].includes(state.library)&&$('media-error').hidden&&!gathering)await gather();
+}
+/** The rest of a library that arrives in pages, read to the end. A reader that arrives while a
+    page is in flight waits for that page instead of being dropped, two callers share one read, and
+    the loop stops the moment the cursor stops moving, so a read that cannot advance never spins.
+    Answers whether the library is now whole; a page that failed leaves its own message on the page. */
+function gather(){
+  if(gathering)return gathering;
+  const run=(async()=>{
+    for(let tries=0;tries<500;tries++){
+      if(!state.cursor)return true;
+      if(reading){await reading;continue;}
+      const before=state.cursor;
+      await load(false);
+      if(state.cursor===before)return false;
+    }
+    return false;
+  })();
+  gathering=run;
+  const done=()=>{if(gathering===run)gathering=null;};
+  void run.then(done,done);
+  return run;
+}
+/** PLAY ALL IS NEVER A DEAD CONTROL (Owen, 2026-12-31: "appears dull and not re-active to clicks
+    after opening the music page"). It used to be `disabled` while more pages were coming, and a
+    press was refused while the library was half read. Now a press during the read finishes it and
+    then plays the whole of what the page shows; a read that genuinely failed says so instead of
+    quietly playing part of the library. The queue and its order are still makeMix's alone. */
+let startingPlay=false;
+async function playAll(){
+  if(startingPlay)return;
+  startingPlay=true;
+  try{
+    if(state.cursor&&!await gather()){
+      if($('media-error').hidden)error(Error('Media could not finish reading your music. Press Play all again.'));
+      return;
+    }
+    if(!$('media-error').hidden)return;  // the read failed, and the page already says why
+    const tracks=visible();
+    if(!tracks.length)return;
+    const queue=makeMix(tracks);
+    playFrom(queue[0],queue,tracks);
+  }finally{startingPlay=false;}
 }
 async function usage(){
   try{const data=await api('/usage');$('media-usage').textContent=bytes(Number(data.mediaBytes||0))+' stored'+(/ EasterStore\/play\b/.test(navigator.userAgent)?'':' · storage and streaming billed by usage');}
@@ -1428,8 +1477,13 @@ async function locationChanged(){
   const key=p.get('item');if(!key)return;
   while(!state.objects.some(o=>o.key===key)&&state.cursor&&!state.loading){const old=state.cursor;await load(false);if(old===state.cursor)break;}
   const object=state.objects.find(o=>o.key===key);
-  if(object){select(libraryOf(object));await Promise.all([films.ready(),choices.ready()]);if(libraryOf(object)!==state.library)select(libraryOf(object));if(libraryOf(object)==='movies'&&films.about(object))showFilm(object);else if(images.test(name(object)))showImage(object);else open(object);}
-  else error(Error('That item is unavailable in this instance.'));
+  // The player writes its own item into the address when it opens (open(), api/media_assets/
+  // media.mjs:1246). This first read of the address runs after the library has been read, and a
+  // press of Play all may have started a mix by then: re-opening the same item here would throw
+  // that queue away and play the plain list instead.
+  if(!object){error(Error('That item is unavailable in this instance.'));return;}
+  if(state.current?.key===key&&watching())return;  // already playing it, with the queue it was given
+  select(libraryOf(object));await Promise.all([films.ready(),choices.ready()]);if(libraryOf(object)!==state.library)select(libraryOf(object));if(libraryOf(object)==='movies'&&films.about(object))showFilm(object);else if(images.test(name(object)))showImage(object);else open(object);
 }
 for(const link of libraries)link.onclick=e=>{e.preventDefault();select(link.dataset.library);history.replaceState(null,'',fragment(state.library));void freshen();};
 for(const link of panelLinks)link.onclick=e=>{

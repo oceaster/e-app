@@ -4,7 +4,7 @@
 // from this client". `collect` reads one server that lets this person in and answers one document;
 // who asks (`get`) and where the document is kept belong to the app around it. TV & Movies and Music
 // only: Images & Videos are never read here, so they are never kept outside their server.
-const VERSION=1,POSTERS=400,SCENES=40,THREADS=60;
+const VERSION=1,PICTURES=6000,THREADS=60;
 const KEPT=/^(?:movies|music)\//;
 /** The part of a file's key that says which server it is on: `instances/<this>/media/...`. */
 export const homeOf=key=>/^instances\/([^/]+)\/media\//.exec(String(key||''))?.[1]||'';
@@ -65,17 +65,21 @@ export async function letters(get,previous,open=''){
  return {reader:String(list.reader||''),group:list.group||null,people:list.people||[],threads};
 }
 
-/** The posters, covers and faces worth having before they are asked for. */
+/** The pictures of the whole library, so that it is all here while its server sleeps (Owen, 2026-12-31): posters,
+ *  covers and faces first, then what the page of one film or show adds. */
 function pictures(media,messages){
- const posters=new Set(),scenes=new Set(),covers=new Set(),faces=new Set();
+ const posters=new Set(),scenes=new Set(),covers=new Set(),faces=new Set(),stills=new Set(),cast=new Set();
  const newest=[...media.objects].sort((a,b)=>String(b.modified||'').localeCompare(String(a.modified||'')));
  for(const object of newest){
   const title=media.titles.titles[object.key],film=title?.film||media.titles.shows[title?.show];
   if(film?.poster)posters.add('/api/media/art/w342/'+film.poster);
-  if(film?.backdrop&&scenes.size<SCENES)scenes.add('/api/media/art/w1280/'+film.backdrop);
+  if(film?.backdrop)scenes.add('/api/media/art/w1280/'+film.backdrop);
+  for(const one of [...film?.cast||[],...film?.crew||[]])if(one?.photo)cast.add('/api/media/art/w185/'+one.photo);
+  const owned=new Set(title?.episodes||[]);
+  if(title?.show)for(const one of film?.episodes?.[title.season]||[])if(one?.still&&owned.has(one.number))stills.add('/api/media/art/w342/'+one.still);
   const album=media.tracks[object.key]?.albumId;if(album)covers.add('/api/media/covers/250/'+album);
  }
  for(const row of messages?.people||[])if(row.account_id)faces.add('/profiles/avatar/'+row.account_id);
  if(messages?.reader)faces.add('/profiles/avatar/'+messages.reader);
- return [...[...posters].slice(0,POSTERS),...faces,...[...covers].slice(0,POSTERS),...scenes];
+ return [...new Set([...faces,...posters,...covers,...scenes,...stills,...cast])].slice(0,PICTURES);
 }

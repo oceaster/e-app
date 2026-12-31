@@ -39,7 +39,8 @@ const rowsOf=doc=>doc.messages?[doc.messages.group,...(doc.messages.people||[])]
 const lastAt=row=>row.last?.at||0;
 const PRESENCE=['offline','mobile','away','online'];
 /** `live`: whether a server is answering now. Who is online is only known of those. */
-export function createMessages(slot,nameOf,live=()=>true){
+/** `away`: why a server cannot be reached now, or null. */
+export function createMessages(slot,nameOf,live=()=>true,away=()=>null){
  const stamped=(doc,message)=>message?{...message,id:slot.pack(doc.server,message.id)}:null;
  const place=(doc,row)=>({server:doc.server,thread:row.id,at:lastAt(row)});
  /** Where a merged conversation really is, the most recent first. */
@@ -57,12 +58,16 @@ export function createMessages(slot,nameOf,live=()=>true){
     if(!doc.messages)continue;
     reader||=doc.messages.reader;
     for(const row of rowsOf(doc)){
-     if(row.kind==='group'){groups.push({...row,id:'chat:'+doc.server,title:nameOf(doc.server),last:stamped(doc,row.last)});continue;}
+     if(row.kind==='group'){groups.push({...row,id:'chat:'+doc.server,title:nameOf(doc.server),last:stamped(doc,row.last),...(away(doc.server)?{away:away(doc.server)}:{})});continue;}
      const id='person:'+row.account_id,held=people.get(id),next={...row,id,last:stamped(doc,row.last)};
      if(!live(doc.server))delete next.presence;
+     const gone=away(doc.server);if(gone)next.away=gone;
      if(!held){people.set(id,next);continue;}
      const presence=PRESENCE[Math.max(PRESENCE.indexOf(held.presence),PRESENCE.indexOf(next.presence))];
-     people.set(id,{...(lastAt(next)>lastAt(held)?next:held),presence});if(!presence)delete people.get(id).presence;
+     const one={...(lastAt(next)>lastAt(held)?next:held),presence};
+     // Reached through any one of their servers, they are here.
+     if(!held.away||!next.away)delete one.away;
+     if(!presence)delete one.presence;people.set(id,one);
     }
    }
    const [group,...others]=groups;

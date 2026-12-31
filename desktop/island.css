@@ -66,7 +66,7 @@
   position: static; translate: none; min-height: 44px; height: auto; max-width: 100%; margin-top: 16px;
 }
 #pin-music-controls .sf-music-toggle { width: 44px; min-height: 40px; }
-#shell-loading:not([hidden]) ~ .sf-music,
+body:not(.library-open) #shell-loading:not([hidden]) ~ .sf-music,
 .sf-corner:has(.sf-music:not([hidden])) :is(.sf-activity,.sf-activity-list) { display: none; }
 /* The player the island grows: the same panel as Background work's list. */
 .sf-music { border-radius: 16px; }
@@ -188,7 +188,7 @@
     order: 2; width: 100%; max-width: none; height: calc(40px + env(safe-area-inset-bottom));
     padding: 0 14px env(safe-area-inset-bottom); border-width: 1px 0 0; border-radius: 0; box-shadow: none;
   }
-  #shell-loading:not([hidden]) ~ .sf-activity { display: none; }
+  body:not(.library-open) #shell-loading:not([hidden]) ~ .sf-activity { display: none; }
   .sf-music .sf-music-open { flex: 1; justify-content: space-between; min-height: 36px; }
   .sf-activity:focus-visible { outline-offset: -3px; }
   .sf-activity-progress { margin-left: auto; }
@@ -203,3 +203,5 @@
 }
 @keyframes sf-loading-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .sf-loading-spinner, .sf-activity-list, .sf-music-player { animation: none; } .sf-activity { transition: none; } }
+/* On Media and Messages the wait is where it was asked for: on the picture, or over the conversation. */
+.library-open #shell-loading{display:none}

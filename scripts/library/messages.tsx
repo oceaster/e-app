@@ -18,7 +18,7 @@ import { PeoplePage } from '@inbox/PeoplePage.tsx'
 import { PeopleDetails } from '@inbox/PeopleDetails.tsx'
 import './messages.css'
 
-declare global { interface Window { easterLibrary: { file: (path: string) => string; manages: (thread: string) => boolean; changed: (run: () => void) => void; back?: () => boolean } } }
+declare global { interface Window { easterLibrary: { file: (path: string) => string; manages: (thread: string) => boolean; reach: (thread: string) => Promise<void>; waiting: (thread: string) => { busy: boolean; words: string } | null; changed: (run: () => void) => void; back?: () => boolean } } }
 
 routePeopleFiles(path => window.easterLibrary.file(path))
 const words: Record<string, string> = { ...common, ...en }
@@ -52,7 +52,11 @@ function Messages() {
       return false
     }
   }, [details, view])
-  const choose = (id: string): void => { setView('chat'); void people.select(id) }
+  // A server falling asleep, waking or answering moves no message, so it is drawn on its own word.
+  const [, redraw] = useState(0)
+  useEffect(() => { window.easterLibrary.changed(() => { redraw(count => count + 1) }) }, [])
+  const choose = (id: string): void => { setView('chat'); void people.select(id); void window.easterLibrary.reach(id).catch(() => {}) }
+  const wait = state.selected === null ? null : window.easterLibrary.waiting(state.selected)
   const row = selectedRowOf(state)
   useEffect(() => { messageModeration.set({ mayDelete: state.selected !== null && window.easterLibrary.manages(state.selected) }) }, [state])
   const Panel = PeoplePanel as unknown as (props: Record<string, unknown>) => JSX.Element
@@ -75,6 +79,7 @@ function Messages() {
             <svg viewBox="0 0 16 16" aria-hidden="true"><rect x="1.6" y="2.6" width="12.8" height="10.8" rx="2" /><path d="M10.4 2.6v10.8" /></svg>
           </button>
         </header>
+        {wait !== null && <p className="app-messages-wait" role="status" data-busy={wait.busy || undefined}>{wait.busy && <i aria-hidden="true" />}{wait.words}</p>}
         <Page usePeople={usePeople} t={t}
           sendPeopleMessage={(body: string) => people.send(body)}
           sendPeopleVoice={(audio: Blob, signal: AbortSignal) => people.send(audio, signal)}

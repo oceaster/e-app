@@ -28,3 +28,12 @@ a[target="_blank"][href^="/at/"] { display: none; }
   .app-messages-back { display: block; }
   .app-messages[data-view="list"] .app-messages-chat, .app-messages[data-view="chat"] .app-messages-list { display: none; }
 }
+/* People on a server that sleeps or is locked are still in the list; choosing one wakes it (Owen, 2026-12-31). */
+[data-testid^="ui-people-row-"][data-away="true"] button { opacity: .55; }
+[data-testid^="ui-people-row-"][data-away="busy"] [data-testid^="ui-people-state-"]::before, .app-messages-wait i { display: inline-block; width: 11px; height: 11px; margin-inline-end: 7px; box-sizing: border-box; border: 2px solid #8886; border-top-color: currentColor; border-radius: 50%; vertical-align: -1px; content: ''; }
+.app-messages-wait { margin: 0; padding: 7px 14px; border-block-end: 1px solid var(--dsw-alias-border-l1, #8883); color: var(--ec-muted); font-size: 13px; text-align: center; }
+.app-messages-wait[data-busy] { color: var(--ec-ink); }
+@media (prefers-reduced-motion: no-preference) {
+  [data-testid^="ui-people-row-"][data-away="busy"] [data-testid^="ui-people-state-"]::before, .app-messages-wait i { animation: app-messages-turn .9s linear infinite; }
+  @keyframes app-messages-turn { to { transform: rotate(1turn); } }
+}

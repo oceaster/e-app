@@ -71,7 +71,8 @@ const library=createLibrary({call,askPin,notice});
 // Said for as long as it is so. Awake, its address follows by a moment; then ensure() has the last word.
 let wakingNow='';
 function wakes(server){
- const was=wakingNow;wakingNow=server||'';
+ const was=wakingNow;wakingNow=server||'';library.waking(wakingNow);
+ if(wakingNow&&wakingNow!==was)notice('Waking '+library.nameOf(wakingNow)+'…',4000);
  if(wakingNow)wait('Waking '+library.nameOf(wakingNow)+'…');
  else if(was)wait(library.opening(was)?'Connecting to '+library.nameOf(was)+'…':'');
 }
@@ -99,7 +100,7 @@ function paintServers(){
  $('sources-list').replaceChildren(...list.map(one=>{
   const item=document.createElement('li'),button=document.createElement('button'),name=document.createElement('strong'),state=document.createElement('span');
   button.type='button';button.dataset.server=one.server;button.toggleAttribute('data-live',one.live);button.disabled=one.live;
-  name.textContent=one.name;state.textContent=one.live?'up to date':one.at?when(one.at):one.asleep?'asleep':'not connected yet';
+  name.textContent=one.name;state.textContent=one.live?'up to date':one.away?.busy?one.away.words:one.asleep?'asleep':one.at?when(one.at):'not connected yet';
   button.title=one.live?one.name+' is up to date':'Update from '+one.name;button.setAttribute('aria-label',one.name+', '+state.textContent);
   button.append(name,state);button.onclick=()=>{openSources(false);void library.ensure(one.server,{full:true});};item.append(button);return item;
  }));
@@ -119,7 +120,7 @@ window.addEventListener('blur',()=>openSources(false));
 let loaded=false,current=null;
 library.on(what=>{paintServers();if(what==='content')place();});
 library.ready=library.start().catch(()=>notice('Your e-servers could not be read. Try again in a moment.')).finally(()=>{loaded=true;paintServers();place();});
-setInterval(paintServers,60000);
+setInterval(()=>{paintServers();if(current&&document.visibilityState==='visible')void library.look();},60000);
 
 // ── the two pages ──
 function place(){

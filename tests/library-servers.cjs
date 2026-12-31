@@ -80,7 +80,7 @@ const said=(id,who,name,body,at)=>({id,author:{account_id:String(who),display_na
 /** Three servers: a PIN on everything, a PIN on all but films and music, and none at all. */
 async function household(){
  const now=Math.floor(Date.now()/1000);
- const home=await eServer({id:'home0001',name:'Home',pin:'1234',files:['music/Harbour Lights.mp3','movies/The Quiet Coast (2021).mp4','movies/Night Ferry - S01E01.mkv'],
+ const home=await eServer({id:'home0001',name:'Home',pin:'1234',seconds:20,files:['music/Harbour Lights.mp3','movies/The Quiet Coast (2021).mp4','movies/Night Ferry - S01E01.mkv'],
   tracks:{'music/Harbour Lights.mp3':{title:'Harbour Lights',artist:'North Pier',album:'Tides',albumId:null,year:2019}},
   titles:{'movies/The Quiet Coast (2021).mp4':{film:{id:1,title:'The Quiet Coast',year:2021,released:'2021-05-01',overview:'A lighthouse keeper returns.',poster:'coast.jpg',backdrop:'coast-wide.jpg',genres:['Drama'],cast:[],crew:[],minutes:102}},
    'movies/Night Ferry - S01E01.mkv':{show:7,season:1,episodes:[1]}},
