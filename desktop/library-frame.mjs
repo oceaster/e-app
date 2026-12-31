@@ -45,7 +45,7 @@ export function createLibraryFrame({root,bridge,island}){
    if(now!==servers){servers=now;tell({type:'library:servers'});}
   },
   /** The phone's Back button, while it is on screen. */
-  back:()=>tell({type:'library:back'}),
+  back:()=>{if(!island?.back())tell({type:'library:back'});},
   /** A server's own window opens over it, or takes its place. */
   pause:()=>tell({type:'library:pause'}),
  };

@@ -69,5 +69,7 @@ export function createIsland({root,bar,view}){
   wait(words){get('#shell-loading-label').textContent=words||'';loading.hidden=!words;paint();},
   page(value){if(value!==page){page=value;paint();}},
   on(run){send=run;},
+  /** Back puts the opened player away first. False: it was not open. */
+  back(){if(player.hidden)return false;grow(false);return true;},
  };
 }
