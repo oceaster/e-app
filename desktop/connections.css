@@ -283,11 +283,9 @@ body.server-workspace > .account-main {
 #server-rack .server-connect:disabled { opacity: 1; cursor: default; color: var(--ec-muted-panel); border-color: var(--ec-line); background: transparent; }
 #server-rack .server-auto-join { display: inline-flex; align-items: center; gap: 6px; }
 #server-rack .server-auto-join svg { width: 16px; height: 16px; color: var(--ec-accent-action); }
-.client-servers .nodes-link { display: block; width: auto; min-height: 44px; margin: 20px 0 0; padding: 0; border: 0; background: none; color: var(--ec-muted); font: inherit; font-size: 14px; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
-.client-servers .nodes-link:hover { color: var(--ec-ink); }
 /* The checkout: the chosen card beside what is asked. */
 .checkout { display: grid; grid-template-columns: minmax(0, 340px) minmax(0, 1fr); gap: 28px 48px; align-items: start; }
-.checkout[hidden], #server-shop[hidden], .nodes-link[hidden] { display: none; }
+.checkout[hidden], #server-shop[hidden], .client-servers .servers-tools button[hidden] { display: none; }
 .checkout #create-cancel { width: 100%; margin-top: 14px; }
 .checkout h2 { margin: 0 0 18px; font: 400 32px/1.25 var(--ec-font-display); outline: none; }
 .checkout .workspace-fields { grid-template-columns: minmax(0, 1fr); }

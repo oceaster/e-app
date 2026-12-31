@@ -512,6 +512,7 @@ async function main() {
 
   // ── THIS DESKTOP AS A NODE: every server it serves, and stopping for one without opening it. ──
   await push(BASE);
+  assert.deepEqual(await run(`[...document.querySelectorAll('#servers-actions button')].map(b => b.title)`), ['This desktop as a node', 'Show as a list', 'Refresh']);
   await run(`document.getElementById('nodes-open').click()`);
   await until('the node page', `document.querySelectorAll('#nodes-list .server-row').length === 2`);
   const nodeCard = n => `document.querySelectorAll('#nodes-list .server-row')[${n}]`;
