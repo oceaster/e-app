@@ -52,7 +52,8 @@ html[data-easter-theme=light] :is(#server-rack,#server-shop,#checkout-card) :is(
 :is(#server-rack,#server-shop,#checkout-card) .zone-choice{display:block;font-weight:600}
 :is(#server-rack,#server-shop,#checkout-card) .zone-choice select{display:block;width:100%;min-height:48px;margin-top:8px;padding:10px 12px;font:inherit;font-weight:400;color:var(--ec-ink);background:var(--ec-panel-soft);border:1px solid var(--ec-line-strong);border-radius:9px}
 :is(#server-rack,#server-shop,#checkout-card) .zone-clock{color:var(--ec-muted)}
-:is(#server-rack,#server-shop,#checkout-card) .usage .zone-clock{margin:8px 0 0;font-size:13px}
+:is(#server-rack,#server-shop,#checkout-card) .fields .zone-clock{margin:8px 0 0;font-size:13px}
+:is(#server-rack,#server-shop,#checkout-card) .fields .zone-choice select{padding:12px;border-radius:9px}
 /* The rack: metal, holes and lamps are the page's one loud thing. Everything around it stays quiet. */
 :is(#server-rack,#server-shop,#checkout-card){--rail:#08161c;--rail-edge:#ffffff1f;--hole:#000;--metal:#1b323c;--metal-lit:#25404b;--inside:#0a1a21;--bay:#07141a;--seam:#00000080;
  --lamp-on:#74dc8a;--lamp-busy:#f3b64c;--lamp-asleep:#6ca6d1;--lamp-fault:#ff7f6b;--lamp-idle:#6f8388;--ear:34px}

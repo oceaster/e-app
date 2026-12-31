@@ -436,6 +436,10 @@ async function main() {
     ['Checkout: Personal', '£4.99 a month', false, true]);
   await run(`(() => { const name = document.getElementById('create-name'); name.value = 'Studio'; name.dispatchEvent(new Event('input', { bubbles: true })); })()`);
   // Extra usage: the service's words and defaults, and the buyer's own limits before they pay.
+  // The timezone is asked for under the name, already answered, and not among the advanced options.
+  assert.deepEqual(await run(`(() => { const zone = document.getElementById('create-zone'), name = document.getElementById('create-name'), more = document.getElementById('usage-options');
+    return [zone.required, zone.value, more.contains(zone), !!(name.compareDocumentPosition(zone) & 4), !!(zone.compareDocumentPosition(more) & 4), zone.offsetHeight >= 40]; })()`),
+    [true, Intl.DateTimeFormat().resolvedOptions().timeZone, false, true, true, true]);
   const usage = () => run(`(() => ({ open: document.getElementById('usage-options').open, said: document.getElementById('usage-said').textContent,
     note: document.getElementById('usage-note').textContent, wrong: document.getElementById('create-problem').textContent,
     rows: [...document.querySelectorAll('.usage-option[data-usage]')].map(r => { const [on, cap] = r.querySelectorAll('input'); return [r.dataset.usage, on.checked, on.disabled, cap.value, cap.disabled]; }) }))()`);
@@ -462,7 +466,7 @@ async function main() {
   assert.equal((await usage()).said, 'No spending limit on Overclock CPU');
   await push({ ...BASE, view: 'create', plans: PLANS });
   assert.equal((await usage()).rows[0][3], '25', 'a redraw keeps what was typed');
-  if (process.env.EASTER_SHOTS) for (const width of [1100, 390]) { win.setContentSize(width, 1000); await new Promise(r => setTimeout(r, 500)); await run(`document.getElementById('usage-options').scrollIntoView()`); await new Promise(r => setTimeout(r, 300)); require('node:fs').writeFileSync(process.env.EASTER_SHOTS + '/usage' + width + '.png', (await win.webContents.capturePage()).toPNG()); }
+  if (process.env.EASTER_SHOTS) for (const width of [1100, 390]) { win.setContentSize(width, 1000); await new Promise(r => setTimeout(r, 500)); await run(`document.getElementById('create-name').scrollIntoView()`); await new Promise(r => setTimeout(r, 300)); require('node:fs').writeFileSync(process.env.EASTER_SHOTS + '/usage' + width + '.png', (await win.webContents.capturePage()).toPNG()); }
   await run(`document.getElementById('create-instance').requestSubmit()`);
 
   await until('successful create', "!document.querySelector('#servers').hidden");

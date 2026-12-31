@@ -681,7 +681,7 @@ function drawCreate(state){
 // sends the words, the prices and the defaults (e-cloud api/purchase_usage.py) and saves the choice on
 // the new server, where its settings page has the same switches.
 let usageRows=[];
-// Its timezone comes first (Owen, 2026-12-31): this computer's own, so most people leave it as it is.
+// Its timezone is needed, and already answered (Owen, 2026-12-31): this device's own, or UTC when it has none.
 const ownZone=Intl.DateTimeFormat().resolvedOptions().timeZone;
 const hereZone=ownZone&&ownZone!=='Etc/Unknown'?ownZone:'UTC';
 function buildZones(){

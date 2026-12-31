@@ -6,7 +6,7 @@ export const here=own&&own!=='Etc/Unknown'?own:'UTC';
 /** The list, with this device's own first, and the time there under it. */
 export function createZonePicker({el,value=here}){
   const names=new Set([...(Intl.supportedValuesOf?.('timeZone')||[]),'UTC',value]);names.delete(here);
-  const choice=el('select'),clock=el('p',null,'zone-clock'),label=el('label','Timezone','zone-choice');
+  const choice=el('select'),clock=el('p',null,'zone-clock'),label=el('label','Timezone','zone-choice');choice.required=true;
   for(const [words,list] of [['This device',[here]],['All timezones',[...names].sort()]]){
     const group=el('optgroup');group.label=words;
     group.append(...list.map(name=>new Option(name.replaceAll('_',' '),name)));choice.append(group);

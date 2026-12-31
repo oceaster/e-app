@@ -74,8 +74,10 @@
 <form id="create-instance" data-busy="false" novalidate>
 <div class="workspace-fields"><div class="client-field"><label for="create-name">Server name</label>
 <input id="create-name" type="text" maxlength="80" required autocomplete="off" spellcheck="false" placeholder="My studio"></div>
-<p class="client-hint">Your e-server gets its own web address, made for you.</p></div>
-<details class="usage-options" id="usage-options" hidden><summary><span>Advanced options</span><small id="usage-said"></small></summary><div class="usage-list"><section class="usage-option"><label class="zone-choice">Timezone<select id="create-zone"></select></label><small id="create-zone-now"></small><p>Your e-server sleeps and updates overnight in this timezone. You can change it later.</p></section></div><div class="usage-list" id="usage-list"></div></details>
+<p class="client-hint">Your e-server gets its own web address, made for you.</p>
+<div class="client-field"><label for="create-zone">Timezone</label><select id="create-zone" required aria-describedby="create-zone-now"></select><small class="client-hint" id="create-zone-now"></small></div>
+<p class="client-hint">Your e-server sleeps and updates overnight in this timezone. You can change it later.</p></div>
+<details class="usage-options" id="usage-options" hidden><summary><span>Advanced options</span><small id="usage-said"></small></summary><div class="usage-list" id="usage-list"></div></details>
 <p class="client-copy" id="usage-note" hidden></p>
 <div class="client-actions checkout-pay"><strong><span id="checkout-price"></span><small>before tax and extra usage</small></strong><button type="submit" class="company-submit" id="create-submit">Continue to payment</button></div>
 <p class="client-problem" id="create-problem" role="alert"></p>

@@ -235,8 +235,6 @@ body.server-workspace > .account-main {
 .client-servers .usage-head input { width: 18px; min-height: 18px; margin: 0; accent-color: var(--ec-accent-action); }
 .client-servers .usage-option .usage-cap { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; font-size: 13px; }
 .client-servers .usage-cap input { width: 130px; }
-.client-servers .zone-choice { display: grid; gap: 8px; font-size: 15px; font-weight: 650; }
-.client-servers .zone-choice select { width: 100%; min-height: 44px; font-weight: 400; }
 .usage-cap:has(input:disabled) { opacity: .6; }
 #delete-instance-copy { margin: 0; font-size: 20px; overflow-wrap: anywhere; }
 .client-servers .danger-action {

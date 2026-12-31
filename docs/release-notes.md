@@ -1,4 +1,1 @@
-- In Media and Messages, your servers are now in one menu at the right end of the row. It says how many are up to date, and choosing one connects to it.
-- The page for this desktop as a node is now called DexNet, with a mark of its own.
-- The Easter Company name at the top looks the same as on the website.
-- Regions in the store read USA (East) and USA (West).
+- When you buy an e-server, its timezone is now right under its name, already set to yours.
