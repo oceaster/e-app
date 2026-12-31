@@ -221,7 +221,6 @@ body.server-workspace > .account-main {
 .plan-name { font-weight: 650; }
 .plan-copy { display: block; font-size: 13px; color: var(--ec-muted-panel); }
 .plan-price { text-align: end; overflow-wrap: anywhere; }
-.create-summary { display: flex; flex-wrap: wrap; gap: 8px 16px; padding: 12px; background: var(--ec-panel); border-radius: 12px; overflow-wrap: anywhere; }
 /* Extra usage on the create page: closed until somebody wants to change it. */
 .usage-options { border: 1px solid var(--ec-control-line); border-radius: 12px; }
 .usage-options summary { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; min-height: 44px; padding: 10px 14px; font-weight: 650; cursor: pointer; }
@@ -263,14 +262,41 @@ body.server-workspace > .account-main {
 /* The e-server list ends at its last server: no footer on any platform. */
 .server-workspace:has(#servers:not([hidden])) .account-footer { display: none; }
 
-/* On a phone the list opens on its two actions, stacked, then the servers. The heading stays
-   for screen readers and for the focus the view gives it. */
-.client-servers .phone-only { display: none; }
-@media (max-width: 560px) {
- .client-servers .wide-only { display: none; }
- .client-servers .phone-only { display: inline; }
- #servers .workspace-intro { display: block; }
- #servers .workspace-intro > div:first-child { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
- #servers-actions { flex-direction: column; align-items: stretch; }
- .client-servers #servers-actions > button { width: 100%; margin: 0; }
+/* My Servers: the heading with its two buttons, as on the website. */
+#servers .workspace-intro { flex-wrap: nowrap; align-items: center; }
+#servers .workspace-description:empty { display: none; }
+.servers-tools { flex: none; display: flex; gap: 8px; }
+.client-servers .servers-tools button { display: grid; place-items: center; width: 44px; height: 44px; min-height: 44px; margin: 0; padding: 0; border: 1px solid var(--ec-control-line); border-radius: 9px; background: transparent; color: var(--ec-ink); cursor: pointer; }
+.client-servers .servers-tools button:hover:not(:disabled) { border-color: currentColor; }
+.client-servers .servers-tools button:disabled { opacity: .5; cursor: not-allowed; }
+.servers-tools svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+@media (prefers-reduced-motion: no-preference) { .servers-tools [aria-busy=true] svg { animation: servers-turn .8s linear infinite; } @keyframes servers-turn { to { transform: rotate(1turn); } } }
+.server-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; width: 100%; }
+.server-top .marks { flex: none; display: flex; align-items: center; gap: 10px; height: 24px; }
+.server-top .flag { width: 30px; height: 20px; border-radius: 2px; overflow: hidden; box-shadow: 0 0 0 1px #0004; }
+.server-top .rank { width: 64px; height: 48px; margin: -6px -16px -6px -8px; filter: drop-shadow(0 1px 1px #0006); }
+.server-top .marks svg { display: block; width: 100%; height: 100%; }
+#server-list:empty { display: none; }
+#server-list:not(:empty) + #server-rack:not(:empty) { margin-top: 16px; }
+#server-rack .server-connect { padding-inline: 22px; border-color: var(--ec-accent-action); background: var(--ec-accent-wash); color: var(--ec-accent-action); font-weight: 650; }
+#server-rack .server-connect:hover:not(:disabled) { background: var(--ec-panel-soft); }
+#server-rack .server-connect:disabled { opacity: 1; cursor: default; color: var(--ec-muted-panel); border-color: var(--ec-line); background: transparent; }
+#server-rack .server-auto-join { display: inline-flex; align-items: center; gap: 6px; }
+#server-rack .server-auto-join svg { width: 16px; height: 16px; color: var(--ec-accent-action); }
+.client-servers .nodes-link { display: block; width: auto; min-height: 44px; margin: 20px 0 0; padding: 0; border: 0; background: none; color: var(--ec-muted); font: inherit; font-size: 14px; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.client-servers .nodes-link:hover { color: var(--ec-ink); }
+/* The checkout: the chosen card beside what is asked. */
+.checkout { display: grid; grid-template-columns: minmax(0, 340px) minmax(0, 1fr); gap: 28px 48px; align-items: start; }
+.checkout[hidden], #server-shop[hidden], .nodes-link[hidden] { display: none; }
+.checkout #create-cancel { width: 100%; margin-top: 14px; }
+.checkout h2 { margin: 0 0 18px; font: 400 32px/1.25 var(--ec-font-display); outline: none; }
+.checkout .workspace-fields { grid-template-columns: minmax(0, 1fr); }
+.client-servers form > .checkout-pay { justify-content: space-between; }
+.checkout-pay strong { font-size: 20px; }
+.checkout-pay small { display: block; font-size: 13px; font-weight: 400; color: var(--ec-muted); }
+@media (max-width: 740px) {
+ .checkout { grid-template-columns: minmax(0, 1fr); }
+ .checkout .art { display: none; }
+ .checkout .ad { padding-bottom: 16px; }
+ .client-servers .checkout-pay > button { width: 100%; }
 }

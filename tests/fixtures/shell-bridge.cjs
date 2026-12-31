@@ -47,6 +47,15 @@ contextBridge.exposeInMainWorld('eServerSetup', {
   },
   // THE INSTANCE MENU. Each call is recorded so a journey can assert WHAT the page asked the
   // main process to do, then answers the shape desktop/instances.cjs would answer.
+  // The rack's own questions, answered in the service's shapes. Cy is awake, the others sleep.
+  instanceRead: async (id, what) => {
+    calls.push(['instanceRead', id, what]);
+    if (what === 'runtime') return { ok: true, value: { runtime: { client_connections: 2, active_turns: 1 }, derived: { status: id === 'cy' ? 'serving' : 'sleeping' } } };
+    return { ok: false, status: 404, error: 'fixture' };
+  },
+  instanceZone: async (id, zone) => { calls.push(['instanceZone', id, zone]); return { ok: true, value: { zone } }; },
+  openBill: async (url) => { calls.push(['openBill', url]); return { ok: true }; },
+  setLayout: async (layout) => { calls.push(['setLayout', layout]); current = { ...current, layout }; for (const listener of listeners) listener(current); return { ok: true }; },
   instances: async () => { calls.push(['instances']); return { ok: true }; },
   plans: async () => { calls.push(['plans']); return { ok: true }; },
   createInstance: async (payload) => {

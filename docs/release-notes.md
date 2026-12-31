@@ -1,1 +1,3 @@
-- The payment page always goes back to your server list, whether you save a card or not.
+- Your server list is now My Servers, the same as on the website: see how many are awake, switch between cards and a detailed list, and refresh. The app remembers the layout you left it on.
+- Each server shows its region and its plan badge.
+- Servers and Buy are in the top bar. Buy opens the store inside the app, with checkout beside the plan you picked.

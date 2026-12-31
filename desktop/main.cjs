@@ -199,7 +199,7 @@ function showingPermission(){return showingFile(win,permissionFile);}
 // so — a tray-resident client can therefore stay on an old build for days and look unchanged, which is
 // exactly what he saw. `stagedUpdate` is the same verified question the apply step asks.
 function stagedUpdate(){try{return updater.staged(UPDATES,{current:VERSION,runtime:RUNTIME})?'ready':'';}catch{return '';}}
-function publish(next){state={...state,...next,...company?.view(),version:VERSION,theme:themePreference,update:stagedUpdate(),server:company?.authorized()?config.server||'':'',autoJoin:autoJoinOrigin()};if(setup&&!setup.isDestroyed())setup.webContents.send('client:state',state);if(win&&!win.isDestroyed()&&(showingPermission()||shellAttach.isShell(win.webContents.getURL(),config.server)))win.webContents.send('client:state',state);}
+function publish(next){state={...state,...next,...company?.view(),version:VERSION,theme:themePreference,update:stagedUpdate(),server:company?.authorized()?config.server||'':'',autoJoin:autoJoinOrigin(),layout:config.layout==='list'?'list':'grid'};if(setup&&!setup.isDestroyed())setup.webContents.send('client:state',state);if(win&&!win.isDestroyed()&&(showingPermission()||shellAttach.isShell(win.webContents.getURL(),config.server)))win.webContents.send('client:state',state);}
 // AUTO JOIN (Owen, 2026-12-11): one server per account, on this device, chosen on the list.
 function autoJoinOrigin(){return company?.authorized()?config.autoJoin?.[company.key()]||'':'';}
 async function setAutoJoin(value){
@@ -1696,9 +1696,9 @@ ipcMain.handle('client:back-to-servers',async event=>{
   // Every sentence is here, so returning to the list never leaves another view's instruction
   // standing over the rows (measured: it did, in the same window).
   const copy={
-   servers:['Your e-servers.','Choose an e-server to connect to. Or create your own.'],
+   servers:['My Servers.','Choose an e-server to connect to. Or buy your own.'],
    add:['Add an e-server.','Type the HTTPS address of an e-server you can reach.'],
-   create:['Create a new e-server.','Choose a display name and a plan. The plan is paid through Stripe.'],
+   create:['Buy Your E-Server.','Choose a plan. It is paid through Stripe.'],
    delete:['Delete your e-server.','Review what happens before confirming.'],
    nodes:['This desktop.','The e-servers this desktop runs Dexter for.'],
    'change-plan':['Change plan.','Choose the plan this instance should use.']}[value];
@@ -1738,6 +1738,16 @@ ipcMain.handle('client:back-to-servers',async event=>{
     : providerSignIn(client,provider,{token,signal,openExternal:url=>shell.openExternal(externalURL(url))})
   },method,...args);
  }));
+ // The rack's own questions. A refusal keeps its status, which is what the rack has words for.
+ const rackAnswer=work=>async(...args)=>{try{return {ok:true,value:await work(...args)};}catch(error){return {ok:false,status:error?.status||0,error:sentence(error)};}};
+ ipcMain.handle('client:instance-read',answered(rackAnswer((id,what)=>instancesClient().read(String(id||''),String(what||'')))));
+ ipcMain.handle('client:instance-zone',answered(rackAnswer((id,zone)=>instancesClient().setZone(String(id||''),zone))));
+ ipcMain.handle('client:bill',answered(async value=>{
+  const url=new URL(String(value||''));if(url.protocol!=='https:'||url.hostname!=='invoice.stripe.com')throw Error('This is not a bill.');
+  return {ok:await openExternal(url.href)};
+ }));
+ // My Servers as cards or as the rack, kept on this computer.
+ ipcMain.handle('client:layout',answered(async value=>{config.layout=value==='list'?'list':'grid';await save();publish({});return {ok:true};}));
  ipcMain.handle('client:instance-undo',answered(id=>undoDeleteInstance(String(id||''))));
  ipcMain.handle('client:instance-delete',answered(id=>deleteInstance(String(id||''))));
  ipcMain.handle('client:instance-leave',answered(id=>leaveInstance(String(id||''))));

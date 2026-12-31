@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en" class="web-mode"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'">
-<title>e-server</title><link rel="stylesheet" href="vendor/launcher/theme/theme.css"><link rel="stylesheet" href="vendor/launcher/site/account-control.css"><link rel="stylesheet" href="app-bar.css"><link rel="stylesheet" href="vendor/account-ui/account/account.css" data-account-control><link rel="stylesheet" href="vendor/launcher/theme/launcher-light.css"><link rel="stylesheet" href="vendor/launcher/theme/launcher-light-adapter.css"><link rel="stylesheet" href="vendor/launcher/theme/launcher-bindings.css"><link rel="stylesheet" href="connections.css"><link rel="stylesheet" href="shell.css"><link rel="stylesheet" href="vendor/launcher/theme/shell-frame.css"><link rel="stylesheet" href="shell-bar-adapter.css"><script src="vendor/launcher/theme/theme-early.js"></script><script src="theme-shell.js"></script><script src="shell.mjs" type="module"></script></head>
+<title>e-server</title><link rel="stylesheet" href="vendor/launcher/theme/theme.css"><link rel="stylesheet" href="vendor/launcher/site/account-control.css"><link rel="stylesheet" href="app-bar.css"><link rel="stylesheet" href="vendor/account-ui/account/account.css" data-account-control><link rel="stylesheet" href="vendor/launcher/theme/launcher-light.css"><link rel="stylesheet" href="vendor/launcher/theme/launcher-light-adapter.css"><link rel="stylesheet" href="vendor/launcher/theme/launcher-bindings.css"><link rel="stylesheet" href="vendor/servers/servers.css"><link rel="stylesheet" href="connections.css"><link rel="stylesheet" href="shell.css"><link rel="stylesheet" href="vendor/launcher/theme/shell-frame.css"><link rel="stylesheet" href="shell-bar-adapter.css"><script src="vendor/launcher/theme/theme-early.js"></script><script src="theme-shell.js"></script><script src="shell.mjs" type="module"></script></head>
 <body class="account" data-account-state="signed-out">
 <!-- THE SITE'S HEADER, WITH THE e-app AS THE WORDMARK.
      Owen, 2026-12-07, verbatim: "the e-app top nav bar while not logged into an e-server does not
@@ -26,6 +26,10 @@
  <div class="site-header-top">
   <a class="wordmark" id="app-home" href="#home" aria-label="Easter Company home" title="Easter Company"><img class="wordmark-mark" src="vendor/launcher/site/ec-logo.svg" alt="" width="32" height="32" decoding="async">Easter Company</a>
   <nav class="site-header-tools" aria-label="Account">
+   <div class="bar-pages" id="bar-pages" hidden>
+    <button type="button" class="bar-page" id="servers-open"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01M11 7.5h6M11 16.5h6"/></svg><span>Servers</span></button>
+    <button type="button" class="bar-page" id="instance-create"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5 5.5 4h13L20 9.5M5 12v8h14v-8M10 20v-5h4v5"/><path d="M4 9.5a2.7 2.7 0 0 0 5.3 0 2.7 2.7 0 0 0 5.4 0 2.7 2.7 0 0 0 5.3 0z"/></svg><span>Buy</span></button>
+   </div>
    <div class="topbar-account" id="account-pill" hidden>
    </div>
   </nav>
@@ -45,32 +49,35 @@
 
 <section class="client-servers" id="client-servers" tabindex="-1" data-state="idle" hidden>
 <section id="servers">
-<div class="workspace-intro"><div><h1 tabindex="-1">Your e-servers</h1><p class="workspace-description">Choose a server to connect. Or create your own.</p></div><div class="client-actions" id="servers-actions"><button id="instance-create" type="button" class="company-submit"><span class="wide-only">Create a new e-server</span><span class="phone-only">Create a new server</span></button><button id="nodes-open" type="button" class="account-provider">This desktop as a node</button></div></div>
+<div class="workspace-intro"><div><h1 tabindex="-1">My Servers</h1><p class="workspace-description" id="servers-summary"></p></div><div class="servers-tools" id="servers-actions"><button id="layout-switch" type="button"></button><button id="servers-refresh" type="button" title="Refresh" aria-label="Refresh"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 6.3M20 4v7h-7"/></svg></button></div></div>
 <p id="servers-checking" class="servers-checking" hidden><span class="wait-feedback-mark" aria-hidden="true"></span><span>Checking for changes…</span></p>
 <div id="servers-loading" class="servers-loading" hidden><p role="status" aria-live="polite" aria-atomic="true"><span class="wait-feedback-mark" aria-hidden="true"></span><span id="servers-loading-text"></span></p><div class="servers-ghosts" aria-hidden="true"><span></span><span></span></div></div>
 <p class="client-copy instance-note" id="instances-unavailable" hidden>Instance management is not available on this account service yet. An e-server you added still connects.</p>
 <div class="server-problem" id="instances-error" hidden><p id="instances-error-text"></p><button id="instances-retry" type="button" class="account-provider">Try again</button></div>
 <ul class="server-list" id="server-list"></ul>
-<div id="servers-empty" hidden><h2>You don’t have an e-server yet</h2><p class="client-copy">Create one, or ask an owner or admin to invite you. Invitations appear here.</p></div>
+<div id="server-rack"></div>
+<div id="servers-empty" hidden><h2>You don’t have an e-server yet</h2><p class="client-copy">Buy one, or ask an owner or admin to invite you. Invitations appear here.</p></div>
 <div class="server-problem" id="servers-error" hidden><p id="servers-error-text"></p><div class="client-actions"><button id="servers-retry" type="button" class="account-provider">Try again</button><button id="servers-fallback" type="button" class="account-provider" hidden></button></div></div>
-
+<button id="nodes-open" type="button" class="nodes-link">This desktop as a node</button>
 </section>
 <section id="create-instance-view" hidden>
-<div class="workspace-intro"><div><h1 tabindex="-1">Create an e-server</h1><p class="workspace-description">Choose a name and a plan. Your e-server will be ready after payment is confirmed.</p></div></div>
+<p class="client-copy" id="plan-empty" role="status" hidden></p><button id="plan-retry" type="button" class="account-provider" hidden>Reload plans</button>
+<div id="server-shop"></div>
+<div class="checkout" id="checkout" hidden>
+<aside><div id="checkout-card"></div><button id="create-cancel" type="button" class="account-provider">Choose another</button></aside>
 <div class="company-signin">
+<h2 id="checkout-heading" tabindex="-1"></h2>
 <form id="create-instance" data-busy="false" novalidate>
-<div class="workspace-fields"><div class="client-field"><label for="create-name">Display name</label>
-<input id="create-name" type="text" maxlength="80" required autocomplete="off" spellcheck="false" placeholder="Family server"></div>
+<div class="workspace-fields"><div class="client-field"><label for="create-name">Server name</label>
+<input id="create-name" type="text" maxlength="80" required autocomplete="off" spellcheck="false" placeholder="My studio"></div>
 <p class="client-hint">Your e-server gets its own web address, made for you.</p></div>
-<fieldset class="plan-fieldset" id="plan-fieldset"><legend>Plan</legend><div class="plan-list" id="plan-list"></div><p class="client-copy" id="plan-empty" hidden></p><button id="plan-retry" type="button" class="account-provider" hidden>Reload plans</button></fieldset>
-<div class="create-summary" id="create-summary" hidden><span id="create-summary-name"></span><span id="create-summary-plan"></span><span id="create-summary-price"></span></div>
 <details class="usage-options" id="usage-options" hidden><summary><span>Advanced options</span><small id="usage-said"></small></summary><div class="usage-list"><section class="usage-option"><label class="zone-choice">Timezone<select id="create-zone"></select></label><small id="create-zone-now"></small><p>Your e-server sleeps and updates overnight in this timezone. You can change it later.</p></section></div><div class="usage-list" id="usage-list"></div></details>
 <p class="client-copy" id="usage-note" hidden></p>
-<div class="client-actions"><button type="submit" class="company-submit" id="create-submit">Create and pay</button>
-<button id="create-cancel" type="button" class="account-provider">Back</button></div>
+<div class="client-actions checkout-pay"><strong><span id="checkout-price"></span><small>before tax and extra usage</small></strong><button type="submit" class="company-submit" id="create-submit">Continue to payment</button></div>
 <p class="client-problem" id="create-problem" role="alert"></p>
 <p class="client-copy" id="create-wait" role="status" aria-live="polite" hidden>Opening the payment page…</p>
 </form>
+</div>
 </div>
 </section>
 <section id="nodes-view" hidden>

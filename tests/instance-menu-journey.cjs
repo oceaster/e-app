@@ -86,7 +86,7 @@ const PLANS = {
 };
 const BASE = {
   phase: 'setup', account: ACCOUNT, accountReady: true, version: '0.0.0-test', theme: 'dark',
-  title: 'Your e-servers.', view: 'servers', servers: SERVERS,
+  title: 'My Servers.', view: 'servers', servers: SERVERS,
   instances: { state: 'ready', rows: INSTANCES, error: '', available: true },
   plans: { loaded: false, configured: false, mode: null, rows: [], error: '' },
 };
@@ -188,7 +188,6 @@ async function main() {
       domain: row.querySelector('.server-origin')?.textContent || '',
       badges: [...row.querySelectorAll('.server-badges .server-role')].map(b => b.textContent),
       owner: row.querySelector('.server-owner')?.textContent || '',
-      meters: [...row.querySelectorAll('.server-meter-value')].map(m => m.textContent),
       actions: [...row.querySelectorAll('.server-actions button:not(.server-auto-join)')].map(b => b.textContent),
       connect: !!row.querySelector('button.server-connect'),
     }));
@@ -202,16 +201,15 @@ async function main() {
   })()`);
   report.menu = menu;
   assert.equal(menu.state, 'ready', 'the menu is a ready list');
-  assert.equal(menu.heading, 'Your e-servers.', 'the first screen is the account’s e-servers');
-  const meters = ['$0.37 / $33.87', '661.31 GB / 2,000 GB'], unread = ['— / —', '— / —'];
+  assert.equal(menu.heading, 'My Servers.', 'the first screen is the account’s e-servers');
   assert.deepEqual(menu.rows, [
-    { name: 'Cy', domain: 'cy.instance.easter.company', badges: ['Family'], owner: 'Owner · Owen Easter (you)', meters, actions: ['Plan', 'Payment method', 'Delete'], connect: true },
-    { name: 'Studio', domain: 'studio.instance.easter.company', badges: ['Professional'], owner: 'Owner · Owen Easter (you)', meters, actions: ['Plan', 'Payment method', 'Delete'], connect: true },
-    { name: 'Workshop', domain: 'workshop.instance.easter.company', badges: ['Personal', 'Admin'], owner: 'Owner · Ada', meters: unread, actions: ['Leave'], connect: true },
-    { name: 'Legacy', domain: 'No domain yet', badges: ['Plan unavailable', 'User'], owner: 'Owner · Ada', meters: unread, actions: ['Leave'], connect: true },
+    { name: 'Cy', domain: 'cy.instance.easter.company', badges: ['Family'], owner: 'Owner · Owen Easter (you)', actions: ['Plan', 'Payment method', 'Delete'], connect: true },
+    { name: 'Studio', domain: 'studio.instance.easter.company', badges: ['Professional'], owner: 'Owner · Owen Easter (you)', actions: ['Plan', 'Payment method', 'Delete'], connect: true },
+    { name: 'Workshop', domain: 'workshop.instance.easter.company', badges: ['Personal', 'Admin'], owner: 'Owner · Ada', actions: ['Leave'], connect: true },
+    { name: 'Legacy', domain: 'No domain yet', badges: ['Plan unavailable', 'User'], owner: 'Owner · Ada', actions: ['Leave'], connect: true },
     // THE DEVELOPMENT SERVER has its own badge and neither Plan nor Delete.
-    { name: 'Easter Local', domain: 'local.example', badges: ['Internal Development Server'], owner: 'Owner · Owen Easter (you)', meters, actions: [], connect: true },
-    { name: 'Guild', domain: '', badges: ['Invitation pending'], owner: 'Owner · Ada', meters: [], actions: ['Accept', 'Decline'], connect: false },
+    { name: 'Easter Local', domain: 'local.example', badges: ['Internal Development Server'], owner: 'Owner · Owen Easter (you)', actions: [], connect: true },
+    { name: 'Guild', domain: '', badges: ['Invitation pending'], owner: 'Owner · Ada', actions: ['Accept', 'Decline'], connect: false },
   ]);
   assert.equal(await run(`document.querySelectorAll('#server-list .server-row')[3].querySelector('.server-connect').disabled`), true, 'Connect is disabled when there is nowhere to go');
   // A NEW SERVER'S FIRST START: how far it is, what is happening, and nothing to press yet.
@@ -234,7 +232,7 @@ async function main() {
   card = await look();
   assert.deepEqual([card.connect, card.off, card.buttons, card.bar], ['Not available', true, [true, true, false], null]);
   await push(BASE);
-  assert.match(menu.create, /Create a new e-server/i, 'the create action is on the menu');
+  assert.match(menu.create, /Buy/, 'Buy is in the bar');
   assert.equal(menu.add, false, 'joining is by invitation only');
   // A CARD IS WIDE ENOUGH FOR ITS OWN ROWS (Owen, 2026-12-28): the address and the actions each
   // stay on one line, Undo included, at the desktop's widths.
@@ -419,24 +417,23 @@ async function main() {
 
   const createOpen = await run(`(() => ({
     shown: !document.getElementById('create-instance-view').hidden,
-    plans: [...document.querySelectorAll('#plan-list .plan-option')].map(o => ({
-      name: o.querySelector('.plan-name')?.textContent || '',
-      price: o.querySelector('.plan-price')?.textContent || '',
-      checked: o.querySelector('input')?.checked === true,
-    })),
-    submitDisabled: document.getElementById('create-submit').disabled,
+    title: document.querySelector('#server-shop h1').textContent,
+    plans: [...document.querySelectorAll('#server-shop .stand')].map(o => [o.querySelector('h2').textContent, o.querySelector('.cost').textContent]),
+    checkout: !document.getElementById('checkout').hidden,
+    here: [...document.querySelectorAll('.bar-page[aria-current]')].map(b => b.textContent),
   }))()`);
   report.create = createOpen;
-  assert.equal(createOpen.shown, true, 'Create opens the full create page');
-  assert.deepEqual(createOpen.plans.map(p => [p.name, p.price]), [['Family', '£12.99 / month'], ['Personal', '£4.99 / month']], 'the plans are the service’s, with the service’s prices');
-  assert.equal(createOpen.plans[0].checked, true, 'the first plan is selected, so the button can work');
-  assert.equal(createOpen.submitDisabled, false, 'and the action is available');
-
-  await run(`(() => {
-    const name = document.getElementById('create-name'); name.value = 'Studio'; name.dispatchEvent(new Event('input', { bubbles: true }));
-    const second = document.querySelectorAll('#plan-list input')[1]; second.checked = true; second.dispatchEvent(new Event('change', { bubbles: true }));
-    return true;
-  })()`);
+  assert.deepEqual(createOpen, { shown: true, title: 'Buy Your E-Server', plans: [['Family', '£12.99 a month'], ['Personal', '£4.99 a month']], checkout: false, here: ['Buy'] },
+    'Buy opens the store, with the service’s plans and prices');
+  if (process.env.EASTER_SHOTS) for (const width of [1200, 390]) { win.setContentSize(width, 1000); await pause(500); fs.writeFileSync(process.env.EASTER_SHOTS + '/store-' + width + '.png', (await win.webContents.capturePage()).toPNG()); }
+  const buy = async key => {
+    await run(`document.querySelector('#server-shop .stand[data-plan=${key}] .front .take').click()`);
+    await until('the checkout', `!document.getElementById('checkout').hidden && document.querySelector('#checkout-card .card')?.dataset.plan === '${key}'`);
+  };
+  await buy('personal');
+  assert.deepEqual(await run(`[document.getElementById('checkout-heading').textContent, document.getElementById('checkout-price').textContent, document.getElementById('create-submit').disabled, document.getElementById('server-shop').hidden]`),
+    ['Checkout: Personal', '£4.99 a month', false, true]);
+  await run(`(() => { const name = document.getElementById('create-name'); name.value = 'Studio'; name.dispatchEvent(new Event('input', { bubbles: true })); })()`);
   // Extra usage: the service's words and defaults, and the buyer's own limits before they pay.
   const usage = () => run(`(() => ({ open: document.getElementById('usage-options').open, said: document.getElementById('usage-said').textContent,
     note: document.getElementById('usage-note').textContent, wrong: document.getElementById('create-problem').textContent,
@@ -445,11 +442,14 @@ async function main() {
   assert.deepEqual(offered.rows, [['paidAi', true, false, '10.00', false], ['paidStorage', true, false, '5.00', false], ['fullSpeed', true, false, '1.00', false]]);
   assert.equal(offered.said, 'Extra usage up to $16.00 a month');
   assert.match(offered.note, /Paying also authorises/);
-  await run(`(() => { const first = document.querySelector('#plan-list input'); first.checked = true; first.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+  await run(`document.getElementById('create-cancel').click()`);
+  assert.equal(await run(`document.getElementById('checkout').hidden`), true, 'Choose another goes back to the store');
+  await buy('family');
+  assert.equal(await run(`document.getElementById('create-name').value`), 'Studio', 'a changed mind keeps what was typed');
   assert.deepEqual((await usage()).rows[2], ['fullSpeed', true, true, '1.00', true], 'a plan that is always at full speed has nothing to turn on');
   assert.equal((await usage()).said, 'Extra usage up to $15.00 a month');
   const change = (key, on, cap) => run(`(() => { const [box, limit] = document.querySelectorAll('[data-usage="${key}"] input'); if (box.checked !== ${on}) box.click(); limit.value = '${cap}'; limit.dispatchEvent(new Event('input', { bubbles: true })); })()`);
-  await run(`(() => { const second = document.querySelectorAll('#plan-list input')[1]; second.checked = true; second.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+  await run(`document.getElementById('instance-create').click()`); await buy('personal');
   await change('paidAi', true, ''); await change('paidStorage', false, '5.00');
   await run(`document.getElementById('create-instance').requestSubmit()`);
   const refused = await usage();
@@ -473,6 +473,42 @@ async function main() {
   const afterCreateSentence = await run(`document.getElementById('servers-status').textContent`);
   assert.match(afterCreateSentence, /is paid for and is being created now/i, `the page says the payment is finished, measured "${afterCreateSentence}"`);
   assert.equal(await run(`document.getElementById('create-instance-view').hidden`), true, 'and returns to the menu');
+
+  // ── MY SERVERS AS THE RACK: the same servers and the same actions, remembered, and still counted. ──
+  await push(BASE);
+  await until('the summary', `document.getElementById('servers-summary').textContent.startsWith('5 servers, 1 awake')`);
+  assert.equal(await run(`document.getElementById('layout-switch').title`), 'Show as a list');
+  await run(`document.getElementById('layout-switch').click()`);
+  await until('the rack', `document.querySelectorAll('#server-rack .unit').length === 5`);
+  assert.deepEqual((await calls()).filter(call => call[0] === 'setLayout'), [['setLayout', 'list']]);
+  await run(`for (const u of document.querySelectorAll('#server-rack .unit .pull')) if (u.getAttribute('aria-expanded') !== 'true') u.click()`);
+  const units = await run(`(() => ({
+    cards: [...document.querySelectorAll('#server-list .server-name')].map(n => n.textContent),
+    connect: [...document.querySelectorAll('#server-rack .unit')].map(u => u.querySelector('.face .server-connect').disabled),
+    actions: [...document.querySelectorAll('#server-rack .unit')].map(u => [...u.querySelectorAll('.server-plan,.server-card,.server-delete,.server-leave')].map(b => b.textContent)),
+    title: document.getElementById('layout-switch').title }))()`);
+  assert.deepEqual(units, { cards: ['Guild'], connect: [false, false, false, false, true],
+    actions: [['Plan', 'Payment method', 'Delete'], ['Plan', 'Payment method', 'Delete'], [], ['Leave'], ['Leave']], title: 'Show as a grid' });
+  for (const width of [390, 680, 960, 1200]) {
+    win.setContentSize(width, 1000); await pause(300);
+    assert.ok(await run(`document.querySelector('main').scrollWidth <= document.querySelector('main').clientWidth && document.documentElement.scrollWidth <= innerWidth`), 'nothing scrolls sideways at ' + width);
+    if (process.env.EASTER_SHOTS) fs.writeFileSync(process.env.EASTER_SHOTS + '/list-' + width + '.png', (await win.webContents.capturePage()).toPNG());
+  }
+  await run(`document.querySelector('.unit[data-server=cy] .server-connect').click()`);
+  assert.deepEqual((await calls()).filter(call => call[0] === 'connect').at(-1), ['connect', 'https://cy.instance.easter.company']);
+  await push({ ...BASE, layout: 'list', waking: INSTANCES[0].origin });
+  assert.match(await run(`document.querySelector('.unit[data-server=cy]').textContent`), /Waking up….*|Sorry for the wait/);
+  await push({ ...BASE, layout: 'list', waking: '' });
+  await run(`(() => { const b = document.querySelector('.unit[data-server=cy] .server-delete'); b.focus(); b.click(); })()`);
+  await until('the delete page', `!document.getElementById('delete-instance-view').hidden`);
+  await run(`document.getElementById('delete-instance-cancel').click()`);
+  await until('the rack again', `document.querySelectorAll('#server-rack .unit').length === 5 && !document.getElementById('servers').hidden`);
+  await run(`document.getElementById('servers-refresh').click()`);
+  assert.ok((await calls()).some(call => call[0] === 'instances'), 'Refresh asks again');
+  await run(`document.getElementById('layout-switch').click()`);
+  await until('the cards again', `document.querySelectorAll('#server-list .server-row').length === 6 && !document.querySelector('#server-rack .unit')`);
+  if (process.env.EASTER_SHOTS) for (const width of [390, 1200]) { win.setContentSize(width, 1000); await pause(300); fs.writeFileSync(process.env.EASTER_SHOTS + '/grid-' + width + '.png', (await win.webContents.capturePage()).toPNG()); }
+  win.setContentSize(680, 900);
 
   // ── THIS DESKTOP AS A NODE: every server it serves, and stopping for one without opening it. ──
   await push(BASE);

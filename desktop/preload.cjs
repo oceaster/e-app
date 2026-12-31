@@ -22,6 +22,9 @@ if(location.protocol==='file:'||chromeDocument){
   undoDeleteInstance:id=>ipcRenderer.invoke('client:instance-undo',id),
   deleteInstance:id=>ipcRenderer.invoke('client:instance-delete',id),
   leaveInstance:id=>ipcRenderer.invoke('client:instance-leave',id),
+  // My Servers: what the rack asks about one server, its timezone, a bill, and which layout was left on.
+  instanceRead:(id,what)=>ipcRenderer.invoke('client:instance-read',id,what),instanceZone:(id,zone)=>ipcRenderer.invoke('client:instance-zone',id,zone),
+  openBill:url=>ipcRenderer.invoke('client:bill',url),setLayout:value=>ipcRenderer.invoke('client:layout',value),
   // The servers this desktop runs Dexter's models for, and stopping for one without opening it.
   nodes:()=>ipcRenderer.invoke('client:nodes'),leaveNode:origin=>ipcRenderer.invoke('client:node-leave',origin),
   invitation:(id,inviteId,action)=>ipcRenderer.invoke('client:invitation',id,inviteId,action),

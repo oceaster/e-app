@@ -140,9 +140,12 @@ function plan(row){
   monthlyPence:number(row.monthlyPence),
   currency:text(row.currency)||'GBP',
   includedTokensBillions:number(row.includedTokensBillions),
-  description:text(row.description)
+  description:text(row.description),
+  ingredients:row.ingredients&&typeof row.ingredients==='object'?{inside:amounts(row.ingredients.inside),extra:amounts(row.ingredients.extra)}:null
  };
 }
+/** What is in a plan, as the shop's card lists it. */
+function amounts(rows){return Array.isArray(rows)?rows.map(row=>({name:text(row?.name),amount:text(row?.amount)})).filter(row=>row.name):[];}
 
 /** One kind of extra usage a buyer may switch or limit before paying, in the service's own words. */
 function usageOption(row){
@@ -330,6 +333,19 @@ class Instances{
    instance:document.instance?instance(document.instance):null,
    deletion:{scheduledFor:document.deletion?iso(document.deletion.scheduledFor):null}
   };
+ }
+
+ /** What the rack says about one server: 'runtime' (is it awake), 'schedule' (its hours) or 'billing' (what it costs).
+  *  The service decides who may ask. */
+ async read(id,what){
+  if(!id)throw new InstanceError('not_found',MESSAGES.not_found);
+  if(!['runtime','schedule','billing'].includes(what))throw Error('Unknown question.');
+  return this.call((what==='runtime'?WAKE_PATH:INSTANCES_PATH)+'/'+encodeURIComponent(String(id))+'/'+what);
+ }
+ /** The timezone its sleep and work hours are kept in. Answers with the saved schedule. */
+ async setZone(id,zone){
+  if(!id)throw new InstanceError('not_found',MESSAGES.not_found);
+  return this.call(INSTANCES_PATH+'/'+encodeURIComponent(String(id))+'/schedule',{method:'PUT',body:{zone:String(zone||'')},timeout:WRITE_TIMEOUT_MS});
  }
 
  /** Start a sleeping server and wait until it answers. True when it can be connected to, false

@@ -23,6 +23,8 @@
 // desktop/connections.css, and neither holds a secret: an address goes to the main process,
 // which normalizes it, proves an e-server answers there and stores the row on the account. The
 // PIN is never asked here - the server asks, after a row is chosen.
+import {createRack,layoutIcon,marks} from './vendor/servers/rack.mjs';
+import {createShop} from './vendor/servers/shop.mjs';
 import {SIGN_IN_TITLE,SIGN_IN_WAIT,createSignInOptions} from './vendor/account-ui/signin-options.mjs';
 const $=id=>document.getElementById(id),bridge=window.eServerSetup;
 
@@ -81,6 +83,7 @@ function render(state){
  const ready=state.accountReady===true,finish=!!state.account&&!ready,busy=state.accountBusy===true;
  const workspace=ready&&state.phase==='setup'&&!busy;
  document.body.classList.toggle('server-workspace',workspace);
+ $('bar-pages').hidden=!workspace;
  $('shell-skip').href=workspace?'#client-servers':'#account-root';
  $('shell-skip').textContent=workspace?'Skip to e-servers':'Skip to account';
  // THE UPDATE IS A SCREEN OF ITS OWN (Owen, 2026-12-25: the window "hangs on an unpopulated sign
@@ -147,7 +150,7 @@ $('account-finish').onsubmit=event=>{
 // Every row is a real button, and the remove control says WHICH server it removes: a list of
 // places is read by a person and by a screen reader, and "Remove" alone is a control with no
 // object. `data-origin` on the row is how focus follows an add back to the row it made.
-let drawn=null, workspaceView=null, returnControl=null;
+let drawn=null, workspaceView=null, returnControl=null, returnUnit='';
 const workspaceSections={servers:'servers',create:'create-instance-view',delete:'delete-instance-view','change-plan':'change-plan-view',nodes:'nodes-view'};
 // A LIST THAT NEVER ANSWERS IS A BROKEN SCREEN, NOT A WAIT.
 // Measured 2026-11-04, Owen's report: after signing out (or reopening the app) and signing back
@@ -229,16 +232,6 @@ function wakingBar(parent,origin){
  const step=()=>{const t=(Date.now()-wakeFrom)/25000;bar.value=t<1?85*t:85+13*(1-Math.exp(1-t));if(!bar.isConnected&&Date.now()-wakeFrom>1000)clearInterval(wakeTimer);};
  clearInterval(wakeTimer);wakeTimer=setInterval(step,250);step();
 }
-function meter(parent,label,used,total,format){
- const line=detail(parent,'server-meter','');
- const value=n=>Number.isFinite(n)?format(n):'—';
- detail(line,'server-meter-label',label);
- detail(line,'server-meter-value',value(used)+' / '+value(total));
- if(Number.isFinite(used)&&total>0){
-  const track=document.createElement('progress');track.max=total;track.value=Math.min(used,total);
-  track.setAttribute('aria-label',label);line.append(track);
- }
-}
 function instanceDay(value){
  if(!value)return '';
  const at=new Date(value);if(!Number.isFinite(at.getTime()))return '';
@@ -302,7 +295,8 @@ function rowNode(entry){
  const item=document.createElement('li');item.className='server-row';item.dataset.origin=entry.origin;
  item.dataset.instance=inst.id;
  const info=document.createElement('div');info.className='server-info';
- detail(info,'server-name',label);
+ if(pending)detail(info,'server-name',label);
+ else{const top=make('div',null,'server-top');top.append(make('span',label,'server-name'),marks(make,inst));info.append(top);}
  if(!pending)detail(info,'server-origin',inst.domain||'No domain yet');
  const badges=detail(info,'server-badges','');
  if(pending)detail(badges,'server-role','Invitation pending');
@@ -332,11 +326,6 @@ function rowNode(entry){
   item.append(info,actions);return item;
  }
  if(inst.setup)setupBar(info,inst);
- else{
-  const usage=inst.usage||{};
-  meter(info,'Weekly AI',usage.aiUsedNano,usage.aiTotalNano,n=>'$'+(n/1e9).toFixed(2));
-  meter(info,'Storage',usage.storageUsed,usage.storageTotal,n=>(n/1e9).toLocaleString(undefined,{maximumFractionDigits:2})+' GB');
- }
  const billing=inst.development?'':billingLine(inst);
  if(billing){const line=detail(info,'server-billing',billing);if(inst.deletion?.scheduledFor||inst.payment)line.dataset.going='';}
  // CONNECT IS THE CARD'S LAST ROW, full width under the other actions (Owen, 2026-12-28).
@@ -407,18 +396,73 @@ function rowNode(entry){
    const answer=await bridge.setAutoJoin(on?'':entry.origin);
    if(answer&&answer.ok===false)throw Error(answer.error);
    say(on?'Auto join is off.':label+' will open automatically when the app starts.');
-   [...$('server-list').children].find(row=>row.dataset.origin===entry.origin)?.querySelector('.server-auto-join')?.focus();
+   rowOf(entry.origin)?.querySelector('.server-auto-join')?.focus();
   });
   actions.append(auto);
  }
  item.append(info);if(actions.childElementCount)item.append(actions);item.append(connect);
  return item;
 }
+// MY SERVERS, THE SAME AS ON THE WEBSITE (Owen, 2026-12-31): this app's own cards, or the website's rack for the
+// detail, with a button that switches and remembers. The rack and the shop are the website's own files (vendor/servers).
+function make(tag,content,style){const node=document.createElement(tag);if(content!=null)node.textContent=content;if(style)node.className=style;return node;}
+function press(label,act,style){const node=make('button',label,style);node.type='button';node.addEventListener('click',act);return node;}
+const rowOf=origin=>[...document.querySelectorAll('#server-list .server-row,#server-rack .unit')].find(row=>row.dataset.origin===origin);
+let rackStop=new AbortController(),rackAccount='',cards=new Map(),rackResting=false;
+const rack=createRack({el:make,button:press,setupBar,
+ request:async(path,signal,body)=>{
+  const [,id,what]=path.match(/\/instances\/([^/]+)\/(\w+)$/),server=decodeURIComponent(id);
+  const answer=await (body?bridge.instanceZone(server,body.zone):bridge.instanceRead(server,what));
+  if(!answer?.ok)throw Object.assign(Error(answer?.error||'This could not be loaded.'),{status:answer?.status||0});
+  return answer.value;
+ },
+ host:{costs:document.documentElement.dataset.edition!=='play',openBill:url=>void bridge.openBill(url),
+  // Its buttons are the card's own, taken from one that is not shown.
+  enter:server=>cards.get(server.id).querySelector('.server-connect'),
+  below:server=>{
+   if(!server.origin||current.waking!==server.origin)return null;
+   const root=make('div','Sorry for the wait. This e-server was asleep to save energy. It usually takes less than a minute.','warn');
+   wakingBar(root,server.origin);return root;
+  }}});
+let layoutHere='';
+const layoutOf=state=>{
+ if(bridge.setLayout)return state.layout==='list'?'list':'grid';
+ if(!layoutHere)try{layoutHere=localStorage.getItem('e-server-layout')==='list'?'list':'grid';}catch{layoutHere='grid';}
+ return layoutHere;
+};
+$('layout-switch').onclick=()=>{
+ const next=layoutOf(current)==='grid'?'list':'grid';
+ if(bridge.setLayout)return void bridge.setLayout(next);
+ layoutHere=next;try{localStorage.setItem('e-server-layout',next);}catch{/* Only for this visit. */}
+ drawServers(current,!$('client-servers').hidden);
+};
+$('servers-refresh').onclick=()=>action(async()=>{
+ const button=$('servers-refresh');if(button.getAttribute('aria-busy')==='true')return;
+ button.setAttribute('aria-busy','true');rack.stale();drawn=null;
+ try{await bridge.instances();}finally{button.removeAttribute('aria-busy');}
+});
+function drawList(rows,layout){
+ const list=layout==='list',shown=rows.filter(row=>row.instance.role!=='pending'),servers=shown.map(row=>row.instance);
+ $('server-list').replaceChildren(...rows.filter(row=>!list||row.instance.role==='pending').map(rowNode));
+ $('server-rack').replaceChildren();
+ if(!list){rack.tally(servers,rackStop.signal,$('servers-summary'));}
+ else if(servers.length){
+  cards=new Map(shown.map(row=>[row.instance.id,rowNode(row)]));
+  $('server-rack').append(rack.frame(servers,rackStop.signal,server=>[...cards.get(server.id).querySelectorAll('.server-actions button')],$('servers-summary')));
+  for(const unit of $('server-rack').querySelectorAll('.unit'))unit.dataset.origin=servers.find(server=>server.id===unit.dataset.server)?.origin||'';
+ }
+ if(!servers.length){rack.rest();$('servers-summary').textContent='';}
+}
 function drawServers(state,shown){
  const servers=state.servers||{state:'idle',rows:[]};
  const instances=boundedList(listOf(state));
  $('client-servers').hidden=!shown;
+ // Another person's servers are never left on the rack, nor asked about when nobody is looking at it.
+ const whose=shown?String(state.account?.id||''):'';
+ if(whose!==rackAccount){rackAccount=whose;rackStop.abort();rackStop=new AbortController();rack.clear();drawn=null;}
  if(!shown){workspaceView=null;watchNodes(false);return;}
+ const layout=layoutOf(state),view=state.view||'servers';
+ if(view!=='servers'){rack.rest();rackResting=true;}
  watchLoading();
  const rows=mergeRows({instances});
  // ONE LIST DECIDES, the one the rows come from. "You have none" is said only when the service
@@ -430,22 +474,32 @@ function drawServers(state,shown){
  // The rows are rebuilt only when the list they came from changed, so a keystroke in a form or a
  // publish from the updater cannot move the person's focus out of a row.
  if(!current.waking)wakeOrigin='';
- const key=JSON.stringify([rows,confirmed(),current.autoJoin,current.waking]);
- if(key!==drawn){
-  drawn=key;
-  $('server-list').replaceChildren(...rows.map(rowNode));
+ const key=JSON.stringify([rows,confirmed(),current.autoJoin,current.waking,layout]);
+ if(view==='servers'){
+  if(key!==drawn||(rackResting&&layout==='list'))drawList(rows,layout);
+  // The cards stay as they are, so what was pressed keeps the focus. Only the asking starts again.
+  else if(rackResting&&rows.length)rack.tally(rows.filter(row=>row.instance.role!=='pending').map(row=>row.instance),rackStop.signal,$('servers-summary'));
+  drawn=key;rackResting=false;
  }
- const view=state.view||'servers';
+ const other=layout==='grid'?'list':'grid',swap=$('layout-switch');
+ if(swap.dataset.to!==other){swap.dataset.to=other;swap.innerHTML=layoutIcon(other);swap.title=other==='list'?'Show as a list':'Show as a grid';swap.setAttribute('aria-label',swap.title);}
+ swap.disabled=!rows.some(row=>row.instance.role!=='pending');
+ $('servers-open').toggleAttribute('data-here',view!=='create');$('instance-create').toggleAttribute('data-here',view==='create');
+ for(const page of [$('servers-open'),$('instance-create')])if(page.hasAttribute('data-here'))page.setAttribute('aria-current','page');else page.removeAttribute('aria-current');
  for(const [name,id] of Object.entries(workspaceSections))$(id).hidden=view!==name;
  if(view!==workspaceView){
   const previous=workspaceView;
   workspaceView=view;
   $('account-panel').closest('main').scrollTop=0;
-  if(previous==='servers')returnControl=document.activeElement;
+  if(previous==='servers'){
+   returnControl=document.activeElement;
+   const unit=returnControl?.closest('.unit'),kind=returnControl?.classList?.[0];
+   returnUnit=unit&&kind?'.unit[data-server="'+CSS.escape(unit.dataset.server)+'"] .'+CSS.escape(kind):'';
+  }else if(view==='servers'&&!returnControl?.isConnected&&returnUnit)returnControl=document.querySelector(returnUnit);
   if(previous){
    const target=view==='servers'&&returnControl?.isConnected&&!returnControl.closest('[hidden]')
     ?returnControl:$(workspaceSections[view]||'servers').querySelector('h1');
-   target.focus({preventScroll:true});
+   target?.focus({preventScroll:true});
   }
  }
  $('servers-empty').hidden=stateName!=='empty';
@@ -466,7 +520,6 @@ function drawServers(state,shown){
  $('instances-error').hidden=!aged;
  $('instances-error-text').textContent=aged?'Your list could not be updated, so this is how it was '+since(instances.at)+'. '+(instances.error||''):'';
  $('servers-checking').hidden=!(rows.length&&instances.saved&&instances.state==='loading');
- // Creating and adding are independent of the saved server list.
  // A control that cannot act is disabled, never removed (Owen, 2026-12-11).
  $('instance-create').disabled=unavailable||instanceProblem;
  $('instance-create').title=unavailable||instanceProblem?'Not available until the connection to your account is back.':'';
@@ -486,12 +539,12 @@ function drawServers(state,shown){
  if(view==='change-plan')drawPlanChange(state);
  if(parkedFocus&&!loading){
   parkedFocus=false;
-  const target=failed?$('servers-retry'):(rows.length?$('server-list').querySelector('button'):$('instance-create'));
+  const target=failed?$('servers-retry'):(rows.length?$('servers').querySelector('.server-connect'):$('instance-create'));
   if(target&&!target.hidden)target.focus();
  }
 }
 function focusRow(origin){
- const row=origin&&[...$('server-list').children].find(item=>item.dataset.origin===origin);
+ const row=origin&&rowOf(origin);
  if(row)row.querySelector('.server-connect').focus();
  else if(!$('instance-create').disabled)$('instance-create').focus();
  else $('instances-retry').focus();
@@ -573,40 +626,37 @@ $('nodes-back').onclick=()=>{void bridge.view('servers');};
 let chosenPlan='';
 function moneyLabel(plan){return plan.price||(Number.isFinite(plan.monthlyPence)
  ?(plan.monthlyPence/100).toFixed(plan.monthlyPence%100?2:0)+' '+(plan.currency||''):'');}
+// THE STORE, THEN THE CHECKOUT, as on the website: the same cards, then the chosen one beside what is asked.
+const shopPrice=plan=>new Intl.NumberFormat('en-GB',{style:'currency',currency:plan.currency,currencyDisplay:'narrowSymbol'}).format(plan.monthlyPence/100);
+const shop=createShop({el:make,button:press,price:shopPrice});
+let storeDrawn='';
+/** Take a plan to the checkout, or put it back. */
+function take(key){
+ if($('create-instance').dataset.busy==='true')return;
+ chosenPlan=key;$('create-problem').textContent='';drawCreate(current);
+ $('account-panel').closest('main').scrollTop=0;
+ if(key)$('checkout-heading').focus({preventScroll:true});
+}
 function drawCreate(state){
- const plans=state.plans||{loaded:false,configured:false,rows:[]};
- const list=$('plan-list');
- const key=JSON.stringify((plans.rows||[]).map(plan=>[plan.key,plan.name,plan.price,plan.monthlyPence,plan.currency]));
- if(list.dataset.key!==key||!list.childElementCount){
-  list.dataset.key=key;
-  list.replaceChildren(...(plans.rows||[]).map(plan=>{
-   const option=document.createElement('label');option.className='plan-option';
-   const input=document.createElement('input');input.type='radio';input.name='plan';input.value=plan.key;
-   input.checked=plan.key===chosenPlan;
-   input.onchange=()=>{chosenPlan=plan.key;drawSummary(state);drawUsage();};
-   const copy=document.createElement('span');
-   const name=document.createElement('span');name.className='plan-name';name.textContent=plan.name;
-   copy.append(name);
-   if(plan.description){const detail=document.createElement('span');detail.className='plan-copy';detail.textContent=plan.description;copy.append(detail);}
-   const price=document.createElement('span');price.className='plan-price';price.textContent=moneyLabel(plan);
-   option.append(input,copy,price);
-   return option;
-  }));
-  if(!chosenPlan&&plans.rows?.length)chosenPlan=plans.rows[0].key;
-  for(const input of list.querySelectorAll('input'))input.checked=input.value===chosenPlan;
+ const plans=state.plans||{loaded:false,configured:false,rows:[]},rows=plans.rows||[];
+ const key=JSON.stringify([rows,plans.usage]);
+ if(rows.length&&storeDrawn!==key){
+  storeDrawn=key;
+  $('server-shop').replaceChildren(shop.head(),shop.products(rows,(plan,card)=>shop.carry(()=>take(plan.key),card)),shop.promises(plans.usage));
+  $('server-shop').querySelector('h1').tabIndex=-1;
  }
- const empty=$('plan-empty');
- if(!plans.loaded){empty.hidden=false;empty.textContent='Fetching plans…';}
- else if(plans.error){empty.hidden=false;empty.textContent=plans.error;}
- else if(!plans.configured){empty.hidden=false;empty.textContent='Plans are not available on this service yet, so a new instance cannot be paid for.';}
- else if(!(plans.rows||[]).length){empty.hidden=false;empty.textContent='No plans are offered right now.';}
- else empty.hidden=true;
+ const plan=rows.find(row=>row.key===chosenPlan),empty=$('plan-empty');
+ empty.textContent=rows.length?plans.error||'':!plans.loaded?'Loading plans…':plans.error||(plans.configured?'No plans are offered right now.':'Plans are currently unavailable.');
+ empty.hidden=!empty.textContent;
  $('plan-retry').hidden=!(plans.loaded&&plans.error);
- const ready=plans.loaded&&plans.configured&&(plans.rows||[]).length>0&&!!chosenPlan;
- $('create-submit').disabled=!ready;
- $('plan-fieldset').hidden=!(plans.rows||[]).length&&plans.loaded&&!plans.error;
+ $('server-shop').hidden=!rows.length||!!plan;$('checkout').hidden=!plan;
+ $('create-submit').disabled=!(plan&&plans.configured)||$('create-instance').dataset.busy==='true';
+ if(plan&&$('checkout-card').dataset.key!==JSON.stringify(plan)){
+  $('checkout-card').dataset.key=JSON.stringify(plan);$('checkout-card').replaceChildren(shop.card(plan));
+ }
+ $('checkout-heading').textContent=plan?'Checkout: '+plan.name:'';
+ $('checkout-price').textContent=plan?shopPrice(plan)+' a month':'';
  buildUsage(plans);
- drawSummary(state);
 }
 // EXTRA USAGE, CHOSEN BEFORE PAYING: AI beyond the plan, cloud storage and Overclock CPU. The service
 // sends the words, the prices and the defaults (e-cloud api/purchase_usage.py) and saves the choice on
@@ -671,14 +721,6 @@ function usageChoice(){
   spending[option.key]={enabled:on.checked,capCents:Math.max(0,Math.round(Number(cap.checkValidity()?cap.value:0)*100))||0};
  }
  return usageRows.length?{spending}:{};
-}
-function drawSummary(state){
- const name=$('create-name').value.trim();
- const plan=(state.plans?.rows||[]).find(row=>row.key===chosenPlan);
- $('create-summary').hidden=!(name||plan);
- $('create-summary-name').textContent=name||'';
- $('create-summary-plan').textContent=plan?plan.name:'';
- $('create-summary-price').textContent=plan?moneyLabel(plan):'';
 }
 // ── the change-plan page ─────────────────────────────────────────────────────────────────
 let planChanging=null, chosenChangePlan='';
@@ -797,9 +839,13 @@ $('servers-retry').onclick=()=>action(()=>{loadingAt=0;return bridge.instances()
 $('servers-fallback').onclick=()=>action(()=>bridge.connect(current.servers?.fallback||''));
 $('instances-retry').onclick=()=>action(async()=>{await bridge.instances();say('');});
 $('plan-retry').onclick=()=>action(async()=>{await bridge.plans();});
-$('instance-create').onclick=()=>{problem('');$('create-problem').textContent='';$('create-wait').hidden=true;void bridge.view('create');};
-$('create-cancel').onclick=()=>{void bridge.view('servers');};
-$('create-name').addEventListener('input',()=>drawSummary(current));
+$('servers-open').onclick=()=>{problem('');void bridge.view('servers');};
+$('instance-create').onclick=()=>{
+ // Pressed at the checkout, it is the way back to the store. A purchase being made is left alone.
+ if($('create-instance').dataset.busy==='true')return;
+ problem('');$('create-problem').textContent='';$('create-wait').hidden=true;chosenPlan='';void bridge.view('create');
+};
+$('create-cancel').onclick=()=>{const from=chosenPlan;take('');$('server-shop').querySelector('[data-plan="'+CSS.escape(from)+'"] .side:not([inert]) .take')?.focus();};
 // THE CREATE PAGE'S ONE WRITE. The fields are checked here so a typo costs no round trip, the
 // service checks them again (it is the authority), and a refusal is printed under the form. A
 // answer comes once the payment page (desktop/payment.cjs) is finished or closed. Paid, they come back to
@@ -808,8 +854,8 @@ $('create-instance').onsubmit=event=>{
  event.preventDefault();
  const displayName=$('create-name').value.trim();
  $('create-problem').textContent='';
- if(!displayName){$('create-problem').textContent='Enter a display name for the instance.';$('create-name').focus();return;}
- if(!chosenPlan){$('create-problem').textContent='Choose a plan.';return;}
+ if(!displayName){$('create-problem').textContent='Give your e-server a name.';$('create-name').focus();return;}
+ if(!chosenPlan)return;
  const usage=usageChoice();
  if(usage.wrong){
   $('create-problem').textContent='Enter a monthly limit for '+usage.name+', from 0 to 10,000 dollars. 0 means no limit.';
@@ -822,7 +868,7 @@ $('create-instance').onsubmit=event=>{
   if(answer&&answer.ok&&answer.payment==='done'){
    $('create-name').value='';$('create-zone').value=hereZone;chosenPlan='';
    void Promise.resolve(bridge.view('servers')).then(()=>setTimeout(()=>
-    document.querySelector('.server-row[data-instance="'+CSS.escape(answer.instance.id)+'"]')?.scrollIntoView({block:'center'}),100));
+    document.querySelector(':is(.server-row[data-instance="'+CSS.escape(answer.instance.id)+'"],.unit[data-server="'+CSS.escape(answer.instance.id)+'"])')?.scrollIntoView({block:'center'}),100));
    say(answer.instance.displayName+' is paid for and is being created now.'+(answer.warning?' '+answer.warning:''));
    return;
   }

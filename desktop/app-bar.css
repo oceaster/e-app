@@ -138,3 +138,19 @@ body.account[data-account-state="signed-out"] .site-header {
 
 /* The skip link lands under the row it skips. */
 body.account .account-skip:focus { inset-block-start: var(--app-header-bottom, 72px); }
+
+/* MY SERVERS AND THE STORE, beside the account, as in the website's own bar (Owen, 2026-12-31). */
+.bar-pages { display: flex; gap: 4px; }
+.bar-pages[hidden] { display: none; }
+.bar-page { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 8px 14px; border: 0; border-radius: 9px; background: transparent; color: var(--muted); font: 500 13px/1 var(--ec-font-body); cursor: pointer; }
+.bar-page:hover:not(:disabled) { color: var(--ink); background: color-mix(in srgb, var(--accent) 8%, transparent); }
+.bar-page[aria-current] { color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, transparent); }
+.bar-page:disabled { opacity: .5; cursor: not-allowed; }
+.bar-page:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.bar-page svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+@media (max-width: 640px) {
+ .bar-page { width: 44px; justify-content: center; padding: 0; }
+ .bar-page span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+ .wordmark { font-size: 0; gap: 0; }
+ .wordmark img { width: 28px; height: 28px; }
+}

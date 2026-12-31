@@ -20,7 +20,7 @@ const MAIN = read('desktop/main.cjs');
 
 test('the document carries the menu and the create page, and no rename page', () => {
   for (const id of ['client-servers', 'servers', 'server-list', 'instance-create', 'create-instance-view',
-    'create-instance', 'create-name', 'plan-list', 'create-summary', 'create-submit',
+    'create-instance', 'create-name', 'server-shop', 'checkout', 'create-submit', 'server-rack', 'servers-summary', 'layout-switch', 'servers-refresh', 'servers-open',
     'instances-unavailable',
     'instances-error', 'instances-retry']) {
     assert.ok(CHROME.includes(`id="${id}"`), `the document must carry #${id}`);
@@ -39,7 +39,7 @@ test('the renderer names the seven calls and draws every part of a row', () => {
   }
   // One row carries the requirement's two identifiers and the role: display name, domain, role.
   for (const part of ["'server-name'", "'server-origin'", "'server-role'", "'server-owner'",
-    "className='server-actions'", "'server-billing'", "'Weekly AI'", "'Storage'"]) {
+    "className='server-actions'", "'server-billing'"]) {
     assert.ok(SHELL.includes(part), `a row must include ${part}`);
   }
   // OWNER AND MEMBER ARE THE SERVICE'S `role`, never a guess from who is signed in.
@@ -48,7 +48,7 @@ test('the renderer names the seven calls and draws every part of a row', () => {
   assert.match(SHELL, /bridge\.invitation\(inst\.id,inst\.inviteId,decision\)/, 'an invitation is answered from its card');
   assert.equal(/add-server|server-add|addServer/.test(SHELL + CHROME), false, 'joining is by invitation only');
   // The plan list is the service's and the page never invents a price.
-  assert.match(SHELL, /const ready=plans\.loaded&&plans\.configured/, 'the create action needs a configured catalogue');
+  assert.match(SHELL, /create-submit'\)\.disabled=!\(plan&&plans\.configured\)/, 'the create action needs a configured catalogue');
   // The signed-out mood is one body attribute, set from the account the main process publishes.
   assert.match(read('desktop/setup-account.mjs'), /document\.body\.dataset\.accountState=next\.account\?'signed-in':'signed-out'/, 'the bar mood is the account state');
   // THE ERROR STATE'S WAY THROUGH. This handler was dropped once in a rewrite and the
@@ -108,4 +108,18 @@ test('the transport keeps the account token out of every answer', () => {
   assert.match(source, /Authorization:'Bearer '\+bearer/, 'one bearer header');
   assert.equal((source.match(/this\.credential\(\)/g) || []).length, 1, 'one door to the Company token');
   assert.doesNotMatch(source, /console\.log|console\.error/, 'no request or answer is logged');
+});
+
+test('My Servers and the shop are the website’s own files, unchanged since they were copied', () => {
+  const crypto = require('node:crypto'), folder = 'desktop/vendor/servers/';
+  const sums = read(folder + 'SHA256SUMS').trim().split('\n').map(line => line.split('  '));
+  assert.deepEqual(sums.map(([, name]) => name), ['badges.mjs', 'card.mjs', 'rack.mjs', 'servers.css', 'shop.mjs', 'zones.mjs']);
+  for (const [sum, name] of sums) assert.equal(crypto.createHash('sha256').update(read(folder + name)).digest('hex'), sum, name + ' is changed on the website, then synchronized');
+});
+
+test('the rack asks the main process, and a bill opens only on the payment service', () => {
+  for (const channel of ['client:instance-read', 'client:instance-zone', 'client:bill', 'client:layout']) {
+    assert.ok(MAIN.includes(`ipcMain.handle('${channel}',answered(`), channel);
+  }
+  assert.match(MAIN, /url\.protocol!=='https:'\|\|url\.hostname!=='invoice\.stripe\.com'/);
 });
