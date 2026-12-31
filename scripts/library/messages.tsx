@@ -18,7 +18,7 @@ import { PeoplePage } from '@inbox/PeoplePage.tsx'
 import { PeopleDetails } from '@inbox/PeopleDetails.tsx'
 import './messages.css'
 
-declare global { interface Window { easterLibrary: { file: (path: string) => string; manages: (thread: string) => boolean; changed: (run: () => void) => void } } }
+declare global { interface Window { easterLibrary: { file: (path: string) => string; manages: (thread: string) => boolean; changed: (run: () => void) => void; back?: () => boolean } } }
 
 routePeopleFiles(path => window.easterLibrary.file(path))
 const words: Record<string, string> = { ...common, ...en }
@@ -45,6 +45,13 @@ function Messages() {
     document.addEventListener('easter:rail-close', close)
     return () => { document.removeEventListener('easter:rail-close', close) }
   }, [])
+  useEffect(() => {
+    window.easterLibrary.back = () => {
+      if (details) { setDetails(false); return true }
+      if (view === 'chat' && matchMedia('(max-width: 680px)').matches) { setView('list'); return true }
+      return false
+    }
+  }, [details, view])
   const choose = (id: string): void => { setView('chat'); void people.select(id) }
   const row = selectedRowOf(state)
   useEffect(() => { messageModeration.set({ mayDelete: state.selected !== null && window.easterLibrary.manages(state.selected) }) }, [state])
@@ -74,11 +81,11 @@ function Messages() {
           sendPeopleFile={(file: File, caption: string) => people.send({ file, caption })}
           reactPeopleMessage={(thread: string, id: number, emoji: string | null) => people.react(thread, id, emoji)}
           deletePeopleMessage={(thread: string, id: number) => people.remove(thread, id)}
-          savePeopleFile={(thread: string, id: number) => people.saveFile(thread, id)} />
+          savePeopleMessage={(thread: string, id: number, saved: boolean) => people.save(thread, id, saved)} />
       </div>
       {details && state.selected !== null && (
         <div className="app-messages-details"><Details usePeople={usePeople} selectThread={choose} t={t} calls={false}
-          setMessageExpiry={setExpiry} savePeopleFile={(thread: string, id: number) => people.saveFile(thread, id)} /></div>
+          setMessageExpiry={setExpiry} savePeopleMessage={(thread: string, id: number, saved: boolean) => people.save(thread, id, saved)} /></div>
       )}
     </main>
   )

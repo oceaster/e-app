@@ -69,6 +69,7 @@ const options=createSignInOptions({onSubmit:(id,password)=>{options.clearPasswor
 $('account-root').append(options.node);
 let current={};
 const library=createLibraryFrame({root:$('library'),bridge});
+bridge.onLibrary?.(library);
 const {drawAccountPill}=await import('./setup-account.mjs');
 function render(state){
  current=state;

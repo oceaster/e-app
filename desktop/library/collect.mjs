@@ -38,24 +38,26 @@ export async function collect({get,server,previous=null,now=Date.now}){
 const EXPIRY={'1h':3600,'1d':86400,'1w':7*86400,'1m':30*86400,'3m':90*86400};
 /** The shortest of these times; undefined when no server has said one. */
 export const shortest=list=>Object.keys(EXPIRY).find(one=>list.includes(one));
-/** What has expired on its server goes from the copy kept here too, whether that server answers or not. */
+/** What has expired on its server goes from the copy kept here too, whether that server answers or not.
+ *  A saved message stays, as it does there. */
 export function expire(messages,now){
  const kept=EXPIRY[messages?.threads?.[messages.group?.id]?.expiry];
  if(!kept)return messages;
- const past=now/1000-kept,row=one=>one?.last?.at<past?{...one,last:null}:one;
+ const past=now/1000-kept,row=one=>one?.last?.at<past&&!one.last.saved?{...one,last:null}:one;
  return {...messages,group:row(messages.group),people:(messages.people||[]).map(row),
-  threads:Object.fromEntries(Object.entries(messages.threads).map(([id,one])=>[id,one.messages?.[0]?.at<past?{...one,messages:one.messages.filter(item=>item.at>=past)}:one]))};
+  threads:Object.fromEntries(Object.entries(messages.threads).map(([id,one])=>[id,one.messages?.some(item=>item.at<past&&!item.saved)?{...one,messages:one.messages.filter(item=>item.at>=past||item.saved)}:one]))};
 }
 
-/** The conversations: the list, and every thread that has something new in it. */
-export async function letters(get,previous){
+/** The conversations: the list, and every thread that has something new in it.
+ *  @param open the conversation on screen, read again whole: a reaction or a save moves no last message */
+export async function letters(get,previous,open=''){
  const list=await get('/v1/browser/messages/threads'),threads={};
  if(!list?.group)throw Error('These are not conversations.');
  const rows=[list.group,...(list.people||[])].filter(Boolean).sort((a,b)=>(b.last?.at||0)-(a.last?.at||0));
  for(const row of rows.slice(0,THREADS)){
   const held=previous?.threads?.[row.id];
   // The newest message says whether a chat moved; the group is read again for who is in it.
-  if(held&&row.kind!=='group'&&held.messages.at(-1)?.id===row.last?.id){threads[row.id]=held;continue;}
+  if(held&&row.kind!=='group'&&row.id!==open&&held.messages.at(-1)?.id===row.last?.id){threads[row.id]=held;continue;}
   if(!row.last&&row.kind!=='group'){threads[row.id]={thread:row.id,kind:row.kind,title:row.title,messages:[]};continue;}
   try{threads[row.id]=await get('/v1/browser/messages/thread?thread='+encodeURIComponent(row.id));}
   catch{if(held)threads[row.id]=held;}

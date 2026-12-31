@@ -56,6 +56,7 @@ window.addEventListener('error',event=>{
  one.from=el.currentTime||0;one.want={done(){},fail(){}};library.forget(one.server);begin(el,one,{chosen:true});
 },true);
 window.addEventListener('playing',event=>{const one=held.get(event.target);if(one)setTimeout(()=>{one.tried=false;},10000);},true);
+for(const kind of ['playing','pause','ended','emptied'])window.addEventListener(kind,()=>parent.playingNow([...document.querySelectorAll('audio,video')].some(one=>!one.paused&&!one.ended)),true);
 // Subtitles come from the same server as their film.
 const track=Object.getOwnPropertyDescriptor(HTMLTrackElement.prototype,'src');
 const routed=value=>{const url=new URL(value,location.href),server=/^\/api\/media\/subtitles\//.test(url.pathname)&&serverOf(url.searchParams.get('key')||'');return server?address(server,pathOf(url)):value;};

@@ -19,7 +19,20 @@ window.addEventListener('message',event=>{
  else if(data?.type==='library:pause'){const heard=$('media').contentDocument;for(const one of heard?.querySelectorAll('audio,video')||[])one.pause();}
  else if(data?.type==='library:waking')notice('Waking '+library.nameOf(data.server)+'…',60000);
  else if(data?.type==='library:servers')void library.refresh();
+ else if(data?.type==='library:back'&&!back())parent.postMessage({type:'library:page',page:'servers'},'*');
 });
+
+/** The phone's Back: what is open over the page goes first. False: nothing was. */
+function back(){
+ const pad=$('server-pin-ask');if(pad?.open){pad.querySelector('.pin-back').click();return true;}
+ const inside=$(current)?.contentDocument;if(!inside)return false;
+ if(current==='messages')return $('messages').contentWindow.easterLibrary?.back?.()===true;
+ const dialog=inside.querySelector('dialog[open]');if(dialog){dialog.close();return true;}
+ const viewer=inside.getElementById('media-viewer');if(viewer&&!viewer.hidden){inside.getElementById('media-close').click();return true;}
+ return false;
+}
+/** Whether a film or a song is playing: the app is in use, whatever window is in front. */
+window.playingNow=on=>parent.postMessage({type:'library:playing',on},'*');
 
 let noticeTimer;
 function notice(words,ms=6000){$('notice').textContent=words;$('notice').hidden=!words;clearTimeout(noticeTimer);noticeTimer=setTimeout(()=>{$('notice').hidden=true;},ms);}

@@ -65,8 +65,8 @@ async function eServer({id,name,pin='',free=false,files=[],titles={},shows={},tr
    return json({thread,kind:thread==='server-chat'?'group':'direct',title:thread,messages:messages[thread],members:[{account_id:'1',display_name:'Tester',role:'owner',presence:'online',callable:false}],expiry:known.expiry});}
   if(where==='/v1/browser/messages/send'){const message={id:++next,author:{account_id:'1',display_name:'Tester'},body:body.body,at:Date.now()/1000};messages[body.thread].push(message);known.sent.push(body);return json({message});}
   if(where==='/v1/browser/messages/expiry'){known.expiry=body.expiry;return json({expiry:body.expiry});}
-  if(where==='/v1/browser/messages/save'){messages[body.thread].find(one=>one.id===body.message_id).file.saved=true;return json({saved:true});}
-  if(where==='/v1/browser/messages/file'){const message={id:++next,author:{account_id:'1',display_name:'Tester'},body:'',at:Date.now()/1000,file:{name:url.searchParams.get('name'),type:'image/png',size:raw.length,preview:'image',saved:false}};
+  if(where==='/v1/browser/messages/save'){messages[body.thread].find(one=>one.id===body.message_id).saved=body.saved===false?undefined:'media';return json({saved:body.saved!==false});}
+  if(where==='/v1/browser/messages/file'){const message={id:++next,author:{account_id:'1',display_name:'Tester'},body:'',at:Date.now()/1000,file:{name:url.searchParams.get('name'),type:'image/png',size:raw.length,preview:'image',media:true}};
    messages[url.searchParams.get('thread')].push(message);known.sent.push({file:message.file.name,size:raw.length});return json({message});}
   if(/^\/v1\/browser\/messages\/file\/\d+$/.test(where)){response.writeHead(messages[url.searchParams.get('thread')]?200:404,{'Content-Type':'image/png'});return response.end(PIXEL);}
   if(/^\/v1\/browser\/messages\/(read|react|delete)$/.test(where)){known.sent.push({[where.split('/').pop()]:body});return json({ok:true,deleted:true,reactions:[]});}

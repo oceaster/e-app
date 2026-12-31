@@ -10,8 +10,7 @@ const fs=require('node:fs/promises'),path=require('node:path'),crypto=require('n
 const {HEADER,CLIENT}=require('./security.cjs');
 const {REQUEST_HEADER}=require('./bridge.cjs');
 const SCHEME='easter-library',ORIGIN=SCHEME+'://app';
-const TIMEOUT=20000,SEND_TIMEOUT=120000,AGAIN=10*60*1000;
-const ASKED=/^\/(?:api\/media(?:\/[\w/-]*)?|v1\/browser\/messages\/(?:threads|thread|read|send|react|delete|file|voice|save|expiry)|auth\/session)$/;
+const TIMEOUT=20000,SEND_TIMEOUT=120000;
 //: What is played or shown straight from a server. Images & Videos are never among them.
 const PLAYED=/^\/(?:api\/media\/(?:download-stream|subtitles\/\d+)|v1\/browser\/messages\/(?:file|voice)\/\d+)$/;
 const PICTURE=/^\/(?:api\/media\/(?:art|covers)\/[A-Za-z0-9]+\/[A-Za-z0-9._-]+|profiles\/avatar\/[\w-]+)$/;
@@ -29,7 +28,7 @@ class Library{
   *  @param seal {seal(text)=>Buffer, open(Buffer)=>text} or null when this computer has no keyring */
  constructor({home,account,rows,whole=()=>true,sessionFor,bind,wake,token,seal}){
   Object.assign(this,{home:path.join(home,'library'),account,rows,whole,sessionFor,bind,wake,token,seal});
-  this.slots=[];this.held=new Map();this.mine=new Set();this.bound=new Set();this.timer=null;this.fetching=null;
+  this.slots=[];this.held=new Map();this.mine=new Set();this.opening=null;this.visits=null;this.fetching=null;
  }
  slot(server){let at=this.slots.indexOf(server);if(at<0)at=this.slots.push(server)-1;return at;}
  known(server){return this.rows().some(row=>row.origin===server);}
@@ -60,7 +59,7 @@ class Library{
   const next=file+'.'+crypto.randomUUID();await fs.writeFile(next,data,{mode:0o600});await fs.rename(next,file);
  }
  /** Signing out takes everything along, pictures too. */
- async wipe(){this.stop();this.held.clear();this.mine.clear();this.bound.clear();await fs.rm(this.home,{recursive:true,force:true}).catch(()=>{});}
+ async wipe(){this.stop();this.held.clear();this.mine.clear();(await this.opening)?.bound.clear();await fs.rm(this.home,{recursive:true,force:true}).catch(()=>{});}
  async servers(){
   const rows=this.rows();
   // What was kept of a server this person has left goes with it.
@@ -69,65 +68,23 @@ class Library{
   return Promise.all(rows.map(async row=>({server:row.origin,slot:this.slot(row.origin),name:row.name,manages:row.manages===true,doc:await this.read(row.origin)})));
  }
 
- // ── being let in ──
- /** A PIN given in an earlier run of the app is not one given now (main.cjs, connect). */
- async mineNow(server){
-  if(this.mine.has(server))return;
-  this.mine.add(server);await this.sessionFor(server).cookies.remove(server,'sec_session').catch(()=>{});
+ // ── being let in, asking, and reading a server again (desktop/library/door.mjs) ──
+ door(){
+  return this.opening||=import('./library/door.mjs').then(({createDoor,createVisits})=>{
+   this.visits=createVisits(server=>this.gather(server));
+   return createDoor({known:server=>this.known(server),wake:server=>this.wake(server),bind:server=>this.bind(server,this.sessionFor(server)),
+    // A PIN given in an earlier run of the app is not one given now (main.cjs, connect).
+    first:async server=>{if(this.mine.has(server))return;this.mine.add(server);await this.sessionFor(server).cookies.remove(server,'sec_session').catch(()=>{});},
+    send:async(server,where,{method='GET',type='',body,company=false}={})=>{
+     const sent=body===undefined||typeof body==='string'?body:Buffer.from(body);
+     const answer=await this.send(server,where,{method,body:sent,timeout:sent&&typeof sent!=='string'?SEND_TIMEOUT:TIMEOUT,
+      headers:{...(type?{'Content-Type':type}:{}),...(company?{Authorization:'Bearer '+this.token()}:{})}});
+     return {status:answer.status,body:await answer.text()};
+    }});
+  });
  }
- async open(server,pin=null,{quiet=false,full=false,wake=false}={}){
-  if(!this.known(server))return {access:'refused'};
-  await this.mineNow(server);
-  try{return await this.enter(server,pin,{quiet,full});}
-  catch(error){
-   if(error.asleep&&wake){
-    if(!await this.wake(server))return {access:'asleep'};
-    for(let i=0;i<20;i++){try{return await this.enter(server,pin,{quiet,full});}catch{await new Promise(done=>setTimeout(done,1500));}}
-   }
-   return {access:error.asleep?'asleep':'offline'};
-  }
- }
- async state(server){
-  const answer=await this.send(server,'/auth/session');
-  if(answer.status===421)throw Object.assign(Error('asleep'),{asleep:true});
-  if(!answer.ok)throw Error('This e-server did not answer.');
-  return answer.json();
- }
- async enter(server,pin,{quiet,full}){
-  let now=await this.state(server);
-  if(!now.alive&&pin){
-   const give=resume=>this.send(server,'/auth',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({pin:String(pin),...(resume?{resume:true}:{})})}).then(answer=>answer.json());
-   let answer=await give(now.resumable);if(answer.expired)answer=await give(false);
-   if(!answer.ok)return {access:'pin',block:Number(answer.block)||0};
-   this.bound.delete(server);now={alive:true};
-  }
-  if(!now.alive){
-   // A server without a PIN lets this in by itself, and one that has its PIN on answers nothing.
-   await this.send(server,'/api/media/capabilities').catch(()=>{});
-   now=await this.state(server);if(now.alive)this.bound.delete(server);
-  }
-  if(now.alive){
-   if(!this.bound.has(server)){
-    const answer=await this.bind(server,this.sessionFor(server));
-    if(!answer.ok)return {access:answer.status===401||answer.error==='company_sign_in_required'?'signin':answer.status===403?'refused':'offline'};
-    this.bound.add(server);
-   }
-   return {access:'full'};
-  }
-  if(quiet||full)return {access:'pin'};
-  const answer=await this.send(server,'/auth/media',{method:'POST',headers:{Authorization:'Bearer '+this.token()}});
-  const said=await answer.json().catch(()=>({}));
-  return {access:answer.ok&&said.ok?'media':said.error==='refused'?'refused':said.error==='company_sign_in_required'?'signin':'pin'};
- }
-
- // ── asking, and reading a server again ──
- async ask(server,where,{method='GET',type='',body}={}){
-  const url=new URL(String(where),server);
-  if(url.origin!==new URL(server).origin||!ASKED.test(url.pathname))throw Error('The library does not ask that.');
-  const sent=body===undefined||body===null?undefined:typeof body==='string'?body:Buffer.from(body);
-  const answer=await this.send(server,url.pathname+url.search,{method,body:sent,headers:type?{'Content-Type':String(type)}:{},timeout:sent&&typeof sent!=='string'?SEND_TIMEOUT:TIMEOUT});
-  return {status:answer.status,body:await answer.text()};
- }
+ async open(...args){return (await this.door()).open(...args);}
+ async ask(...args){return (await this.door()).ask(...args);}
  gather(server){
   const account=this.account();
   return this.fetching=(this.fetching||Promise.resolve()).catch(()=>{}).then(async()=>{
@@ -141,18 +98,10 @@ class Library{
   });
  }
  /** Its own window is open: the PIN was given there, and what is on it is read now and then. */
- visited(server){
-  this.stop();this.mine.add(server);this.bound.add(server);
-  let left=6;
-  const again=async()=>{
-   let wait=AGAIN;try{await this.gather(server);left=6;}catch{if(--left>0)wait=20000;}
-   if(this.timer===mine)this.timer=mine=setTimeout(again,wait);
-  };
-  let mine=this.timer=setTimeout(again,3000);this.timer.unref?.();
- }
+ async visited(server){this.mine.add(server);const door=await this.door();door.bound.add(server);this.visits.start(server);}
  /** Its window begins at the PIN again (forgetPin): the library has to be let in again too. */
- left(server){this.bound.delete(server);}
- stop(){clearTimeout(this.timer);this.timer=null;}
+ async left(server){(await this.door()).bound.delete(server);}
+ stop(){this.visits?.stop();}
 
  // ── pictures: posters, covers and faces, once for every server ──
  pictureFile(where){return path.join(this.home,'pictures',hash(where));}
@@ -183,7 +132,7 @@ class Library{
   const at=/^\/at\/(\d+)(\/.*)$/.exec(where);
   if(at)return this.play(this.slots[Number(at[1])],at[2],url,request);
   if(PICTURE.test(where)){
-   const found=await this.picture(where,[...this.bound]);
+   const found=await this.picture(where,[...(await this.door()).bound]);
    return found?new Response(found.data,{headers:{'content-type':found.type,'x-content-type-options':'nosniff','cache-control':'private, max-age=3600'}}):new Response(null,{status:404});
   }
   const own=where.startsWith('/library/'),root=path.join(__dirname,own?'library':'vendor/library');

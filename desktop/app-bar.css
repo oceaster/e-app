@@ -157,13 +157,13 @@ body.account .account-skip:focus { inset-block-start: var(--app-header-bottom, 7
  .wordmark { font-size: 0; gap: 0; }
  .wordmark img { width: 28px; height: 28px; }
 }
-/* A phone, with the longest name the account button shows: 20 + 28 + 152 + 140, and two gaps of 8. */
+/* A phone, with a long name on the account button: 20 + 28 + 144 + 154, and two gaps of 6. */
 @media (max-width: 480px) {
  body.account .site-header { padding-inline: 10px; }
- body.account .site-header .site-header-top { gap: 8px; }
- body.account .site-header .site-header-tools { gap: 8px; }
+ body.account .site-header .site-header-top { gap: 6px; }
+ body.account .site-header .site-header-tools { gap: 6px; }
  .bar-pages { gap: 0; }
- .bar-page { width: 38px; }
+ .bar-page { width: 36px; }
 }
 
 /* THE APP'S OWN MEDIA AND MESSAGES fill the window under the bar (desktop/library). */

@@ -181,7 +181,7 @@ export function createLibrary({call,askPin,notice=()=>{},now=Date.now}){
  }
 
  // ── what Messages asks ──
- let readAt=0,reading=null;const keeping=new Map();
+ let readAt=0,reading=null,open='';const keeping=new Map();
  /** The chats of every server that lets us in now. The page asks often; the servers are asked less. */
  function readLetters(){
   if(reading||now()-readAt<LETTERS)return;
@@ -189,7 +189,7 @@ export function createLibrary({call,askPin,notice=()=>{},now=Date.now}){
   reading=Promise.all(everyLive().map(async server=>{
    const row=find(server);if(!row?.doc)return;
    const was=JSON.stringify(row.doc.messages);
-   const got=await letters(async path=>{const answer=await ask(server,path);if(answer.status!==200)throw Error(String(answer.status));return answer.body;},row.doc.messages).catch(()=>null);
+   const got=await letters(async path=>{const answer=await ask(server,path);if(answer.status!==200)throw Error(String(answer.status));return answer.body;},row.doc.messages,real(open,server)).catch(()=>null);
    if(got){row.doc.messages=got;if(JSON.stringify(got)!==was){changed('messages');clearTimeout(keeping.get(server));keeping.set(server,setTimeout(()=>void gather(server),30000));}}
   })).finally(()=>{reading=null;});
  }
@@ -198,7 +198,7 @@ export function createLibrary({call,askPin,notice=()=>{},now=Date.now}){
   if(method==='GET'){
    docs().forEach(stale);readLetters();
    if(path==='/threads'){const list=chats.threads(docs());return list?ok(list):no(503,'No conversations are kept on this device yet.');}
-   if(path==='/thread'){const thread=chats.thread(docs(),query.get('thread'));return thread?ok(thread):no(404,'');}
+   if(path==='/thread'){open=query.get('thread')||'';const thread=chats.thread(docs(),query.get('thread'));return thread?ok(thread):no(404,'');}
    return no(404,'');
   }
   const thread=body?.thread||query.get('thread')||'',number=body?.message_id??body?.through;
@@ -228,7 +228,7 @@ export function createLibrary({call,askPin,notice=()=>{},now=Date.now}){
    if(row)row.last=got.body.message;
    got.body.message={...got.body.message,id:slot.pack(server,got.body.message.id)};
   }
-  if(path==='/save'&&got.body.saved===true){const kept=find(server).doc.messages.threads[own]?.messages.find(one=>one.id===rest.message_id);if(kept?.file)kept.file.saved=true;}
+  if(path==='/save'&&got.status===200){const kept=find(server).doc.messages.threads[own]?.messages.find(one=>one.id===rest.message_id);if(kept){if(got.body.saved)kept.saved=kept.file?.media?'media':'chat';else delete kept.saved;}}
   readAt=0;readLetters();
   return got;
  }

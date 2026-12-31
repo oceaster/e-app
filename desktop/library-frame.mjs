@@ -9,7 +9,8 @@ export function createLibraryFrame({root,bridge}){
   if(!frame||event.source!==frame.contentWindow)return;
   const data=event.data;
   if(data?.type==='library:ready'){ready=true;tell({type:'library:show',page:shown,theme});return;}
-  if(data?.type==='library:page'){if(['media','messages'].includes(data.page)&&data.page!==shown)void bridge.view(data.page);return;}
+  if(data?.type==='library:page'){if(['media','messages','servers'].includes(data.page)&&data.page!==shown)void bridge.view(data.page);return;}
+  if(data?.type==='library:playing'){bridge.libraryPlaying?.(data.on===true);return;}
   if(data?.type!=='library:ask')return;
   let answer;
   try{answer=ACTIONS.includes(data.name)?await bridge.library(data.name,...(data.args||[])):{ok:false,error:'Unknown action.'};}
@@ -36,6 +37,8 @@ export function createLibraryFrame({root,bridge}){
    const now=JSON.stringify([(state.instances?.rows||[]).map(row=>[row.origin,row.displayName]),(state.servers?.rows||[]).map(row=>row.origin)]);
    if(now!==servers){servers=now;tell({type:'library:servers'});}
   },
+  /** The phone's Back button, while it is on screen. */
+  back:()=>tell({type:'library:back'}),
   /** A server's own window opens over it, or takes its place. */
   pause:()=>tell({type:'library:pause'}),
  };

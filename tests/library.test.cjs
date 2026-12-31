@@ -46,8 +46,8 @@ test('a person met on two servers is one conversation; a message goes to the ser
 test('what has expired on its server goes from the copy too, and one server is told of its own setting',async()=>{
  const {expire}=await load('collect'),day=86400,now=100*day*1000;
  const kept=expire({reader:'1',group:{id:'server-chat',last:letter(1,'old',98*day)},people:[{id:'dm:1:2',last:letter(3,'new',99.5*day)}],
-  threads:{'server-chat':{expiry:'1d',messages:[letter(1,'old',98*day)]},'dm:1:2':{messages:[letter(2,'old',98*day),letter(3,'new',99.5*day)]}}},now);
- assert.equal(kept.group.last,null);assert.deepEqual([kept.threads['server-chat'].messages.length,kept.threads['dm:1:2'].messages.map(one=>one.body)],[0,['new']]);
+  threads:{'server-chat':{expiry:'1d',messages:[letter(1,'old',98*day)]},'dm:1:2':{messages:[letter(2,'old',98*day),{...letter(4,'kept',98*day),saved:'chat'},letter(3,'new',99.5*day)]}}},now);
+ assert.equal(kept.group.last,null);assert.deepEqual([kept.threads['server-chat'].messages.length,kept.threads['dm:1:2'].messages.map(one=>one.body)],[0,['kept','new']]);
  const {library,calls}=await twoServers(async()=>({access:'full'}));
  await library.answer('/v1/browser/messages/expiry',{method:'POST',body:JSON.stringify({thread:'chat:https://a',expiry:'1w'})});
  const sent=calls.filter(([name,,where])=>name==='ask'&&where.endsWith('/expiry'));
@@ -99,7 +99,7 @@ test('without a keyring the conversations stay in memory, and signing out leaves
  const {library,home}=host();const one=doc('https://a','h1',['music/a.mp3'],{messages:{reader:'1',people:[],threads:{}}});
  await library.keep('https://a',one);assert.equal((await library.read('https://a')).messages.reader,'1');
  library.held.clear();const kept=await library.read('https://a');assert.equal(kept.messages,null);assert.equal(kept.media.objects.length,1);
- assert.equal(fs.statSync(library.file('https://a')).mode&0o777,0o600);
+ if(process.platform!=='win32')assert.equal(fs.statSync(library.file('https://a')).mode&0o777,0o600);
  await library.wipe();assert.equal(fs.existsSync(path.join(home,'library')),false);
 });
 test('the copied pages are whole, and name nobody',()=>{
