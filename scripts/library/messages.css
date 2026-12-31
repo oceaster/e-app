@@ -1,5 +1,6 @@
 html, body, #root { height: 100%; margin: 0; }
 body { background: var(--ec-bg); color: var(--ec-ink); font-family: var(--ec-font-body, system-ui, sans-serif); }
+button, input, select, textarea { font-family: inherit; }
 /* The app has no tabs. */
 a[target="_blank"][href^="/at/"] { display: none; }
 .app-messages { display: grid; grid-template-columns: minmax(230px, 290px) minmax(0, 1fr); height: 100%; }

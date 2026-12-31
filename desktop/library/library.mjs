@@ -17,7 +17,7 @@ window.addEventListener('message',event=>{
  if(data?.type==='library:reply'){const one=waiting.get(data.id);if(!one)return;waiting.delete(data.id);if(data.ok)one.done(data.value);else one.fail(Error(data.error||'It could not be done.'));}
  else if(data?.type==='library:show')show(data.page,data.theme);
  else if(data?.type==='library:pause'){const heard=$('media').contentDocument;for(const one of heard?.querySelectorAll('audio,video')||[])one.pause();}
- else if(data?.type==='library:waking')notice('Waking '+library.nameOf(data.server)+'…',60000);
+ else if(data?.type==='library:waking')wakes(data.server);
  else if(data?.type==='library:servers')void library.refresh();
  else if(data?.type==='library:back'&&!back())parent.postMessage({type:'library:page',page:'servers'},'*');
 });
@@ -61,6 +61,13 @@ async function askPin({name,timed,take}){
 }
 
 const library=createLibrary({call,askPin,notice});
+// Said for as long as it is so. Awake, its address follows by a moment; then ensure() has the last word.
+let wakingNow='';
+function wakes(server){
+ const was=wakingNow;wakingNow=server||'';
+ if(wakingNow)notice('Waking '+library.nameOf(wakingNow)+'…',600000);
+ else if(was)notice(library.opening(was)?'Connecting to '+library.nameOf(was)+'…':'',60000);
+}
 window.library=library;
 /** A link in a conversation: something in these libraries opens here, anything else in the browser. */
 window.follow=url=>{
@@ -114,6 +121,8 @@ function show(page,theme){
 function paintTheme(preference){
  const mode=preference==='light'||preference==='dark'?preference:matchMedia('(prefers-color-scheme: light)').matches?'light':'dark';
  for(const root of [document.documentElement,$('messages').contentDocument?.documentElement]){if(!root)continue;root.setAttribute('data-easter-theme',mode);root.dataset.theme=mode;root.style.colorScheme=mode;}
+ // The Harness's own colours, which Messages is made of, look for this mark on the page and its body.
+ const inside=$('messages').contentDocument;for(const one of [inside?.documentElement,inside?.body])one?.toggleAttribute('data-ds-dark-theme',mode==='dark');
 }
 const preferred=()=>{try{return localStorage.getItem('easter.settings.theme')||'system';}catch{return 'system';}};
 $('messages').addEventListener('load',()=>paintTheme(preferred()));

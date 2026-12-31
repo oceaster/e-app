@@ -2,7 +2,7 @@
 // THE APP'S OWN MEDIA AND MESSAGES, IN THE REAL APP, OVER THREE E-SERVERS (Owen, 2026-12-31).
 //   xvfb-run -a -s "-screen 0 1280x1000x24" npm run test:library      (EASTER_SHOTS=dir keeps pictures)
 const assert=require('node:assert/strict'),fs=require('node:fs'),http=require('node:http'),os=require('node:os'),path=require('node:path');
-const {app,BrowserWindow,dialog}=require('electron');
+const {app,BrowserWindow,dialog,nativeTheme}=require('electron');
 const {TOKEN,household}=require('./library-servers.cjs');
 const home=fs.mkdtempSync(path.join(os.tmpdir(),'library-')),shots=process.env.EASTER_SHOTS;
 app.setPath('appData',home);app.setPath('userData',path.join(home,'profile'));
@@ -15,11 +15,12 @@ let shot=async()=>{};
 (async()=>{
  const {home:house,cloud,open,all}=await household();
  const rows=all.map(one=>({id:one.id,displayName:one.name,origin:one.origin,domain:'127.0.0.1',role:'owner',rank:'owner',state:'active'}));
+ let wakes=0;
  const accounts=http.createServer((request,response)=>{
   const {pathname}=new URL(request.url,'http://x');let body={},status=200;
   if(pathname.endsWith('/password/login'))body={account:{id:1,username:'tester',displayName:'Tester',passwordRequired:false},session:{token:TOKEN,expiresAt:new Date(Date.now()+864e5).toISOString()}};
   else if(pathname==='/v2/accounts/instances')body={instances:rows};
-  else if(pathname.endsWith('/wake')){for(const one of all)if(pathname.includes('/'+one.id+'/'))one.asleep=false;body={state:'ready'};}
+  else if(pathname.endsWith('/wake')){for(const one of all)if(pathname.includes('/'+one.id+'/')&&++wakes>1)one.asleep=false;body={state:wakes>1?'ready':'starting'};}
   else if(pathname==='/v2/accounts/connections')body={connections:[]};else status=404;
   response.writeHead(status,{'Content-Type':'application/json'});response.end(JSON.stringify(body));
  });
@@ -88,6 +89,18 @@ let shot=async()=>{};
  await within('messages.html',"document.querySelector('[data-testid=ui-people-expiry-confirm]').click()");
  await until('Cloud’s setting',()=>cloud.expiry==='1w');assert.equal(house.expiry,'3m');
  await until('it on the page',()=>within('messages.html',"document.querySelector('[data-testid=ui-people-expiry] select').value==='1w'"));await shot('details');
+ // Every word is readable in both themes, whichever the device asks for (Owen, 2026-12-31).
+ const faint=()=>within('messages.html',`(()=>{
+  const paint=document.createElement('canvas').getContext('2d',{willReadFrequently:true});
+  const rgb=color=>{paint.clearRect(0,0,1,1);paint.fillStyle='#000';paint.fillStyle=color;paint.fillRect(0,0,1,1);const [r,g,b,a]=paint.getImageData(0,0,1,1).data;return {r,g,b,a};};
+  const light=({r,g,b})=>{const [x,y,z]=[r,g,b].map(v=>{v/=255;return v<=.03928?v/12.92:((v+.055)/1.055)**2.4;});return .2126*x+.7152*y+.0722*z;};
+  const under=el=>{for(;el;el=el.parentElement){const c=rgb(getComputedStyle(el).backgroundColor);if(c.a>250)return c;}return rgb(getComputedStyle(document.body).backgroundColor);};
+  return [...document.querySelectorAll('.app-messages *')].filter(el=>el.offsetParent&&!el.closest('[aria-disabled=true],:disabled')&&[...el.childNodes].some(n=>n.nodeType===3&&n.data.trim())).map(el=>{const a=light(rgb(getComputedStyle(el).color)),b=light(under(el));return [el.textContent.trim().slice(0,30),Math.round((Math.max(a,b)+.05)/(Math.min(a,b)+.05)*10)/10];}).filter(one=>one[1]<3);})()`);
+ for(const theme of ['dark','light']){
+  nativeTheme.themeSource=theme;await until(theme,()=>pad("document.documentElement.dataset.theme==='"+theme+"'"));await pause(400);
+  assert.deepEqual(await faint(),[],'words too faint in '+theme);await shot('details-'+theme);
+ }
+ nativeTheme.themeSource='system';
  await within('messages.html',"document.querySelector('.app-messages-chat header button:last-child').click()");
  await within('messages.html',"document.querySelector('[data-testid=\"ui-people-open-person:2\"]').click()");
  console.log('ok a chat’s own setting and Save go to its server alone');
@@ -134,8 +147,12 @@ let shot=async()=>{};
  // Asleep: woken when somebody chooses it.
  cloud.asleep=true;for(const one of all)one.lock();await pad("for(const one of library.servers())library.forget(one.server)");
  await shell("document.getElementById('media-open').click()");await start('Paper Boats');
+ const said=()=>pad("document.getElementById('notice').hidden?'':document.getElementById('notice').textContent");
+ await until('the wait in words',async()=>(await said())==='Waking Cloud…');
  await until('the sleeping server woken',()=>!cloud.asleep);
  await until('its song playing',()=>within('media.html',"[...document.querySelectorAll('audio')].some(a=>a.src.includes('Paper')&&a.currentTime>0)"));
+ // The words go with the wait, not a minute later (Owen, 2026-12-31).
+ assert.equal(await said(),'');
  console.log('ok a sleeping server is woken for something chosen');
 
  // Narrow, as a phone or a small window has it.

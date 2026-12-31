@@ -48,7 +48,7 @@ export function createLibrary({call,askPin,notice=()=>{},now=Date.now}){
   if(!opening.has(mark))opening.set(mark,(async()=>{
    try{
     const found=settle(server,await call('open',server,null,{wake:chosen,full}));
-    if(enough(server,full))return 'open';
+    if(enough(server,full)){notice('');return 'open';}
     if(found==='pin'||found==='media'){
      const turn=pads.then(()=>enough(server,full)?'open':askPin({name:nameOf(server),timed,take:async pin=>{
       const answer=await call('open',server,pin,{full});
@@ -237,6 +237,7 @@ export function createLibrary({call,askPin,notice=()=>{},now=Date.now}){
   refresh:async()=>{take(await call('servers'));changed('content');},
   servers:()=>servers.map(one=>({server:one.server,name:one.name,asleep:one.asleep===true,live:live(one.server),at:one.doc?.at||0,media:(one.doc?.media?.objects||[]).length})),
   live:everyLive,
+  opening:server=>opening.has(server)||opening.has(server+'+'),
   /** Whether this person is an owner or admin wherever the conversation is. The server decides again. */
   manages:thread=>{const at=chats.places(docs(),thread);return at.length>0&&at.every(one=>find(one.server).manages===true);},
   forget:server=>{access.delete(server);changed('access');},

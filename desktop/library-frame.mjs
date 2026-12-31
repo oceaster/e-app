@@ -33,7 +33,7 @@ export function createLibraryFrame({root,bridge}){
     frame.allow='autoplay; fullscreen; microphone; picture-in-picture; clipboard-write';frame.src=bridge.libraryPage;root.replaceChildren(frame);
    }
    if(page!==shown||state.theme!==theme){shown=page;theme=state.theme||'';tell({type:'library:show',page,theme});}
-   if((state.waking||'')!==waking){waking=state.waking||'';if(waking)tell({type:'library:waking',server:waking});}
+   if((state.waking||'')!==waking){waking=state.waking||'';tell({type:'library:waking',server:waking});}
    const now=JSON.stringify([(state.instances?.rows||[]).map(row=>[row.origin,row.displayName]),(state.servers?.rows||[]).map(row=>row.origin)]);
    if(now!==servers){servers=now;tell({type:'library:servers'});}
   },

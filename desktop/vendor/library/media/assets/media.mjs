@@ -9,6 +9,7 @@ import {createSubtitles} from './subtitles.mjs';
 import {createSounds} from './sounds.mjs';
 import {createChoices} from './choices.mjs';
 import {createShare} from './share.mjs';
+import {createSearch} from './search.mjs';
 
 const $=id=>document.getElementById(id);
 const libraries=[...document.querySelectorAll('[data-library]')];
@@ -1067,6 +1068,7 @@ function quitSession(shown){
   syncMusicPlayer();
 }
 const share=createShare({send,node});
+createSearch({api,node});  // its button and dialog are in the page (api/media_app.py)
 /** The Share panel for one item: its own address on this server, its name and its picture. */
 function shareItem(object){
   const library=libraryOf(object),music=library==='music',film=library==='movies'&&films.about(object);
