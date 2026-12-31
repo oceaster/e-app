@@ -55,7 +55,7 @@ test('a chooser that closes without connecting brings the connection back', () =
 test('the chooser wins over a connection for focus, and the door puts the other away', () => {
   const show = body('show');
   assert.match(show, /setup\.isVisible\(\)\?setup:null/, 'a visible chooser is the window to raise');
-  assert.match(show, /const raised=chooser\|\|win\|\|setup;\s*if\(raised\)showWindow\(raised\);else void openServers\(\);/, 'the chooser is preferred, then the connection; a node left in the tray gets the list');
+  assert.match(show, /const raised=chooser\|\|win\|\|setup;\s*startHidden=false;resumeShow=null;\s*if\(raised\)showWindow\(raised\);else void openServers\(\);/, 'the chooser is preferred, then the connection; a node left in the tray gets the list');
 });
 
 test('only the chooser loads the launcher document: the connected window is the chrome', () => {

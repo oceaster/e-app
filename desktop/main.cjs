@@ -105,7 +105,10 @@ const boot=(phase,extra='')=>console.log('[e-app] boot t='+(Date.now()-bootAt)+'
 boot('process', 'pid='+process.pid);
 app.once('ready', ()=>boot('ready'));
 
-let resumeShow=null,resumeWorkspace=null,activity=Date.now(),downloads=0,requests=new Set(),failures=0,captureGranted=false,restartOnClosed=false,pendingServer=null,restartingHidden=false;
+let resumeShow=null,resumeWorkspace=null,activity=Date.now(),downloads=0,requests=new Set(),failures=0,captureGranted=false,restartOnClosed=false,restartingHidden=false,switching=false;
+// An update that was installed in the tray starts there again. That is for the first window only: a server somebody
+// chooses is always shown (Owen, 2026-12-31: "making it appear as though the application crashed or just vanished").
+let startHidden=process.argv.includes('--hidden-to-tray');
 //: The PIN-cookie listener that attaches the connected window to the instance's shell (one per connection).
 let shellCookieListener=null;
 let state={phase:'auth',version:VERSION,server:'',accountBusy:true,view:'servers',servers:{state:'idle',rows:[],error:'',limit:0,fallback:''},
@@ -179,6 +182,7 @@ function show(){
  // beside a visible chooser is the same double bar from the other direction.
  const chooser=setup&&!setup.isDestroyed()&&setup.isVisible()?setup:null;
  const raised=chooser||win||setup;
+ startHidden=false;resumeShow=null;
  if(raised)showWindow(raised);else void openServers();
 }
 /** THE DEVICE-INSTANCE PERMISSION RELATIONSHIP IS PERSISTENT. Owen, 2026-11-06: "the
@@ -664,23 +668,54 @@ function reloadAsleepFrames(window,lost){
  if(lost.has('main'))return void window.loadURL(config.server.replace(/\/+$/,'')+'/').catch(()=>{});
  for(const frame of window.webContents.mainFrame.framesInSubtree)if(lost.has(frame.url))frame.reload();
 }
-async function connectTo(value){
+/** The window somebody is looking at, for a question to belong to. */
+function onScreen(){return [setup,win].find(window=>window&&!window.isDestroyed()&&window.isVisible());}
+/** Whether leaving the open server would lose something: a transfer, a shared screen, or a page that says so. */
+async function unfinished(window){
+ if(downloads||captureGranted)return true;
+ const code="(()=>{const e=new Event('beforeunload',{cancelable:true});window.dispatchEvent(e);return e.defaultPrevented;})()";
+ const asked=window.webContents.mainFrame.framesInSubtree.map(frame=>frame.executeJavaScript(code).catch(()=>false));
+ return (await Promise.race([Promise.all(asked),new Promise(done=>setTimeout(()=>done([]),2000))])).includes(true);
+}
+/** End the open server's connection and window. The app goes on: the list, or the next server, is shown after it. */
+function leaveServer(){
+ dexter?.leave();
+ const current=win;
+ if(current){stopFeed('left this e-server');if(!current.isDestroyed())current.destroy();}
+ win=null;windowAccount=null;activeSession=null;chooserHides=null;requests.clear();captureGranted=false;
+}
+/** The open server again, from its own front door. The list stays until the page is there, so that something is always
+ *  on screen; a page that takes over from this one while it loads is no failure. */
+async function reenter(){
+ const current=win;
+ await forgetPin();
+ try{await loadServerPage(current,config.server.replace(/\/+$/,'')+'/?entry='+Date.now());}
+ catch{return false;} // did-fail-load has said why, on the list
+ if(win===current)showWindow(current);
+ return true;
+}
+async function connectTo(value,{chosen=false}={}){
  const origin=serverOrigin(value,{development});
+ if(chosen){startHidden=false;resumeShow=null;resumeWorkspace=null;}
  if(!await wakeServer(origin))return {ok:false,cancelled:true};
  const row=(state.servers.rows||[]).find(item=>item.origin===origin);
  // CHOOSING A SERVER IS A NEW ENTRY, NOT A WINDOW TO UNHIDE. A remembered PIN session used to
  // make this branch show the cached dashboard: measured 2026-11-12, the window had a valid
  // session and no PIN was asked. Forget it and reload through the server's gate.
- if(win&&origin===config.server){dexter?.leave();closeChooser();await forgetPin();await win.loadURL(origin.replace(/\/+$/,'')+'/?entry='+Date.now());showWindow(win);return {ok:true,same:true,reentered:true};}
- if(win){
-  const choice=await dialog.showMessageBox(win,{buttons:['Cancel','Switch server'],defaultId:0,cancelId:0,message:'Switch your e-server connection?',detail:'Finish transfers and save your work first.'});
+ if(win&&origin===config.server){dexter?.leave();return {ok:await reenter(),same:true,reentered:true};}
+ // ANOTHER SERVER OPENS IN THIS RUN OF THE APP. It used to restart the app, which then opened the list again and left
+ // the person to choose a second time (Owen, 2026-12-31).
+ if(win&&await unfinished(win)){
+  const choice=await dialog.showMessageBox(onScreen(),{type:'warning',buttons:['Stay','Switch server'],defaultId:0,cancelId:0,message:'Switch your e-server connection?',detail:'The open e-server has unsaved work or an active transfer.'});
   if(choice.response!==1)return {ok:false,cancelled:true};
-  pendingServer=origin;quitting=true;restartOnClosed=true;win.close();
- }else{
+ }
+ switching=true;
+ try{
+  if(win)leaveServer();
   config.server=origin;await save();
   if(row)void connectionsClient().touch(row.id).catch(()=>{});
   await connect();
- }
+ }finally{switching=false;}
  return {ok:true};
 }
 async function afterCompany(){
@@ -1180,6 +1215,7 @@ function setupWindow(){
  setup.setMenu(null);setup.setMenuBarVisibility(false);
  // A show from anywhere else - a tray press, an OS restore, a path added later - obeys the same rule.
  setup.on('show',()=>onlyOneVisible(setup));
+ onlyOneVisible(setup); // it is born visible, and says 'show' to nobody
  setup.loadFile(shellFile);setup.webContents.setWindowOpenHandler(()=>({action:'deny'}));
  // EVERY DOCUMENT GETS THE CURRENT STATE ONCE IT HAS LOADED.
  // `publish()` is a broadcast into a window that may not be listening yet, and this window is
@@ -1224,7 +1260,7 @@ async function connect(){
  // A server switch ends the old connection's engine before anything else happens: a llama-server
  // started under the previous origin is no longer this window's, and its VRAM is not ours to hold.
  if(!company?.authorized()){accountChanged();return;}
- if(win){if(windowAccount===company.key()){closeChooser();await forgetPin();await win.loadURL(config.server.replace(/\/+$/,'')+'/?entry='+Date.now());showWindow(win);return;}const previous=win;win=null;previous.destroy();}
+ if(win){if(windowAccount===company.key()){await reenter();return;}const previous=win;win=null;previous.destroy();}
  if(!config.server){publish({phase:'setup',title:'Your e-server.',error:''});setupWindow();return;}
  const remembered=persistent();
  const partition=(remembered?'persist:':'')+'server-'+crypto.createHash('sha256').update(config.server+'\0'+company.key()).digest('hex').slice(0,24);
@@ -1332,6 +1368,7 @@ async function connect(){
    answer(result.response<sources.length?{video:sources[result.response]}:{});
   }catch{answer({});}
  },{useSystemPicker:true});
+ activeSession.removeAllListeners('will-download'); // the same server can be opened again in this run
  activeSession.on('will-download',(event,item)=>{
   downloads++;item.once('done',()=>{downloads=Math.max(0,downloads-1);});
   item.setSaveDialogOptions({title:'Save from Media',defaultPath:path.join(app.getPath('downloads'),path.basename(item.getFilename()))});
@@ -1374,9 +1411,10 @@ async function connect(){
  current.webContents.on('did-fail-load',(_,code,message,url,mainFrame)=>{if(mainFrame&&code!==-3){publish({phase:'offline',...connectionFailure(code,config.server),error:message});setupWindow();current.hide();}});
  current.webContents.on('render-process-gone',()=>{if(win===current)dexter?.leave();stopFeed('the renderer went away');publish({phase:'offline',title:'Your e-server view stopped',message:'Reconnect to restore the server view.',error:''});setupWindow();current.hide();});
  current.once('closed',()=>{if(win===current)dexter?.leave();});
- current.once('ready-to-show',()=>{boot('ready-to-show');if(!company.authorized()){current.hide();return;}closeChooser();
+ current.once('ready-to-show',()=>{boot('ready-to-show');if(!company.authorized()||win!==current)return;
   const shown=resumeShow;resumeShow=null;
-  if(process.argv.includes('--hidden-to-tray')||shown==='hidden')return;
+  const hidden=startHidden;startHidden=false;
+  if(hidden||shown==='hidden')return;
   if(shown==='minimized'||shown==='behind'){onlyOneVisible(current);current.showInactive();if(shown==='minimized')current.minimize();
    if(resumeWorkspace)void i3Move(current,resumeWorkspace);resumeWorkspace=null;return;}
   showWindow(current);});
@@ -1446,17 +1484,11 @@ async function connect(){
   if(navigationOrigin&&navigationOrigin===config.server)return;   // our own page reloading: the feed survives
   stopFeed('the window navigated to '+(String(navigationURL||'something else')));
  });
- current.on('closed',()=>{if(win===current)stopFeed('the window closed');if(win===current)win=null;if(restartOnClosed){void (async()=>{if(pendingServer){
-  config.server=pendingServer;
-  // THE RELAUNCH OPENS THE INSTANCE MENU TOO, never the server it just switched from: the menu
-  // is the first screen of every signed-in boot (Owen, 2026-11-09), and the account's own list
-  // already offers the server it chose. So auto join sits this one launch out.
-  config.skipAutoJoin=true;
-  }await save();restart();})().catch(error=>explain('Could not restart e-server',error));}});
+ current.on('closed',()=>{if(win===current)stopFeed('the window closed');if(win===current)win=null;if(restartOnClosed){void (async()=>{await save();restart();})().catch(error=>explain('Could not restart e-server',error));}});
  current.on('resize',()=>{if(!current.isMaximized()&&!current.isMinimized()){config.bounds=current.getBounds();void save();}});
  current.webContents.on('will-prevent-unload',async event=>{
   const result=await dialog.showMessageBox(current,{type:'warning',buttons:['Stay','Leave'],defaultId:0,cancelId:0,message:'This page has unsaved work or an active transfer. Leave anyway?'});
-  if(result.response===1)event.preventDefault();else{quitting=false;restartOnClosed=false;pendingServer=null;}
+  if(result.response===1)event.preventDefault();else{quitting=false;restartOnClosed=false;}
  });
  if(!remembered&&!fixture)current.webContents.once('did-finish-load',()=>dialog.showMessageBox(current,{message:'A secure keyring is unavailable.',detail:'Your sign-in will last for this app session only. Enable your operating system keyring to remember it.',buttons:['OK']}));
  // FIRST DOCUMENT: the shell when this window already holds the PIN session, the server's gate when
@@ -1556,12 +1588,26 @@ let soonTimer=null;
 function updateSoon(delay=0){clearTimeout(soonTimer);soonTimer=setTimeout(async()=>{try{await checkUpdate();await applyStaged(false);}catch{}},delay);soonTimer.unref?.();}
 let leftTimer=null;
 function applyWhenLeft(){clearTimeout(leftTimer);leftTimer=setTimeout(()=>void applyStaged(false).catch(()=>{}),61000);leftTimer.unref?.();}
-async function receiveLink(value,originOnly=false){try{const origin=originOnly?serverOrigin(value,{development}):connectionLink(value);await app.whenReady();if(!company?.authorized()){pendingLink=origin;setupWindow();return;}
- // A link is a server someone chose, so it becomes a row: the account's list stays the one place
- // this app knows e-servers from, and a link-only server would otherwise be invisible in it.
- // Best effort and bounded - the link's own job is to connect, not to write a list.
- if(!(state.servers.rows||[]).some(row=>row.origin===origin)){await connectionsClient().add({origin}).catch(()=>{});}
- if(origin===config.server){await connect();return;}if(config.server){const choice=await dialog.showMessageBox(win||undefined,{buttons:['Cancel','Connect'],defaultId:0,cancelId:0,message:'Connect e-server to this server?',detail:origin});if(choice.response!==1)return;}if(win){pendingServer=origin;quitting=true;restartOnClosed=true;win.close();}else{config.server=origin;await save();if(ready)await connect();}}catch(error){dialog.showErrorBox('Invalid e-server connection',error.message);}}
+/** A link to a server, from a page or from the sign-in it waited for. True when that server is open. */
+async function receiveLink(value,originOnly=false){
+ try{
+  const origin=originOnly?serverOrigin(value,{development}):connectionLink(value,{development});
+  await app.whenReady();
+  if(!company?.authorized()){pendingLink=origin;setupWindow();return false;}
+  const own=()=>(state.instances.rows||[]).some(row=>row.origin===origin);
+  if(!own())await refreshInstances();
+  if(!own()){
+   // ANY PAGE CAN SEND A LINK, so a server that is not this account's own is only opened when the person says so.
+   const choice=await dialog.showMessageBox(onScreen(),{buttons:['Cancel','Connect'],defaultId:0,cancelId:0,message:'Connect e-server to this server?',detail:origin});
+   if(choice.response!==1)return false;
+   // It becomes a row: the account's list stays the one place this app knows e-servers from. Best effort.
+   if(!(state.servers.rows||[]).some(row=>row.origin===origin))await connectionsClient().add({origin}).catch(()=>{});
+  }
+  // The list is on screen while the server wakes and loads; its window takes over when it is there.
+  publish({phase:'setup',view:'servers',title:'Your e-servers.',message:'Choose an e-server to connect to. Or create your own.',error:''});setupWindow();
+  return (await connectTo(origin,{chosen:true})).ok===true;
+ }catch(error){dialog.showErrorBox('Could not open that e-server',error.message);return false;}
+}
 // THE TRAY MENU IS FOUR ITEMS, BY THE OWNER'S OWN LIST. Owen, 2026-11-07:
 //   "e-app system tray icon right click drop down menu options should only be: Open / Change
 //    server / --- / Sign out / Quit"
@@ -1631,7 +1677,7 @@ async function start(){
 
  // Choosing an e-server, from the list or from anywhere else. One path, so the switch
  // confirmation, the PIN session partition and the restart-on-switch cannot drift apart.
- ipcMain.handle('client:connect',(event,value)=>{local(event);company.require();return connectTo(value);});
+ ipcMain.handle('client:connect',(event,value)=>{local(event);company.require();return connectTo(value,{chosen:true});});
 // THE PIN GATE'S WAY BACK. The server's own unlock screen is the only view with no navigation
 // control; without this a person who does not know the PIN is trapped. The request is accepted
 // from the server's frame only (serverFrame), closes that window's connection, and reopens the
@@ -1639,11 +1685,8 @@ async function start(){
 // asks for the PIN again exactly as before.
 ipcMain.handle('client:back-to-servers',async event=>{
  serverFrame(event);
- dexter?.leave();
- const current=win;
- win=null;windowAccount=null;activeSession=null;
- if(current&&!current.isDestroyed())current.destroy();
- await openServers();
+ switching=true;
+ try{leaveServer();await openServers();}finally{switching=false;}
  return {ok:true};
 });
  ipcMain.handle('client:view',(event,value)=>{
@@ -1981,16 +2024,18 @@ ipcMain.handle('client:back-to-servers',async event=>{
  boot('local-ai-recovered');
  resumeNodes();
  ready=true;const link=process.argv.find(v=>v.startsWith('e-server:'));
- if(link){await receiveLink(link);if(!config.server)return;}
  const resume=config.resumeAfterUpdate;
  if(resume){delete config.resumeAfterUpdate;await save();}
+ const wakes=()=>{for(const wake of ['resume','unlock-screen'])powerMonitor.on(wake,()=>updateSoon(15000));};
+ // OPENED BY A LINK: that server is the first screen, not the list over it.
+ if(link&&await receiveLink(link)){boot('opened-by-link');schedule();wakes();return;}
  const resuming=!link&&!!resume&&Date.now()-resume.at<10*60000&&company?.authorized()&&company.key()===resume.account;
  if(resuming){
   // Just updated: no update window and no server list. Back to the server, as the window was.
   boot('resume-after-update');resumeShow=resume.shown;resumeWorkspace=typeof resume.workspace==='string'?resume.workspace:null;
   await Promise.all([refreshServers(),refreshInstances()]).catch(()=>{});
   const back=await connectTo(resume.server).catch(()=>({ok:false}));
-  if(back.ok){schedule();for(const wake of ['resume','unlock-screen'])powerMonitor.on(wake,()=>updateSoon(15000));return;}
+  if(back.ok){schedule();wakes();return;}
   resumeShow=null;
  }
  boot('update-check-start');
@@ -2004,17 +2049,15 @@ ipcMain.handle('client:back-to-servers',async event=>{
  if(config.openOnStart){delete config.openOnStart;await save();}
  // AUTO JOIN IS THE ONE EXCEPTION, and it is the person's own switch (Owen, 2026-12-11). Only this
  // launch path asks: a sign-in, Server List and Change server all still open the list.
- const skipAutoJoin=!!link||!!pendingLink||config.skipAutoJoin===true;
- if(config.skipAutoJoin){delete config.skipAutoJoin;await save();}
+ const skipAutoJoin=!!link||!!pendingLink;
  if(skipAutoJoin||!await autoJoin()){
   if(company?.authorized())await afterCompany();else await connect();
  }
  boot('first-window-requested');
- schedule();
- for(const wake of ['resume','unlock-screen'])powerMonitor.on(wake,()=>updateSoon(15000));
+ schedule();wakes();
 }
 app.on('before-quit',()=>{quitting=true;clearTimeout(pollTimer);instancePoller.stop();auth?.abort();company?.cancel();
  // the camera window is `show:false` and would otherwise keep the app's window count above zero
  try{if(captureWindow&&!captureWindow.isDestroyed())captureWindow.destroy();}catch{}
  captureWindow=null;captureReady=null;stopFeed('the app is quitting');});
-app.on('window-all-closed',()=>{if(!restartOnClosed&&(!tray||quitting))app.quit();});
+app.on('window-all-closed',()=>{if(!restartOnClosed&&!switching&&(!tray||quitting))app.quit();});

@@ -14,7 +14,7 @@ function serverOrigin(value,{development=false}={}){
  return url.origin;
 }
 function externalURL(value){const url=new URL(value);if(url.protocol!=='https:'||url.username||url.password)throw Error('Only HTTPS links can open in your browser.');return url.href;}
-function connectionLink(value){const url=new URL(value);if(url.protocol!=='e-server:'||url.hostname!=='connect')throw Error('Invalid e-server connection link.');return serverOrigin(url.searchParams.get('server'));}
+function connectionLink(value,options){const url=new URL(value);if(url.protocol!=='e-server:'||url.hostname!=='connect')throw Error('Invalid e-server connection link.');return serverOrigin(url.searchParams.get('server'),options);}
 function trusted(event,origin){return event.senderFrame===event.sender.mainFrame&&new URL(event.senderFrame.url).origin===origin;}
 function localFrame(event){return event.senderFrame===event.sender.mainFrame&&event.senderFrame.url.startsWith('file://');}
 function voiceFrame(value, origin, development = false) {
