@@ -58,102 +58,13 @@ body.server-workspace > .account-main {
  width: auto;
  max-width: 100%;
 }
-.client-servers .server-list {
- display: grid;
- grid-template-columns: repeat(auto-fill, minmax(min(100%, 400px), 1fr));
- gap: 16px;
- align-items: stretch;
- list-style: none;
- margin: 0;
- padding: 0;
-}
-.server-row {
- display: flex;
- flex-direction: column;
- min-width: 0;
- border: 1px solid var(--ec-line);
- border-radius: 16px;
- background: var(--ec-panel);
-}
-.server-row:focus-within { border-color: var(--ec-accent-action); }
-.server-info {
- flex: 1;
- display: flex;
- flex-direction: column;
- align-items: flex-start;
- gap: 6px;
- min-width: 0;
- padding: 20px;
-}
-.client-servers .server-row .server-connect {
- min-height: 44px;
- margin: 10px 20px 20px;
- padding: 10px 16px;
- border: 1px solid var(--ec-accent-action);
- border-radius: 10px;
- background: var(--ec-accent-wash);
- color: var(--ec-accent-action);
- font: inherit;
- font-weight: 650;
- cursor: pointer;
-}
-.client-servers .server-row .server-connect:hover:not(:disabled) { background: var(--ec-panel-soft); }
-.client-servers .server-row .server-connect:disabled { cursor: default; opacity: 1; color: var(--ec-muted-panel); border-color: var(--ec-line); background: transparent; }
-/* No row of actions above it (a server nobody here owns or can leave): its own padding is enough. */
-.client-servers .server-row .server-info + .server-connect { margin-top: 0; }
-/* What is about to be lost, and the way to keep it, are the two things to see on this card. */
-.server-billing[data-going] { color: var(--ec-danger); font-weight: 600; }
-.client-servers .server-actions .server-undo { color: var(--ec-ink); font-weight: 700; border: 1px solid var(--ec-accent-action); }
-.server-name { font-size: 19px; font-weight: 650; line-height: 1.25; }
-.server-name,.server-origin,.server-billing { overflow-wrap: anywhere; }
-.server-origin,.server-billing { color: var(--ec-muted-panel); font-size: 13px; }
-.server-role {
- padding: 2px 8px;
- margin-top: 3px;
- border: 1px solid var(--ec-control-line);
- border-radius: 99px;
- font-size: 11px;
- font-weight: 600;
-}
-.server-badges { display:flex; gap:6px; flex-wrap:wrap; }
-.server-tier { color:var(--ec-accent-action); background:var(--ec-accent-wash); }
-.server-tier[data-internal] { background:#432f71; color:#f5eaff; border-color:#8665bd; }
-.server-owner { font-size:14px; overflow-wrap:anywhere; margin:4px 0; }
 .nodes-summary { margin: 0 0 16px; color: var(--ec-muted); overflow-wrap: anywhere; }
 .node-state[data-state="connected"] { color: var(--ec-accent-action); background: var(--ec-accent-wash); }
 .node-facts { display: grid; grid-template-columns: auto minmax(0,1fr); gap: 6px 16px; width: 100%; margin: 8px 0 0; font-size: 13px; }
 .node-facts dt { color: var(--ec-muted-panel); }
 .node-facts dd { margin: 0; text-align: end; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
 .node-ask { flex: 1 1 100%; padding: 8px 10px 2px; font-size: 13px; }
-.server-meter { display:flex; flex-wrap:wrap; gap:5px; justify-content:space-between; width:100%; font-size:13px; margin-top:6px; }
-.server-meter-value { font-variant-numeric:tabular-nums; }
-.server-meter progress { appearance:none; display:block; width:100%; height:6px; border:0; border-radius:3px; overflow:hidden; background:var(--ec-line); }
-.server-meter progress::-webkit-progress-bar { background:var(--ec-line); }
-.server-meter progress::-webkit-progress-value { background:var(--ec-accent-action); }
-.server-actions {
- display: flex;
- flex-wrap: wrap;
- padding: 2px 10px;
- border-top: 1px solid var(--ec-line);
-}
-.client-servers .server-actions button {
- min-height: 42px;
- padding: 6px 10px;
- border: 0;
- border-radius: 8px;
- background: transparent;
- color: var(--ec-muted-panel);
- font: inherit;
- font-size: 13px;
- cursor: pointer;
-}
 .client-servers :is(.client-actions, .server-actions) button:disabled { opacity: .5; cursor: not-allowed; }
-.client-servers .server-actions button:disabled:hover { background: transparent; }
-.client-servers .server-actions button:hover { background: var(--ec-panel-soft); color: var(--ec-ink); }
-.client-servers .server-actions :is(.server-delete,.server-remove,.server-leave):hover {
- color: var(--ec-danger);
- background: var(--ec-danger-bg);
-}
 .client-servers :is(button,input):focus-visible {
  outline: 2px solid var(--ec-accent-action);
  outline-offset: 2px;
@@ -258,34 +169,11 @@ body.server-workspace > .account-main {
 /* The e-server list ends at its last server: no footer on any platform. */
 .server-workspace:has(#servers:not([hidden])) .account-footer { display: none; }
 
-/* My Servers: the heading with its two buttons, as on the website. */
-#servers .workspace-intro { align-items: center; }
-#servers .workspace-description:empty { display: none; }
-.servers-tools { flex: none; display: flex; gap: 8px; }
-.client-servers .servers-tools button { display: grid; place-items: center; width: 44px; height: 44px; min-height: 44px; margin: 0; padding: 0; border: 1px solid var(--ec-control-line); border-radius: 9px; background: transparent; color: var(--ec-ink); cursor: pointer; }
-.client-servers .servers-tools button:hover:not(:disabled) { border-color: currentColor; }
-.client-servers .servers-tools button:disabled { opacity: .5; cursor: not-allowed; }
-.servers-tools svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
-@media (prefers-reduced-motion: no-preference) { .servers-tools [aria-busy=true] svg { animation: servers-turn .8s linear infinite; } @keyframes servers-turn { to { transform: rotate(1turn); } } }
-.server-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; width: 100%; }
-.server-top .marks { flex: none; display: flex; align-items: center; gap: 10px; height: 24px; }
-.server-top .flag { width: 30px; height: 20px; border-radius: 2px; overflow: hidden; box-shadow: 0 0 0 1px #0004; }
-.server-top .rank { width: 64px; height: 48px; margin: -6px -16px -6px -8px; filter: drop-shadow(0 1px 1px #0006); }
-.server-top .marks svg { display: block; width: 100%; height: 100%; }
-#server-list:empty { display: none; }
-#servers .servers-line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 20px; }
-#servers .servers-line p { margin: 0; }
-#servers .servers-line p:empty { display: none; }
 #servers .servers-startup { display: inline-flex; align-items: center; gap: 8px; min-width: 0; max-width: 100%; margin: 0; color: var(--ec-muted); font-size: 14px; font-weight: 400; white-space: nowrap; }
 #servers .servers-startup select { flex: 0 1 auto; width: auto; min-width: 0; max-width: 220px; min-height: 36px; margin: 0; padding: 4px 8px; border: 1px solid var(--ec-line); border-radius: 8px; background: var(--ec-panel-soft); color: var(--ec-ink); font: inherit; text-overflow: ellipsis; cursor: pointer; }
 #servers .servers-startup select:disabled { opacity: .5; cursor: not-allowed; }
-/* The heading keeps the buttons; this row has the whole width below them, one thing at each end. */
-#servers .workspace-intro { flex-wrap: wrap; gap: 8px 16px; }
-#servers .workspace-intro > div:first-child { display: contents; }
-#servers .workspace-intro h1 { flex: 1; min-width: 0; }
-#servers .servers-line { order: 1; width: 100%; justify-content: space-between; }
 @media (max-width: 480px) { #servers .servers-startup { width: 100%; justify-content: space-between; } }
-#server-list:not(:empty) + #server-rack:not(:empty) { margin-top: 16px; }
+#server-list:not(:empty) ~ #server-rack:not(:empty) { margin-top: 16px; }
 #server-rack .server-connect { padding-inline: 22px; border-color: var(--ec-accent-action); background: var(--ec-accent-wash); color: var(--ec-accent-action); font-weight: 650; }
 #server-rack .server-connect:hover:not(:disabled) { background: var(--ec-panel-soft); }
 #server-rack .server-connect:disabled { opacity: 1; cursor: default; color: var(--ec-muted-panel); border-color: var(--ec-line); background: transparent; }
@@ -304,39 +192,6 @@ body.server-workspace > .account-main {
  .checkout .ad { padding-bottom: 16px; }
  .client-servers .checkout-pay > button { width: 100%; }
 }
-
-/* THE SERVERS AS CARDS TO SWIPE THROUGH (carousel.mjs; Owen, 2026-12-31). Its cards are a phone's size. */
-.client-servers .server-list.carousel {
- grid-template-columns: minmax(0,1fr);
- gap: 0;
- padding: 10px 0 18px;
- overflow: clip;
- touch-action: pan-y;
- user-select: none;
- cursor: grab;
- -webkit-mask: linear-gradient(90deg,transparent,#000 9%,#000 91%,transparent);
- mask: linear-gradient(90deg,transparent,#000 9%,#000 91%,transparent);
-}
-.client-servers .server-list.carousel[data-wide="false"] { -webkit-mask: none; mask: none; }
-.server-list.carousel[data-held] { cursor: grabbing; }
-.carousel > .server-row { grid-area: 1 / 1; justify-self: center; width: var(--card,300px); min-height: 400px; border-radius: 22px; will-change: transform; cursor: default; }
-.carousel > .server-row[aria-current] { border-color: color-mix(in srgb,var(--ec-accent-action) 60%,var(--ec-line)); box-shadow: 0 14px 34px -18px var(--ec-shadow-color,#0008); }
-.carousel .server-info { align-items: center; padding: 30px 20px 18px; text-align: center; }
-.carousel .server-top { flex-direction: column-reverse; align-items: center; gap: 16px; width: 100%; }
-.carousel .server-name { font-size: 22px; user-select: text; }
-.carousel .server-badges { justify-content: center; }
-.client-servers .carousel .server-actions { justify-content: center; padding: 6px 8px; }
-.carousel-bar { display: flex; align-items: center; justify-content: center; gap: 14px; min-height: 44px; }
-.carousel-bar[hidden] { display: none; }
-.carousel-bar button { display: grid; place-items: center; width: 44px; height: 44px; margin: 0; padding: 0; min-height: 0; border: 0; border-radius: 50%; background: none; color: var(--ec-muted); cursor: pointer; }
-.carousel-bar button:hover { background: var(--ec-accent-wash); color: var(--ec-ink); }
-.carousel-bar svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-.carousel-bar span { display: flex; align-items: center; color: var(--ec-muted); font-size: 13px; font-variant-numeric: tabular-nums; }
-.carousel-bar i { padding: 8px 4px; cursor: pointer; }
-.carousel-bar i::before { display: block; width: 7px; height: 7px; border-radius: 4px; background: var(--ec-control-line); content: ''; transition: width .25s ease, background .25s ease; }
-.carousel-bar i[data-on]::before { width: 20px; background: var(--ec-accent-action); }
-.carousel-said { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); }
-@media (prefers-reduced-motion: reduce) { .carousel-bar i::before { transition: none; } }
 
 /* DEXNET, as a mark of its own: this desktop in the middle of the others (Owen, 2026-12-31). */
 .workspace-intro h1.dexnet { display: flex; align-items: center; gap: 12px; }

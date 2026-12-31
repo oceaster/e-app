@@ -8,10 +8,12 @@ if(at<0||!process.argv[at+1])throw Error('Usage: node scripts/sync-servers.cjs -
 const from=path.join(process.argv[at+1],'site/account/servers'),to=path.resolve(__dirname,'../desktop/vendor/servers');
 fs.mkdirSync(to,{recursive:true});
 const files={};
-for(const name of ['badges.mjs','card.mjs','coupon.mjs','rack.mjs','shop.mjs','zones.mjs'])files[name]=fs.readFileSync(path.join(from,name),'utf8');
+for(const name of ['badges.mjs','card.mjs','carousel.mjs','coupon.mjs','rack.mjs','shop.mjs','zones.mjs'])files[name]=fs.readFileSync(path.join(from,name),'utf8');
 // One sheet, for the four places these are drawn here, without the rules for the website's own page.
 files['servers.css']=['portal.css','rack.css','shop.css'].map(name=>fs.readFileSync(path.join(from,name),'utf8')).join('')
- .replace(/\/\* page:[\s\S]*?\/\* end page \*\/\n/g,'').replaceAll('#server-account',':is(#server-rack,#server-shop,#checkout-card,#checkout-coupon)');
+ .replace(/\/\* page:[\s\S]*?\/\* end page \*\/\n/g,'').replaceAll('#server-account',':is(#server-rack,#server-shop,#checkout-card,#checkout-coupon)')
+ // The page's heading and its cards are the workspace's own elements.
+ +fs.readFileSync(path.join(from,'cards.css'),'utf8').replaceAll('#server-account','.client-servers');
 const hash=text=>crypto.createHash('sha256').update(text).digest('hex');
 for(const [name,text] of Object.entries(files))fs.writeFileSync(path.join(to,name),text);
 fs.writeFileSync(path.join(to,'SHA256SUMS'),Object.entries(files).sort().map(([name,text])=>hash(text)+'  '+name+'\n').join(''));

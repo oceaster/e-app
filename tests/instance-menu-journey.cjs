@@ -206,7 +206,7 @@ async function main() {
     { name: 'Cy', domain: 'cy.instance.easter.company', badges: ['Family'], owner: 'Owner · Owen Easter (you)', actions: ['Plan', 'Payment method', 'Delete'], connect: true },
     { name: 'Studio', domain: 'studio.instance.easter.company', badges: ['Professional'], owner: 'Owner · Owen Easter (you)', actions: ['Plan', 'Payment method', 'Delete'], connect: true },
     { name: 'Workshop', domain: 'workshop.instance.easter.company', badges: ['Personal', 'Admin'], owner: 'Owner · Ada', actions: ['Leave'], connect: true },
-    { name: 'Legacy', domain: 'No domain yet', badges: ['Plan unavailable', 'User'], owner: 'Owner · Ada', actions: ['Leave'], connect: true },
+    { name: 'Legacy', domain: 'No address yet', badges: ['Plan unavailable', 'User'], owner: 'Owner · Ada', actions: ['Leave'], connect: true },
     // THE DEVELOPMENT SERVER has its own badge and neither Plan nor Delete.
     { name: 'Easter Local', domain: 'local.example', badges: ['Internal Development Server'], owner: 'Owner · Owen Easter (you)', actions: [], connect: true },
     { name: 'Guild', domain: '', badges: ['Invitation pending'], owner: 'Owner · Ada', actions: ['Accept', 'Decline'], connect: false },
@@ -246,9 +246,9 @@ async function main() {
       const said = [new Set(tops).size <= 2, row.closest('.server-row').scrollWidth > row.closest('.server-row').clientWidth];
       // Connect is the row below them, as wide as the card allows.
       const card = row.closest('.server-row').getBoundingClientRect(), button = row.nextElementSibling.getBoundingClientRect();
-      said.push(row.nextElementSibling.className, button.top >= row.getBoundingClientRect().bottom, Math.round(card.width - button.width));
+      said.push(row.nextElementSibling.classList.contains('server-connect'), long.getBoundingClientRect().height < 26, button.top >= row.getBoundingClientRect().bottom, Math.round(card.width - button.width));
       undo.remove(); long.textContent = was; return said; })()`);
-    assert.deepEqual(wrapped, [true, false, 'server-connect', true, 42], `it fits at ${width}px`);
+    assert.deepEqual(wrapped, [true, false, true, true, true, 42], `it fits at ${width}px`);
   }
   win.setContentSize(680, 900); await pause(200);
   if (process.env.INSTANCE_MENU_SHOT) {

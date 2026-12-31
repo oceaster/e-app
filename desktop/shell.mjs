@@ -23,9 +23,10 @@
 // desktop/connections.css, and neither holds a secret: an address goes to the main process,
 // which normalizes it, proves an e-server answers there and stores the row on the account. The
 // PIN is never asked here - the server asks, after a row is chosen.
-import {createRack,layoutIcon,marks} from './vendor/servers/rack.mjs';
+import {createRack,layoutIcon,marks,notice,over} from './vendor/servers/rack.mjs';
+import {card,cardActions,deletionWords} from './vendor/servers/card.mjs';
 import {createLibraryFrame} from './library-frame.mjs';
-import {createCarousel} from './carousel.mjs';
+import {createCarousel} from './vendor/servers/carousel.mjs';
 import {createIsland} from './island.mjs';
 import {createCoupon} from './vendor/servers/coupon.mjs';
 import {createShop} from './vendor/servers/shop.mjs';
@@ -253,11 +254,6 @@ function planNameOf(key){
  const row=(current.plans?.rows||[]).find(plan=>plan.key===key);
  return row?row.name:(key?key.charAt(0).toUpperCase()+key.slice(1):'Plan');
 }
-function instanceTime(value){return new Date(value).toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit'});}
-/** Off because nobody paid: from the second strike on, until the owner does. */
-function unpaidOff(inst){return (inst?.payment?.strike||0)>=2;}
-/** It cannot be opened: its plan is over, until its owner undoes the deletion, or nobody paid. */
-function switchedOff(inst){return unpaidOff(inst)||!!inst?.deletion?.scheduledFor&&!inst.deletion.switchesOffAt&&inst.billing?.status==='none';}
 /** A NEW SERVER'S FIRST START (Owen, 2026-12-29): how far it is and what is happening, in the service's own
  *  words. The bar moves between two answers and never goes back, also when the row is drawn again. */
 const setups=new Map();
@@ -281,23 +277,6 @@ function setupBar(info,inst){
  detail(info,'server-billing',hint);
  if(percent!==null)detail(info,'server-billing','You can leave. It carries on without you.');
 }
-function billingLine(inst){
- if(!inst)return '';
- const {scheduledFor,switchesOffAt}=inst.deletion||{};
- if(switchesOffAt)return 'Switches off on '+instanceDay(switchesOffAt)+' and is deleted a day later.';
- if(inst.payment&&inst.payment.deletesAt){
-  const {switchesOffAt:off,deletesAt}=inst.payment;
-  const pay=inst.owned?'Update your payment method to keep it.':'Its owner can keep it by paying.';
-  const gone='deleted for good on '+instanceDay(deletesAt)+' at '+instanceTime(deletesAt);
-  return unpaidOff(inst)?'Switched off because a payment failed. Everything on it is '+gone+'. '+pay
-   :'A payment failed. It switches off on '+instanceDay(off)+' at '+instanceTime(off)+' and is '+gone+'. '+pay;
- }
- if(scheduledFor)return 'Switched off. Everything on it is deleted for good on '+instanceDay(scheduledFor)+' at '+instanceTime(scheduledFor)+'.';
- if(inst.pendingPlan?.effectiveAt)return planNameOf(inst.pendingPlan.key)+' starts on '+instanceDay(inst.pendingPlan.effectiveAt);
- if(inst.billing?.cancelAtPeriodEnd&&inst.billing.currentPeriodEnd)return 'Plan ends on '+instanceDay(inst.billing.currentPeriodEnd);
- if(inst.billing?.status==='past_due')return 'Payment failed. Update your payment method to keep this e-server.';
- return '';
-}
 // A server may be opened from the saved list. Changing one needs the service's own word first.
 function confirmed(){const list=listOf(current);return list.state!=='error'&&!list.saved;}
 // ON STARTUP (Owen, 2026-12-31): this menu, or one server, for this account on this device. The main process
@@ -319,102 +298,49 @@ $('startup').onchange=()=>action(async()=>{
  }catch(error){startupDrawn='';drawStartup(current,mergeRows({instances:boundedList(listOf(current))}));throw error;}
  say(origin?name+' will open when the app starts.':'This menu will show when the app starts.');
 });
+// What each button on a card does here. Which there are, in what words and when, is the website's own (card.mjs).
+const answered=decision=>(inst,button)=>action(async()=>{
+ const controls=[...button.parentElement.children];
+ for(const control of controls)control.disabled=true;
+ try{
+  const result=await bridge.invitation(inst.id,inst.inviteId,decision);
+  if(!result?.ok)throw Error(result?.error||'The invitation could not be updated.');
+  say((decision==='accept'?'Joined ':'Declined invitation to ')+inst.displayName+'.');
+ }finally{for(const control of controls)control.disabled=false;}
+});
+const DOES={accept:answered('accept'),decline:answered('decline'),plan:startPlanChange,delete:startDelete,
+ card:inst=>action(async()=>{
+  const answer=await bridge.paymentMethod(inst.id);
+  if(answer&&answer.ok===false)throw Error(answer.error);
+  say(answer?.payment==='done'?'Your new card now pays for '+inst.displayName+'.':'The card for '+inst.displayName+' was not changed.');
+ }),
+ undo:inst=>action(async()=>{
+  const answer=await bridge.undoDeleteInstance(inst.id),label=inst.displayName;
+  if(answer&&answer.ok===false)throw Error(answer.error);
+  say(!answer?.payment?label+' is staying. Nothing was charged.':answer.payment==='done'?label+' is paid for and is coming back. It can take a few minutes.':label+' was not paid for, so nothing changed.');
+ }),
+ leave:inst=>action(async()=>{
+  const answer=await bridge.leaveInstance(inst.id);
+  if(answer&&answer.ok)say('You left '+inst.displayName+'.');
+ })};
 function rowNode(entry){
- const inst=entry.instance,label=inst.displayName,pending=inst.role==='pending';
- const item=document.createElement('li');item.className='server-row';item.dataset.origin=entry.origin;
- item.dataset.instance=inst.id;
- const info=document.createElement('div');info.className='server-info';
- if(pending)detail(info,'server-name',label);
- else{const top=make('div',null,'server-top');top.append(make('span',label,'server-name'),marks(make,inst));info.append(top);}
- if(!pending)detail(info,'server-origin',inst.domain||'No domain yet');
- const badges=detail(info,'server-badges','');
- if(pending)detail(badges,'server-role','Invitation pending');
- else{
-  // One of our own internal servers says so instead of naming a plan.
-  const tier=detail(badges,'server-role server-tier',inst.badge||inst.plan?.name||'Plan unavailable');
-  if(inst.badge)tier.dataset.internal='true';
-  if(!inst.owned)detail(badges,'server-role',inst.rank==='admin'?'Admin':'User');
- }
- detail(info,'server-owner','Owner · '+(inst.ownerName?inst.ownerName+(inst.owned?' (you)':''):inst.owned?'You':'Unavailable'));
- const actions=document.createElement('div');actions.className='server-actions';
- if(pending){
-  for(const decision of ['accept','decline']){
-   const button=document.createElement('button');button.type='button';
-   button.textContent=decision==='accept'?'Accept':'Decline';
-   button.onclick=()=>action(async()=>{
-    for(const control of actions.children)control.disabled=true;
-    try{
-     const result=await bridge.invitation(inst.id,inst.inviteId,decision);
-     if(!result?.ok)throw Error(result?.error||'The invitation could not be updated.');
-     say((decision==='accept'?'Joined ':'Declined invitation to ')+label+'.');
-    }finally{for(const control of actions.children)control.disabled=false;}
-   });
-   button.disabled=!confirmed();
-   actions.append(button);
-  }
-  item.append(info,actions);return item;
- }
- if(inst.setup)setupBar(info,inst);
- const billing=inst.development?'':billingLine(inst);
- if(billing){const line=detail(info,'server-billing',billing);if(inst.deletion?.scheduledFor||inst.payment)line.dataset.going='';}
+ const inst=entry.instance,waking=!!entry.origin&&current.waking===entry.origin,off=over(inst);
+ const actions=cardActions({button:press,server:inst,does:DOES,off,ready:confirmed()});
+ if(inst.role==='pending')return card({el:make,marks,server:inst,actions});
  // CONNECT IS THE CARD'S LAST ROW, full width under the other actions (Owen, 2026-12-28).
- const connect=document.createElement('button');connect.type='button';connect.className='server-connect';
- connect.setAttribute('aria-label','Connect to '+label);
- connect.textContent=(inst.setup?(inst.setup.stage==='failed'?'Not available':'Setting up…'):switchedOff(inst)?'Switched off':!entry.origin?'Address unavailable':current.waking===entry.origin?'Waking up…':'Connect');
- if(entry.origin&&current.waking===entry.origin){
-  connect.setAttribute('aria-busy','true');connect.removeAttribute('aria-label');
-  detail(info,'server-billing','Sorry for the wait. This e-server was asleep to save energy. It usually takes less than a minute.');
-  wakingBar(detail(info,'server-meter',''),entry.origin);
- }
- if(entry.origin&&!inst.setup&&!switchedOff(inst)&&current.waking!==entry.origin)connect.onclick=()=>action(()=>bridge.connect(entry.origin));
- else{connect.disabled=true;connect.removeAttribute('aria-label');}
- if(inst.owned){
-  const plan=document.createElement('button');plan.type='button';plan.className='server-plan';
-  plan.textContent='Plan';plan.setAttribute('aria-label','Change plan for '+label);
-  plan.onclick=()=>{startPlanChange(inst);};
-  const card=document.createElement('button');card.type='button';card.className='server-card';
-  card.textContent='Payment method';card.setAttribute('aria-label','Update payment method for '+label);
-  card.onclick=()=>action(async()=>{
-   const answer=await bridge.paymentMethod(inst.id);
-   if(answer&&answer.ok===false)throw Error(answer.error);
-   say(answer?.payment==='done'?'Your new card now pays for '+label+'.':'The card for '+label+' was not changed.');
-  });
-  const remove=document.createElement('button');remove.type='button';remove.className='server-delete';
-  remove.textContent='Delete';remove.setAttribute('aria-label','Delete '+label);
-  remove.onclick=()=>startDelete(inst);
-  if(inst.deletion?.scheduledFor)remove.setAttribute('aria-label','Delete '+label+' now');
-  const undo=document.createElement('button');undo.type='button';undo.className='server-undo';
-  undo.textContent='Undo';undo.setAttribute('aria-label','Keep '+label);
-  undo.onclick=()=>action(async()=>{
-   const answer=await bridge.undoDeleteInstance(inst.id);
-   if(answer&&answer.ok===false)throw Error(answer.error);
-   say(!answer?.payment?label+' is staying. Nothing was charged.':answer.payment==='done'?label+' is paid for and is coming back. It can take a few minutes.':label+' was not paid for, so nothing changed.');
-  });
-  // THE NAME IS THE SERVER'S (Owen, 2026-12-22): its owner changes it in that server's
-  // System > Settings, where every list and its PIN screen read it, not from this list.
-  if(inst.deletion?.scheduledFor&&!inst.development)actions.append(undo,plan,card,remove);
-  else if(!inst.development)actions.append(plan,card,remove);
- }else if(inst){
-  const leave=document.createElement('button');leave.type='button';leave.className='server-leave';
-  leave.textContent='Leave';leave.setAttribute('aria-label','Leave '+label);
-  leave.onclick=()=>action(async()=>{
-   const answer=await bridge.leaveInstance(inst.id);
-   if(answer&&answer.ok)say('You left '+label+'.');
-  });
-  actions.append(leave);
- }
- for(const button of actions.children){button.disabled=!confirmed();if(button.disabled)button.title='Available once your list is up to date.';}
- if(inst.owned&&inst.deletion?.scheduledFor)for(const button of actions.children){
-  // Delete stays: on a server already going, it deletes it now (Owen, 2026-12-24).
-  const off=switchedOff(inst)?['server-plan','server-card']:['server-plan'];
-  if(off.includes(button.className)){button.disabled=true;button.title='This e-server is going to be deleted. Choose Undo to keep it.';}
- }
- // Nothing on it can be changed before it exists. One that failed can be deleted.
- if(inst.setup)for(const button of actions.children)if(inst.setup.stage!=='failed'||button.className!=='server-delete'){
-  button.disabled=true;button.title='Available once your e-server is ready.';
- }
- item.append(info);if(actions.childElementCount)item.append(actions);item.append(connect);
- return item;
+ const open=!!entry.origin&&!inst.setup&&!off&&!waking,connect=press('',()=>action(()=>bridge.connect(entry.origin)));
+ connect.textContent=inst.setup?(inst.setup.stage==='failed'?'Not available':'Setting up…'):off?'Switched off':!entry.origin?'Address unavailable':waking?'Waking up…':'Connect';
+ connect.disabled=!open;if(open)connect.setAttribute('aria-label','Connect to '+inst.displayName);
+ if(waking)connect.setAttribute('aria-busy','true');
+ return card({el:make,marks,server:inst,actions,connect,more:info=>{
+  if(inst.setup)setupBar(info,inst);
+  const words=notice(inst);
+  if(words){const line=detail(info,'server-billing',words);if(inst.deletion?.scheduledFor||inst.payment)line.dataset.going='';}
+  if(waking){
+   detail(info,'server-billing','Sorry for the wait. This e-server was asleep to save energy. It usually takes less than a minute.');
+   wakingBar(detail(info,'server-meter',''),entry.origin);
+  }
+ }});
 }
 // MY SERVERS, THE SAME AS ON THE WEBSITE (Owen, 2026-12-31): this app's own cards, or the website's rack for the
 // detail, with a button that switches and remembers. The rack and the shop are the website's own files (vendor/servers).
@@ -429,7 +355,7 @@ const rack=createRack({el:make,button:press,setupBar,
   if(!answer?.ok)throw Object.assign(Error(answer?.error||'This could not be loaded.'),{status:answer?.status||0});
   return answer.value;
  },
- host:{costs:document.documentElement.dataset.edition!=='play',openBill:url=>void bridge.openBill(url),
+ host:{costs:document.documentElement.dataset.edition!=='play',openBill:url=>void bridge.openBill(url),buy:()=>$('instance-create').click(),
   // Its buttons are the card's own, taken from one that is not shown.
   enter:server=>cards.get(server.id).querySelector('.server-connect'),
   below:server=>{
@@ -837,13 +763,7 @@ function startDelete(instance){
 function drawDelete(){
  if(!deleting){void bridge.view('servers');return;}
  $('delete-instance-copy').textContent='Delete “'+deleting.displayName+'”?';
- const scheduled=instanceDay(deleting.deletion?.scheduledFor);
- const periodEnd=instanceDay(deleting.billing?.currentPeriodEnd);
- $('delete-instance-billing').textContent=scheduled
-  ?'It is going to be deleted on '+scheduled+'. Delete it now instead: its plan ends now and the rest of this month is not refunded, any open bills are paid with its card, and everything on it, including its Media, is deleted for good. No backup is kept.'
-  :(periodEnd?'It keeps running until the period you paid for ends on '+periodEnd+', then switches off.'
-   :'If a paid period remains, it keeps running until that ends, then switches off. Without one it is deleted straight away.')
-   +' You can undo this until 24 hours after it switches off. Then the server and everything on it, including its Media, is deleted for good. No backup is kept.';
+ $('delete-instance-billing').textContent=deletionWords(deleting);
 }
 $('delete-instance-cancel').onclick=()=>{deleting=null;void bridge.view('servers');};
 $('delete-instance-confirm').onclick=async event=>{

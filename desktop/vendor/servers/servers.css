@@ -73,17 +73,11 @@ html[data-easter-theme=light] :is(#server-rack,#server-shop,#checkout-card,#chec
 :is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .rack::before,:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .rack::after{content:'';position:absolute;top:18px;bottom:18px;width:8px;background:radial-gradient(circle at 4px 4px,var(--hole) 3.2px,transparent 3.8px) 0 0/8px 22px repeat-y}
 :is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .rack::before{left:calc((var(--ear) - 8px)/2)}
 :is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .rack::after{right:calc((var(--ear) - 8px)/2)}
-:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) :is(.rack,.cards)>header{display:flex;align-items:center;justify-content:space-between;gap:12px 20px;flex-wrap:wrap;padding:6px 6px 18px}
-:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) :is(.rack,.cards)>header p{margin:2px 0 0}
 :is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .rack h3{margin:20px 6px 8px;font-size:14px;font-weight:500;color:var(--ec-muted)}
 :is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .rack button{background:var(--metal);border-color:var(--rail-edge)}
 
-:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .rack h1{font-size:26px;letter-spacing:-.02em}
-:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .tools{flex:none;display:flex;gap:8px}
-:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .tools button{flex:none;display:grid;place-items:center;width:44px;padding:0}
-:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .tools svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
 
-:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .rack{display:flex;flex-direction:column;box-sizing:border-box}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .rack{display:flex;flex-direction:column;box-sizing:border-box;min-height:calc(100dvh - 300px)}
 :is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .rack>*{flex:none}
 :is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .rack>.bare{flex:1 0 0;margin-top:5px;border-radius:4px;opacity:.55;background:repeating-linear-gradient(var(--inside) 0 76px,transparent 76px 81px)}
 
@@ -134,6 +128,7 @@ html[data-easter-theme=light] :is(#server-rack,#server-shop,#checkout-card,#chec
 :is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) dt{color:var(--ec-muted)}
 :is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .readings :is(dt,dd){font-size:14px;line-height:1.45}
 :is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) dd{margin:0;text-align:right;font-variant-numeric:tabular-nums}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .address{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 :is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .bills{list-style:none;margin:0;padding:0;font-size:14px}
 :is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .bills li{padding:3px 0}
 :is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .bills a{color:var(--ec-accent)}
@@ -141,8 +136,8 @@ html[data-easter-theme=light] :is(#server-rack,#server-shop,#checkout-card,#chec
 :is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .inside button:disabled{cursor:default}
 
 /* room for one more */
-html[data-easter-theme=light] :is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .rack :is(h3,header p){color:var(--ec-ink)}
-:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .slot{display:flex;align-items:center;justify-content:space-between;gap:6px 16px;flex-wrap:wrap;min-height:76px;box-sizing:border-box;padding:14px 20px;border:1px dashed var(--rail-edge);border-radius:4px;color:var(--ec-muted);text-decoration:none}
+html[data-easter-theme=light] :is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .rack h3{color:var(--ec-ink)}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .rack .slot{width:100%;background:none;font:inherit;text-align:start;cursor:pointer;display:flex;align-items:center;justify-content:space-between;gap:6px 16px;flex-wrap:wrap;min-height:76px;box-sizing:border-box;padding:14px 20px;border:1px dashed var(--rail-edge);border-radius:4px;color:var(--ec-muted);text-decoration:none}
 html[data-easter-theme=light] :is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .slot{color:var(--ec-ink)}
 :is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .slot strong{font-weight:500}
 :is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .slot span{color:var(--ec-accent);font-weight:600}
@@ -151,7 +146,6 @@ html[data-easter-theme=light] :is(#server-rack,#server-shop,#checkout-card,#chec
 
 @media(max-width:740px){
  :is(#server-rack,#server-shop,#checkout-card,#checkout-coupon){--ear:16px}
- :is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) :is(.rack,.cards)>header{flex-wrap:nowrap}
  :is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .face{grid-template-columns:auto 14px minmax(0,1fr) 14px;gap:14px 12px;padding:16px 14px}
  :is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .face:has(.enter){grid-template-columns:auto 14px minmax(0,1fr) 14px}
  :is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .face>:is(.bays,.strip,.first-start,.enter){grid-column:1/-1}
@@ -166,8 +160,6 @@ html[data-easter-theme=light] :is(#server-rack,#server-shop,#checkout-card,#chec
 }
 @media(prefers-reduced-motion:no-preference){
  :is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) [data-lamp=busy] .lamp{animation:lamp 1.4s ease-in-out infinite alternate}
- :is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .refresh[aria-busy=true] svg{animation:turn .8s linear infinite}
- @keyframes turn{to{transform:rotate(1turn)}}
  @keyframes lamp{to{opacity:.35}}
 }
 @media(prefers-reduced-motion:reduce){:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) :is(.drawer,.handle){transition:none}}
@@ -183,40 +175,6 @@ html[data-easter-theme=light] :is(#server-rack,#server-shop,#checkout-card,#chec
 :is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .rack .hint:empty{display:none}
 :is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .rack .actions .primary:not(:disabled){color:var(--ec-panel-soft);background:var(--ec-accent-action);border-color:transparent}
 :is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .rack .actions .primary:not(:disabled):hover{filter:brightness(1.08)}
-
-/* the same servers as the app's own cards (e-app desktop/connections.css) */
-:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon):has(.cards){max-width:none;padding:clamp(26px,4vw,48px) 0 64px}
-:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .cards>header{padding:0 0 24px;margin-bottom:24px;border-bottom:1px solid var(--ec-line)}
-:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .cards h1{font-size:clamp(32px,5vw,56px);line-height:1.08}
-:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .server-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,350px),1fr));gap:16px;list-style:none;margin:0;padding:0}
-:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .server{display:flex;flex-direction:column;min-width:0;border:1px solid var(--ec-line);border-radius:16px;background:var(--ec-panel)}
-:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .server:focus-within{border-color:var(--ec-accent-action)}
-:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .server-info{flex:1;display:flex;flex-direction:column;align-items:flex-start;gap:6px;min-width:0;padding:20px}
-:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .server p{margin:0}
-:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .top{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;width:100%}
-:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .top .marks{flex:none;gap:10px;height:24px}
-:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .top .rank{margin:-6px -16px -6px -8px}
-:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .server h2{font:650 19px/1.25 var(--ec-font-body)}
-:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .server .quiet{font-size:13px}
-:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .server .quiet[data-going]{color:#ffaaa0;font-weight:600}
-html[data-easter-theme=light] :is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .server .quiet[data-going]{color:#a12524}
-:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .server .owner{margin:4px 0;font-size:14px;color:var(--ec-ink)}
-:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .server-badges{display:flex;flex-wrap:wrap;gap:6px}
-:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .server-badges span{padding:2px 8px;margin-top:3px;border:1px solid var(--ec-line-strong);border-radius:99px;font-size:11px;font-weight:600}
-:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .server-badges .tier{color:var(--ec-accent-action);background:var(--ec-accent-wash)}
-:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .server-badges [data-internal]{color:#f5eaff;background:#432f71;border-color:#8665bd}
-:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .server .first-start{width:100%;font-size:13px}
-:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .server-actions{display:flex;flex-wrap:wrap;padding:2px 10px;border-top:1px solid var(--ec-line)}
-:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .server-actions button{width:auto;min-height:42px;padding:6px 10px;border:0;border-radius:8px;font-size:13px;color:var(--ec-muted)}
-:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .server-actions button:hover{color:var(--ec-ink);background:var(--ec-panel-soft)}
-:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .server-actions .danger:hover{color:#ffaaa0}
-html[data-easter-theme=light] :is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .server-actions .danger:hover{color:#a12524}
-:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .server .connect{margin:10px 20px 20px;border:1px solid var(--ec-accent-action);border-radius:10px;background:var(--ec-accent-wash);color:var(--ec-accent-action);font-weight:650}
-:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .server-info+.connect{margin-top:0}
-:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .server .connect:hover:not(:disabled){background:var(--ec-panel-soft)}
-:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .server .connect:disabled{cursor:default;opacity:1;color:var(--ec-muted);border-color:var(--ec-line);background:transparent}
-:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .server .hint{margin:-10px 20px 20px;font-size:13px}
-:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .server .hint:empty{display:none}
 /* The shop: a plain web store. The adverts are the product pictures and the only loud thing on the page. */
 :is(#server-rack,#server-shop,#checkout-card,#checkout-coupon):has(.shop){max-width:1180px;padding-top:44px}
 :is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .shop-head{margin:0 0 30px}
@@ -311,3 +269,88 @@ html[data-easter-theme=light] :is(#server-rack,#server-shop,#checkout-card,#chec
 }
 @media(max-width:620px){:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .products{grid-template-columns:1fr}}
 @media(prefers-reduced-motion:reduce){:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .card{transition:none}}
+/* MY SERVERS, the page and its cards, the same here and in the apps (e-app scripts/sync-servers.cjs copies this). */
+.client-servers .server-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 400px), 1fr)); gap: 16px; align-items: stretch; list-style: none; margin: 0; padding: 0; }
+.client-servers .server-row { display: flex; flex-direction: column; min-width: 0; border: 1px solid var(--ec-line); border-radius: 16px; background: var(--ec-panel); }
+.client-servers .server-row:focus-within { border-color: var(--ec-accent-action); }
+.client-servers .server-info { flex: 1; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; min-width: 0; padding: 20px; }
+.client-servers .server-row .server-connect { min-height: 44px; margin: 10px 20px 20px; padding: 10px 16px; border: 1px solid var(--ec-accent-action); border-radius: 10px; background: var(--ec-accent-wash); color: var(--ec-accent-action); font: inherit; font-weight: 650; cursor: pointer; }
+.client-servers .server-row .server-connect:hover:not(:disabled) { background: var(--ec-panel-soft); }
+.client-servers .server-row .server-connect:disabled { cursor: default; opacity: 1; color: var(--ec-muted-panel); border-color: var(--ec-line); background: transparent; }
+/* No row of actions above it (a server nobody here owns or can leave): its own padding is enough. */
+.client-servers .server-row .server-info + .server-connect { margin-top: 0; }
+/* What is about to be lost, and the way to keep it, are the two things to see on this card. */
+.client-servers .server-billing[data-going] { color: var(--ec-danger); font-weight: 600; }
+.client-servers .server-actions .server-undo { color: var(--ec-ink); font-weight: 700; border: 1px solid var(--ec-accent-action); }
+.client-servers .server-name { margin: 0; font-size: 19px; font-weight: 650; line-height: 1.25; }
+.client-servers .server-row :is(.server-origin,.server-billing) { margin: 0; }
+.client-servers .server-name,.client-servers .server-billing { overflow-wrap: anywhere; }
+/* Its address is one line, however long (Owen, 2026-12-31). The whole of it is in its title. */
+.client-servers .server-origin { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.client-servers .server-row .hint { margin: -10px 20px 20px; font-size: 13px; }
+.client-servers .server-row .hint:empty { display: none; }
+.client-servers .carousel .hint { text-align: center; }
+.client-servers .server-row :is(h2,p) { font-family: var(--ec-font-body); }
+.client-servers .server-origin,.client-servers .server-billing { color: var(--ec-muted-panel); font-size: 13px; }
+.client-servers .server-role { padding: 2px 8px; margin-top: 3px; border: 1px solid var(--ec-control-line); border-radius: 99px; font-size: 11px; font-weight: 600; }
+.client-servers .server-badges { display:flex; gap:6px; flex-wrap:wrap; }
+.client-servers .server-tier { color:var(--ec-accent-action); background:var(--ec-accent-wash); }
+.client-servers .server-tier[data-internal] { background:#432f71; color:#f5eaff; border-color:#8665bd; }
+.client-servers .server-owner { color: var(--ec-ink); font-size:14px; overflow-wrap:anywhere; margin:4px 0; }
+.client-servers .server-actions button:disabled { opacity: .5; cursor: not-allowed; }
+.client-servers .server-meter { display:flex; flex-wrap:wrap; gap:5px; justify-content:space-between; width:100%; font-size:13px; margin-top:6px; }
+.client-servers .server-meter-value { font-variant-numeric:tabular-nums; }
+.client-servers .server-meter progress { appearance:none; display:block; width:100%; height:6px; border:0; border-radius:3px; overflow:hidden; background:var(--ec-line); }
+.client-servers .server-meter progress::-webkit-progress-bar { background:var(--ec-line); }
+.client-servers .server-meter progress::-webkit-progress-value { background:var(--ec-accent-action); }
+.client-servers .server-actions { display: flex; flex-wrap: wrap; padding: 2px 10px; border-top: 1px solid var(--ec-line); }
+.client-servers .server-actions button { min-height: 42px; padding: 6px 10px; border: 0; border-radius: 8px; background: transparent; color: var(--ec-muted-panel); font: inherit; font-size: 13px; cursor: pointer; }
+.client-servers .server-actions button:disabled:hover { background: transparent; }
+.client-servers .server-actions button:hover { background: var(--ec-panel-soft); color: var(--ec-ink); }
+.client-servers .server-actions :is(.server-delete,.server-remove,.server-leave):hover { color: var(--ec-danger); background: var(--ec-danger-bg); }
+.client-servers .servers-tools { flex: none; display: flex; gap: 8px; }
+.client-servers .servers-tools button { display: grid; place-items: center; width: 44px; height: 44px; min-height: 44px; margin: 0; padding: 0; border: 1px solid var(--ec-control-line); border-radius: 9px; background: transparent; color: var(--ec-ink); cursor: pointer; }
+.client-servers .servers-tools button:hover:not(:disabled) { border-color: currentColor; }
+.client-servers .servers-tools button:disabled { opacity: .5; cursor: not-allowed; }
+.client-servers .servers-tools svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+@media (prefers-reduced-motion: no-preference) { .client-servers .servers-tools [aria-busy=true] svg { animation: servers-turn .8s linear infinite; } @keyframes servers-turn { to { transform: rotate(1turn); } } }
+.client-servers .server-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; width: 100%; }
+.client-servers .server-top .marks { flex: none; display: flex; align-items: center; gap: 10px; height: 24px; }
+.client-servers .server-top .flag { width: 30px; height: 20px; border-radius: 2px; overflow: hidden; box-shadow: 0 0 0 1px #0004; }
+.client-servers .server-top .rank { width: 64px; height: 48px; margin: -6px -16px -6px -8px; filter: drop-shadow(0 1px 1px #0006); }
+.client-servers .server-top .marks svg { display: block; width: 100%; height: 100%; }
+.client-servers .servers-intro { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; padding-bottom: 24px; margin-bottom: 24px; border-bottom: 1px solid var(--ec-line); }
+.client-servers .servers-intro > div:first-child { display: contents; }
+.client-servers .servers-intro h1 { flex: 1; min-width: 0; margin: 0; font: 400 clamp(32px,5vw,56px)/1.08 var(--ec-font-display); letter-spacing: -.035em; overflow-wrap: anywhere; }
+/* The heading keeps the buttons; this row has the whole width below them, one thing at each end. */
+.client-servers .servers-line { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 20px; order: 1; width: 100%; min-height: 36px; }
+.client-servers .servers-line p { margin: 0; }
+.client-servers .servers-line p:empty { display: none; }
+.client-servers .server-list:empty { display: none; }
+.client-servers .server-list:not(:empty) ~ .rack { margin-top: 16px; }
+.client-servers .servers-none h2 { margin: 0 0 6px; font: 650 18px/1.3 var(--ec-font-body); }
+.client-servers .servers-none p { margin: 0; color: var(--ec-muted); }
+.client-servers .servers-none a { color: var(--ec-accent); }
+/* THE SERVERS AS CARDS TO SWIPE THROUGH (carousel.mjs; Owen, 2026-12-31). Its cards are a phone's size. */
+.client-servers .server-list.carousel { grid-template-columns: minmax(0,1fr); gap: 0; padding: 10px 0 18px; overflow: clip; touch-action: pan-y; user-select: none; cursor: grab; -webkit-mask: linear-gradient(90deg,transparent,#000 9%,#000 91%,transparent); mask: linear-gradient(90deg,transparent,#000 9%,#000 91%,transparent); }
+.client-servers .server-list.carousel[data-wide="false"] { -webkit-mask: none; mask: none; }
+.client-servers .server-list.carousel[data-held] { cursor: grabbing; }
+.client-servers .carousel > .server-row { grid-area: 1 / 1; justify-self: center; width: var(--card,300px); min-height: 400px; border-radius: 22px; will-change: transform; cursor: default; }
+.client-servers .carousel > .server-row[aria-current] { border-color: color-mix(in srgb,var(--ec-accent-action) 60%,var(--ec-line)); box-shadow: 0 14px 34px -18px var(--ec-shadow-color,#0008); }
+.client-servers .carousel .server-info { align-items: center; padding: 30px 20px 18px; text-align: center; }
+.client-servers .carousel .server-top { flex-direction: column-reverse; align-items: center; gap: 16px; width: 100%; }
+.client-servers .carousel .server-name { font-size: 22px; user-select: text; }
+.client-servers .carousel .server-badges { justify-content: center; }
+.client-servers .carousel .server-actions { justify-content: center; padding: 6px 8px; }
+.client-servers .carousel-bar { display: flex; align-items: center; justify-content: center; gap: 14px; min-height: 44px; }
+.client-servers .carousel-bar[hidden] { display: none; }
+.client-servers .carousel-bar button { display: grid; place-items: center; width: 44px; height: 44px; margin: 0; padding: 0; min-height: 0; border: 0; border-radius: 50%; background: none; color: var(--ec-muted); cursor: pointer; }
+.client-servers .carousel-bar button:hover { background: var(--ec-accent-wash); color: var(--ec-ink); }
+.client-servers .carousel-bar svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.client-servers .carousel-bar span { display: flex; align-items: center; color: var(--ec-muted); font-size: 13px; font-variant-numeric: tabular-nums; }
+.client-servers .carousel-bar i { padding: 8px 4px; cursor: pointer; }
+.client-servers .carousel-bar i::before { display: block; width: 7px; height: 7px; border-radius: 4px; background: var(--ec-control-line); content: ''; transition: width .25s ease, background .25s ease; }
+.client-servers .carousel-bar i[data-on]::before { width: 20px; background: var(--ec-accent-action); }
+.client-servers .carousel-said { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); }
+@media (prefers-reduced-motion: reduce) { .client-servers .carousel-bar i::before { transition: none; } }
+

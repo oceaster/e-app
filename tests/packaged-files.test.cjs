@@ -22,7 +22,7 @@ test('the app ships the client and not its readable sources', () => {
     'desktop/app-bar.css',
     'desktop/island.css',
     'desktop/island.mjs',
-    'desktop/carousel.mjs',
+    'desktop/vendor/servers/carousel.mjs',
     'desktop/icon.png',
     'desktop/local-ai/dist/local-ai.cjs',
     'desktop/local-ai/ATTRIBUTION.md',

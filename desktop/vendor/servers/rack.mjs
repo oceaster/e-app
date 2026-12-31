@@ -1,6 +1,7 @@
 import {createZonePicker} from './zones.mjs';
 import {flag,rank} from './badges.mjs';
-import {card} from './card.mjs';
+import {card,owned} from './card.mjs';
+import {createCarousel} from './carousel.mjs';
 
 // THE SERVER RACK. Every server is one unit: its height follows its plan, its lamp its state, its drive
 // bays the storage used and its light strip this week's AI. Pulled out, it shows what it is doing, its
@@ -31,7 +32,7 @@ export function hours(list){
     return hour(start)+' to '+hour(end);
   }).join(', ');
 }
-const over=server=>(server.payment?.strike||0)>=2
+export const over=server=>(server.payment?.strike||0)>=2
   ||(!!server.deletion?.scheduledFor&&!server.deletion.switchesOffAt&&server.billing?.status==='none');
 
 /** What the lamp says, in words and as a colour. `live` is the runtime answer, null when it failed. */
@@ -47,12 +48,21 @@ export function condition(server,live){
 /** What is going to happen to it, or an empty string. */
 export function notice(server){
   const {scheduledFor,switchesOffAt}=server.deletion||{},pay=server.payment;
+  const moment=value=>day(value)+' at '+new Date(value).toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit'});
+  if(server.development)return '';
   if(switchesOffAt)return 'Switches off on '+day(switchesOffAt)+' and is deleted a day later.';
-  if(pay?.deletesAt)return (over(server)?'Switched off because a payment failed.':'A payment failed. It switches off on '+day(pay.switchesOffAt)+'.')
-    +' It is deleted for good on '+day(pay.deletesAt)+(server.role==='owner'?'. Update the payment method to keep it.':'. Its owner can keep it by paying.');
-  if(scheduledFor)return 'Deleted for good on '+day(scheduledFor)+'.';
-  if(server.pendingPlan?.effectiveAt)return 'Changes to '+(server.pendingPlan.name||server.pendingPlan.key)+' on '+day(server.pendingPlan.effectiveAt)+'.';
-  if(server.billing?.cancelAtPeriodEnd&&server.billing.currentPeriodEnd)return 'Its plan ends on '+day(server.billing.currentPeriodEnd)+'.';
+  if(pay?.deletesAt){
+    const way=owned(server)?' Update your payment method to keep it.':' Its owner can keep it by paying.',gone='deleted for good on '+moment(pay.deletesAt)+'.';
+    return over(server)?'Switched off because a payment failed. Everything on it is '+gone+way
+      :'A payment failed. It switches off on '+moment(pay.switchesOffAt)+' and is '+gone+way;
+  }
+  if(scheduledFor)return 'Switched off. Everything on it is deleted for good on '+moment(scheduledFor)+'.';
+  if(server.pendingPlan?.effectiveAt){
+    const {key='',name}=server.pendingPlan;
+    return (name||key.charAt(0).toUpperCase()+key.slice(1)||'The new plan')+' starts on '+day(server.pendingPlan.effectiveAt)+'.';
+  }
+  if(server.billing?.cancelAtPeriodEnd&&server.billing.currentPeriodEnd)return 'Plan ends on '+day(server.billing.currentPeriodEnd)+'.';
+  if(server.billing?.status==='past_due')return 'Payment failed. Update your payment method to keep this e-server.';
   return '';
 }
 
@@ -168,11 +178,10 @@ export function createRack({el,button,request,setupBar,host={}}){
     return root;
   }
   const answer=(value,read)=>value===undefined?'Loading…':value===null?'Could not be loaded':read(value);
-  /** An address too long for its column breaks after a dot, never inside a word. */
+  /** An address is one line, however long; the whole of it is in its title. */
   function address(name){
     if(!name)return null;
-    const root=el('span');
-    for(const part of name.split(/(?<=\.)/))root.append(part,document.createElement('wbr'));
+    const root=el('span',name,'address');root.title=name;
     return root;
   }
   function now(one){
@@ -318,7 +327,7 @@ export function createRack({el,button,request,setupBar,host={}}){
     if(held>=0)[...inside.querySelectorAll('button,a')][held]?.focus({preventScroll:true});
   }
   function count(){
-    if(!units.length){if(summary)summary.textContent='You don’t own or belong to any e-servers yet.';return;}
+    if(!units.length){if(summary)summary.textContent='';return;}
     const lamps=units.map(one=>one.root.dataset.lamp),say=(lamp,words)=>{const found=lamps.filter(each=>each===lamp).length;return found?found+' '+words:null;};
     if(summary)summary.textContent=[many(units.length,'server','servers'),say('on','awake'),say('asleep','asleep'),say('busy','starting'),say('fault','needing attention')].filter(Boolean).join(', ');
   }
@@ -359,45 +368,71 @@ export function createRack({el,button,request,setupBar,host={}}){
     timer=setTimeout(round,gap);
   }
 
-  function cards(servers,actions){
-    if(!servers.length){
-      const root=el('p','Ask an owner or admin to invite you, or '),buy=el('a','buy your first server');buy.href='#buy';
-      root.append(buy,'.');
-      return root;
-    }
-    const root=el('ul',null,'server-list');
-    for(const server of servers){
-      const one=openable({server,actions:actions(server)});
-      one.root=card({el,setupBar,marks:marks(el,server),server,warn:notice(server),off:over(server),actions:one.actions,app:one.app,hint:one.hint});
-      units.push(one);root.append(one.root);
-    }
-    return root;
+  // The website's own page (`show`). Its row of cards is kept between two drawings, so it stays where it was swiped to.
+  let shelf=null;
+  function row(){
+    if(shelf)return shelf;
+    const list=el('ul',null,'server-list'),bar=el('div',null,'carousel-bar'),said=el('p',null,'carousel-said'),root=el('div');
+    const arrow=(label,path)=>{const one=button('',()=>{});one.setAttribute('aria-label',label);one.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+path+'"/></svg>';return one;};
+    const dots=el('span');dots.setAttribute('aria-hidden','true');list.setAttribute('aria-label','My Servers');said.setAttribute('role','status');bar.hidden=true;
+    bar.append(arrow('Previous server','m15 5-7 7 7 7'),dots,arrow('Next server','m9 5 7 7-7 7'));root.append(list,bar,said);
+    return shelf={root,list,carousel:createCarousel({list,bar,said})};
+  }
+  function cardOf(server,actions){
+    if(server.role==='pending')return card({el,marks,server,actions:actions(server)});
+    const one=openable({server,actions:actions(server)});
+    one.app.className='';
+    one.app.textContent=server.setup?(server.setup.stage==='failed'?'Not available':'Setting up…'):over(server)?'Switched off':!server.origin?'Address unavailable':'Open in App';
+    if(one.app.disabled)one.app.removeAttribute('aria-label');
+    one.root=card({el,marks,server,actions:one.actions,connect:one.app,hint:one.hint,more:info=>{
+      if(server.setup)setupBar(info,server);
+      const words=notice(server);
+      if(words){const line=el('p',words,'server-billing');if(server.payment||server.deletion?.scheduledFor)line.dataset.going='';info.append(line);}
+    }});
+    units.push(one);
+    return one.root;
   }
   /** The servers, as cards or as the rack. `actions` gives one server's own buttons. */
-  function show(servers,mine,actions,refresh){
+  function show(all,mine,actions,refresh){
     signal=mine;clearTimeout(timer);
-    const grid=layout==='grid',root=el('div',null,grid?'cards':'rack'),head=el('header'),words=el('div');
+    const servers=all.filter(server=>server.role!=='pending'),invited=all.filter(server=>server.role==='pending');
+    const grid=layout==='grid',root=el('div'),head=el('div',null,'servers-intro'),words=el('div'),line=el('div',null,'servers-line');
     const again=button('',refresh,'refresh');
     again.title='Refresh';again.setAttribute('aria-label','Refresh');
     again.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 6.3M20 4v7h-7"/></svg>';
     const other=grid?'list':'grid',swap=button('',()=>{
       layout=other;try{localStorage.setItem(LAYOUT,layout);}catch{/* Only for this visit. */}
-      root.replaceWith(show(servers,mine,actions,refresh));document.querySelector('#server-account .layout').focus({preventScroll:true});
-    },'layout'),tools=el('div',null,'tools');
+      root.replaceWith(show(all,mine,actions,refresh));document.querySelector('#server-account .layout').focus({preventScroll:true});
+    },'layout'),tools=el('div',null,'servers-tools');
     swap.title=grid?'Show as a list':'Show as a grid';swap.setAttribute('aria-label',swap.title);
-    swap.innerHTML=layoutIcon(other);
+    swap.innerHTML=layoutIcon(other);swap.disabled=!servers.length;
     tools.append(swap,again);
-    summary=el('p');
-    words.append(el('h1','My Servers'),summary);head.append(words,tools);root.append(head);
+    summary=el('p');line.append(summary);
+    words.append(el('h1','My Servers'),line);head.append(words,tools);root.append(head);
     units=[];
-    if(grid)root.append(cards(servers,actions));
-    else{
-      fill(root,servers,actions);
-      const slot=el('a',null,'slot');slot.href='#buy';
-      slot.append(el('strong',servers.length?'Empty slot':'Your rack is empty'),el('span',servers.length?'Add a server':'Buy your first server'));
-      root.append(slot,el('div',null,'bare'));
+    if(!all.length){
+      const none=el('div',null,'servers-none'),said=el('p'),buy=el('a','Buy one');buy.href='#buy';
+      said.append(buy,', or ask an owner or admin to invite you. Invitations appear here.');
+      none.append(el('h2','You don’t have an e-server yet'),said);root.append(none);
+    }else if(grid){
+      const {root:place,carousel}=row();
+      root.append(place);carousel.show(all.map(server=>cardOf(server,actions)));
+    }else{
+      if(invited.length){const list=el('ul',null,'server-list');list.append(...invited.map(server=>cardOf(server,actions)));root.append(list);}
+      if(servers.length)root.append(rackOf(servers,actions));
     }
     begin(grid);
+    return root;
+  }
+  /** The rack itself. Its last place is for one more, where servers are for sale. */
+  function rackOf(servers,actions){
+    const root=el('div',null,'rack');
+    fill(root,servers,actions);
+    if(host.costs!==false){
+      const slot=host.buy?button('',host.buy,'slot'):el('a',null,'slot');if(!host.buy)slot.href='#buy';
+      slot.append(el('strong','Empty slot'),el('span','Add a server'));root.append(slot);
+    }
+    root.append(el('div',null,'bare'));
     return root;
   }
   function fill(root,servers,actions){
@@ -419,8 +454,7 @@ export function createRack({el,button,request,setupBar,host={}}){
       where the page says how many there are and what they are doing. */
   function frame(servers,mine,actions,words){
     signal=mine;clearTimeout(timer);units=[];summary=words;
-    const root=el('div',null,'rack');
-    fill(root,servers,actions);begin(false);
+    const root=rackOf(servers,actions);begin(false);
     return root;
   }
   /** Only that sentence, for an app that is showing its own cards. */

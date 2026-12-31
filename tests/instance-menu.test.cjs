@@ -15,6 +15,7 @@ const ROOT = path.resolve(__dirname, '..');
 const read = (file) => fs.readFileSync(path.join(ROOT, file), 'utf8');
 const CHROME = read('desktop/shell.html');
 const SHELL = read('desktop/shell.mjs');
+const CARD = read('desktop/vendor/servers/card.mjs'); // the website's own, one card for both
 const PRELOAD = read('desktop/preload.cjs');
 const MAIN = read('desktop/main.cjs');
 
@@ -39,12 +40,12 @@ test('the renderer names the seven calls and draws every part of a row', () => {
   }
   // One row carries the requirement's two identifiers and the role: display name, domain, role.
   for (const part of ["'server-name'", "'server-origin'", "'server-role'", "'server-owner'",
-    "className='server-actions'", "'server-billing'"]) {
-    assert.ok(SHELL.includes(part), `a row must include ${part}`);
+    "'server-actions'"]) {
+    assert.ok(CARD.includes(part), `a row must include ${part}`);
   }
   // OWNER AND MEMBER ARE THE SERVICE'S `role`, never a guess from who is signed in.
-  assert.match(SHELL, /inst\.rank==='admin'\?'Admin':'User'/, 'the rank comes from the service');
-  assert.match(SHELL, /else if\(!inst\.development\)actions\.append\(plan,card,remove\)/, 'the development server offers no Plan or Delete');
+  assert.match(CARD, /server\.rank==='admin'\?'Admin':'User'/, 'the rank comes from the service');
+  assert.match(CARD, /:server\.development\?\[\]/, 'the development server offers no Plan or Delete');
   assert.match(SHELL, /bridge\.invitation\(inst\.id,inst\.inviteId,decision\)/, 'an invitation is answered from its card');
   assert.equal(/add-server|server-add|addServer/.test(SHELL + CHROME), false, 'joining is by invitation only');
   // The plan list is the service's and the page never invents a price.
@@ -57,7 +58,7 @@ test('the renderer names the seven calls and draws every part of a row', () => {
   // THE PLAN ACTION OPENS THE CHANGE-PLAN PAGE. It used to throw a ReferenceError on a
   // module-level `state` name that does not exist, so the button kept its label and did
   // nothing; the journey clicks it, and this asserts the shape the journey depends on.
-  assert.match(SHELL, /plan\.onclick=\(\)=>\{startPlanChange\(inst\);\}/, 'the Plan button opens the change-plan page');
+  assert.match(SHELL, /const DOES=\{[^\n]*plan:startPlanChange/, 'the Plan button opens the change-plan page');
   assert.match(SHELL, /function startPlanChange[\s\S]*?current\.plans\?\.rows[\s\S]*?bridge\.view\('change-plan'\)/, 'the plan page reads the last published state and switches the view');
 });
 
@@ -114,7 +115,7 @@ test('the transport keeps the account token out of every answer', () => {
 test('My Servers and the shop are the website’s own files, unchanged since they were copied', () => {
   const crypto = require('node:crypto'), folder = 'desktop/vendor/servers/';
   const sums = read(folder + 'SHA256SUMS').trim().split('\n').map(line => line.split('  '));
-  assert.deepEqual(sums.map(([, name]) => name), ['badges.mjs', 'card.mjs', 'coupon.mjs', 'rack.mjs', 'servers.css', 'shop.mjs', 'zones.mjs']);
+  assert.deepEqual(sums.map(([, name]) => name), ['badges.mjs', 'card.mjs', 'carousel.mjs', 'coupon.mjs', 'rack.mjs', 'servers.css', 'shop.mjs', 'zones.mjs']);
   for (const [sum, name] of sums) assert.equal(crypto.createHash('sha256').update(read(folder + name)).digest('hex'), sum, name + ' is changed on the website, then synchronized');
 });
 
