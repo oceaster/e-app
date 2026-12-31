@@ -300,7 +300,25 @@ function billingLine(inst){
 }
 // A server may be opened from the saved list. Changing one needs the service's own word first.
 function confirmed(){const list=listOf(current);return list.state!=='error'&&!list.saved;}
-function autoJoins(origin){return !!origin&&!!current.autoJoin&&hostnameOf(origin)===hostnameOf(current.autoJoin);}
+// ON STARTUP (Owen, 2026-12-31): this menu, or one server, for this account on this device. The main process
+// opens it once, on a launch that signed in by itself.
+let startupDrawn='';
+function drawStartup(state,rows){
+ const select=$('startup'),host=hostnameOf(state.autoJoin||'');
+ const choices=rows.filter(row=>row.origin&&row.instance.role!=='pending'&&!row.instance.setup).map(row=>[row.origin,row.instance.displayName]);
+ const key=JSON.stringify(choices);
+ if(key!==startupDrawn){startupDrawn=key;select.replaceChildren(new Option('Show Menu',''),...choices.map(([origin,name])=>new Option(name,origin)));}
+ select.value=host&&choices.find(([origin])=>hostnameOf(origin)===host)?.[0]||'';
+ select.disabled=!choices.length;
+}
+$('startup').onchange=()=>action(async()=>{
+ const select=$('startup'),origin=select.value,name=select.selectedOptions[0].textContent;
+ try{
+  const answer=await bridge.setAutoJoin(origin);
+  if(answer&&answer.ok===false)throw Error(answer.error);
+ }catch(error){startupDrawn='';drawStartup(current,mergeRows({instances:boundedList(listOf(current))}));throw error;}
+ say(origin?name+' will open when the app starts.':'This menu will show when the app starts.');
+});
 function rowNode(entry){
  const inst=entry.instance,label=inst.displayName,pending=inst.role==='pending';
  const item=document.createElement('li');item.className='server-row';item.dataset.origin=entry.origin;
@@ -395,22 +413,6 @@ function rowNode(entry){
  if(inst.setup)for(const button of actions.children)if(inst.setup.stage!=='failed'||button.className!=='server-delete'){
   button.disabled=true;button.title='Available once your e-server is ready.';
  }
- // AUTO JOIN: one server per account and device. The main process skips this list for it, once, on
- // a launch that signed in by itself.
- if(actions.childElementCount&&entry.origin&&!inst?.setup){
-  const on=autoJoins(entry.origin);
-  const auto=document.createElement('button');auto.type='button';auto.className='server-auto-join';
-  auto.dataset.on=String(on);auto.textContent=on?'Disable':'Auto Join';
-  auto.setAttribute('aria-label',on?'Disable auto join for '+label:'Auto Join '+label);
-  if(on)auto.insertAdjacentHTML('afterbegin','<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m8 12.5 2.8 2.8L16 9.5"/></svg>');
-  auto.onclick=()=>action(async()=>{
-   const answer=await bridge.setAutoJoin(on?'':entry.origin);
-   if(answer&&answer.ok===false)throw Error(answer.error);
-   say(on?'Auto join is off.':label+' will open automatically when the app starts.');
-   rowOf(entry.origin)?.querySelector('.server-auto-join')?.focus();
-  });
-  actions.append(auto);
- }
  item.append(info);if(actions.childElementCount)item.append(actions);item.append(connect);
  return item;
 }
@@ -487,6 +489,7 @@ function drawServers(state,shown){
  if(view!=='servers'){rack.rest();rackResting=true;}
  watchLoading();
  const rows=mergeRows({instances});
+ drawStartup(state,rows);
  // ONE LIST DECIDES, the one the rows come from. "You have none" is said only when the service
  // answered and there were none; every state that is not an answer is a wait or a failure.
  const unavailable=instances.available===false;
@@ -496,7 +499,7 @@ function drawServers(state,shown){
  // The rows are rebuilt only when the list they came from changed, so a keystroke in a form or a
  // publish from the updater cannot move the person's focus out of a row.
  if(!current.waking)wakeOrigin='';
- const key=JSON.stringify([rows,confirmed(),current.autoJoin,current.waking,layout]);
+ const key=JSON.stringify([rows,confirmed(),current.waking,layout]);
  if(view==='servers'){
   if(key!==drawn||(rackResting&&layout==='list'))drawList(rows,layout);
   // The cards stay as they are, so what was pressed keeps the focus. Only the asking starts again.

@@ -89,6 +89,7 @@ test('the main process registers all seven behind the setup window door', () => 
 
 test('auto join is the one exception to the menu, and only the launch path can take it', () => {
   // Owen, 2026-12-11: an instance flagged Auto Join opens by itself on a launch that signed itself in.
+  // Since 2026-12-31 it is chosen under On Startup, beside the server count.
   assert.equal((MAIN.match(/await autoJoin\(\)/g) || []).length, 1, 'one caller: the launch');
   assert.match(MAIN, /if\(skipAutoJoin\|\|!await autoJoin\(\)\)\{/, 'a link skips it, and a refusal falls back to the menu');
   assert.match(MAIN, /ipcMain\.handle\('client:auto-join',answered\(/, 'the switch goes through the setup window door');

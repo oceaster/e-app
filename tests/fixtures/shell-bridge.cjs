@@ -56,6 +56,7 @@ contextBridge.exposeInMainWorld('eServerSetup', {
   instanceZone: async (id, zone) => { calls.push(['instanceZone', id, zone]); return { ok: true, value: { zone } }; },
   openBill: async (url) => { calls.push(['openBill', url]); return { ok: true }; },
   setLayout: async (layout) => { calls.push(['setLayout', layout]); current = { ...current, layout }; for (const listener of listeners) listener(current); return { ok: true }; },
+  setAutoJoin: async (autoJoin) => { calls.push(['setAutoJoin', autoJoin]); if (current.refuseStartup) return { ok: false, error: 'That could not be saved.' }; current = { ...current, autoJoin }; for (const listener of listeners) listener(current); return { ok: true }; },
   instances: async () => { calls.push(['instances']); return { ok: true }; },
   plans: async () => { calls.push(['plans']); return { ok: true }; },
   coupon: async (code) => { calls.push(['coupon', code]); return code.trim().toUpperCase() === 'SPRING'

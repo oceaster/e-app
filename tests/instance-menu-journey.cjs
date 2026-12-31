@@ -188,7 +188,7 @@ async function main() {
       domain: row.querySelector('.server-origin')?.textContent || '',
       badges: [...row.querySelectorAll('.server-badges .server-role')].map(b => b.textContent),
       owner: row.querySelector('.server-owner')?.textContent || '',
-      actions: [...row.querySelectorAll('.server-actions button:not(.server-auto-join)')].map(b => b.textContent),
+      actions: [...row.querySelectorAll('.server-actions button')].map(b => b.textContent),
       connect: !!row.querySelector('button.server-connect'),
     }));
     return {
@@ -498,6 +498,34 @@ async function main() {
   await push(BASE);
   await until('the summary', `document.getElementById('servers-summary').textContent.startsWith('5 servers, 1 awake')`);
   assert.equal(await run(`document.getElementById('layout-switch').title`), 'Show as a list');
+
+  {
+  // ON STARTUP: one menu beside the count, instead of a switch on every server (Owen, 2026-12-31).
+  const startup = () => run(`(() => { const s = document.getElementById('startup'); return { value: s.value, shown: s.selectedOptions[0].textContent, off: s.disabled, all: [...s.options].map(o => o.textContent) }; })()`);
+  const choose = name => run(`(() => { const s = document.getElementById('startup'); s.value = [...s.options].find(o => o.textContent === ${JSON.stringify(name)}).value; s.dispatchEvent(new Event('change')); })()`);
+  const offered = await startup();
+  assert.equal(offered.shown, 'Show Menu');
+  assert.equal(offered.off, false);
+  assert.ok(offered.all.length > 2 && !offered.all.includes('Guild'), 'servers that can be opened, never an invitation: ' + offered.all);
+  const wanted = offered.all[1];
+  await choose(wanted);
+  await until('the choice', `document.getElementById('servers-status').textContent.includes('will open when the app starts')`);
+  const kept = (await calls()).filter(call => call[0] === 'setAutoJoin');
+  assert.equal(kept.length, 1);
+  assert.equal((await startup()).value, kept[0][1]);
+  if (process.env.STARTUP_SHOT) for (const width of [1200, 390]) {
+    win.setContentSize(width, 800); await pause(500);
+    fs.writeFileSync(`${process.env.STARTUP_SHOT}-${width}.png`, (await win.webContents.capturePage()).toPNG());
+    if (width === 390) { win.setContentSize(1200, 800); await pause(300); }
+  }
+  await push({ ...BASE, autoJoin: kept[0][1], refuseStartup: true });
+  await choose('Show Menu');
+  await until('the refusal', `document.getElementById('startup').selectedOptions[0].textContent === ${JSON.stringify(wanted)}`);
+  await push({ ...BASE, autoJoin: 'https://gone.example' });
+  assert.equal((await startup()).shown, 'Show Menu', 'a server no longer listed is not what will open');
+  assert.equal(await run(`document.querySelectorAll('.server-auto-join').length`), 0);
+  await push(BASE);
+  }
   await run(`document.getElementById('layout-switch').click()`);
   await until('the rack', `document.querySelectorAll('#server-rack .unit').length === 5`);
   assert.deepEqual((await calls()).filter(call => call[0] === 'setLayout'), [['setLayout', 'list']]);
