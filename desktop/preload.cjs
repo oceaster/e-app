@@ -12,6 +12,7 @@ if(location.protocol==='file:'||chromeDocument){
   // or a plan; the Company session, the accounts origin and the Stripe URL stay in the main
   // process. `plans` and `instances` are reads and answer with the published state.
   instances:()=>ipcRenderer.invoke('client:instances-refresh'),plans:()=>ipcRenderer.invoke('client:instance-plans'),
+  coupon:code=>ipcRenderer.invoke('client:instance-coupon',code),
   createInstance:payload=>ipcRenderer.invoke('client:instance-create',payload),
   changePlan:(id,plan)=>ipcRenderer.invoke('client:instance-plan',id,plan),
   closePayment:()=>ipcRenderer.invoke('client:payment-close'),

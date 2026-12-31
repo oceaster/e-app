@@ -33,7 +33,7 @@ test('the document carries the menu and the create page, and no rename page', ()
 });
 
 test('the renderer names the seven calls and draws every part of a row', () => {
-  for (const call of ['bridge.instances()', 'bridge.plans()', 'bridge.createInstance(',
+  for (const call of ['bridge.instances()', 'bridge.plans()', 'bridge.coupon(', 'bridge.createInstance(',
     'bridge.changePlan(', 'bridge.paymentMethod(', 'bridge.deleteInstance(', 'bridge.undoDeleteInstance(', 'bridge.leaveInstance(']) {
     assert.ok(SHELL.includes(call), `shell.mjs must call ${call}`);
   }
@@ -113,7 +113,7 @@ test('the transport keeps the account token out of every answer', () => {
 test('My Servers and the shop are the website’s own files, unchanged since they were copied', () => {
   const crypto = require('node:crypto'), folder = 'desktop/vendor/servers/';
   const sums = read(folder + 'SHA256SUMS').trim().split('\n').map(line => line.split('  '));
-  assert.deepEqual(sums.map(([, name]) => name), ['badges.mjs', 'card.mjs', 'rack.mjs', 'servers.css', 'shop.mjs', 'zones.mjs']);
+  assert.deepEqual(sums.map(([, name]) => name), ['badges.mjs', 'card.mjs', 'coupon.mjs', 'rack.mjs', 'servers.css', 'shop.mjs', 'zones.mjs']);
   for (const [sum, name] of sums) assert.equal(crypto.createHash('sha256').update(read(folder + name)).digest('hex'), sum, name + ' is changed on the website, then synchronized');
 });
 

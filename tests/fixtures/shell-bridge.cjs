@@ -58,6 +58,9 @@ contextBridge.exposeInMainWorld('eServerSetup', {
   setLayout: async (layout) => { calls.push(['setLayout', layout]); current = { ...current, layout }; for (const listener of listeners) listener(current); return { ok: true }; },
   instances: async () => { calls.push(['instances']); return { ok: true }; },
   plans: async () => { calls.push(['plans']); return { ok: true }; },
+  coupon: async (code) => { calls.push(['coupon', code]); return code.trim().toUpperCase() === 'SPRING'
+    ? { ok: true, coupon: { code: 'SPRING', words: '20% off the first month', percentOff: 20, amountOffCents: 0, months: 1 } }
+    : { ok: false, error: 'That discount code is not valid.' }; },
   createInstance: async (payload) => {
     calls.push(['createInstance', payload]);
     return { ok: true, payment: 'done', instance: { id: 'new', displayName: payload.displayName, domain: payload.domain } };

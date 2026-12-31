@@ -1,303 +1,313 @@
-:is(#server-rack,#server-shop,#checkout-card){font:400 15px/1.6 var(--ec-font-body);color:var(--ec-ink);overflow-wrap:anywhere}
-:is(#server-rack,#server-shop,#checkout-card) [hidden]{display:none}
-:is(#server-rack,#server-shop,#checkout-card) :is(h1,h2,h3,h4,p){margin:0}
-:is(#server-rack,#server-shop,#checkout-card) h1{font:400 clamp(44px,6vw,64px)/1.15 var(--ec-font-display);letter-spacing:-.035em}
-:is(#server-rack,#server-shop,#checkout-card) p{color:var(--ec-muted);margin:.4em 0}
-:is(#server-rack,#server-shop,#checkout-card) :is(button,input){font:inherit;color:inherit}
-:is(#server-rack,#server-shop,#checkout-card) button{background:transparent;border:1px solid var(--ec-line-strong);border-radius:9px;min-height:44px;padding:9px 16px;cursor:pointer;font-size:14px}
-:is(#server-rack,#server-shop,#checkout-card) button:hover{border-color:currentColor}
-:is(#server-rack,#server-shop,#checkout-card) button:disabled{opacity:.6;cursor:wait}
-:is(#server-rack,#server-shop,#checkout-card) .primary{color:var(--ec-panel-soft);background:var(--ec-accent-action);font-weight:600}
-:is(#server-rack,#server-shop,#checkout-card) .danger,:is(#server-rack,#server-shop,#checkout-card) [role=alert]{color:#ffaaa0}
-html[data-easter-theme=light] :is(#server-rack,#server-shop,#checkout-card) :is(.danger,[role=alert]){color:#a12524}
-:is(#server-rack,#server-shop,#checkout-card) :focus-visible{outline:2px solid var(--ec-accent);outline-offset:3px}
-:is(#server-rack,#server-shop,#checkout-card) :is(.summary,dialog form){display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}
-:is(#server-rack,#server-shop,#checkout-card) legend h1,:is(#server-rack,#server-shop,#checkout-card) h2{font:400 32px/1.25 var(--ec-font-display)}
-:is(#server-rack,#server-shop,#checkout-card) dialog{width:min(460px,calc(100% - 32px));padding:28px;background:var(--ec-panel);color:var(--ec-ink);border:1px solid var(--ec-line);border-radius:18px}
-:is(#server-rack,#server-shop,#checkout-card) dialog::backdrop{background:var(--modal-scrim);backdrop-filter:blur(var(--modal-blur))}
-:is(#server-rack,#server-shop,#checkout-card) dialog p{margin:18px 0 26px}
-:is(#server-rack,#server-shop,#checkout-card) fieldset,.fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;border:0;min-width:0;margin:0 0 28px;padding:0}
-:is(#server-rack,#server-shop,#checkout-card) legend{padding:0 0 22px}
-:is(#server-rack,#server-shop,#checkout-card) fieldset label{display:flex;gap:12px;align-items:baseline;cursor:pointer;padding:20px 16px;background:var(--ec-panel);border:1px solid var(--ec-line);border-radius:14px}
-:is(#server-rack,#server-shop,#checkout-card) fieldset span{flex:1}
-:is(#server-rack,#server-shop,#checkout-card) fieldset small{display:block;margin-top:6px;color:var(--ec-muted);line-height:1.45}
-:is(#server-rack,#server-shop,#checkout-card) fieldset label:has(:checked){border-color:var(--ec-accent);background:var(--ec-accent-wash)}
-:is(#server-rack,#server-shop,#checkout-card) input[type=radio]{flex:0 0 16px;width:16px;height:16px;margin:0;padding:0;accent-color:var(--ec-accent-action)}
-:is(#server-rack,#server-shop,#checkout-card) fieldset label>strong{white-space:nowrap;font-size:14px}
-:is(#server-rack,#server-shop,#checkout-card) fieldset label>span{min-width:0}
-:is(#server-rack,#server-shop,#checkout-card) .fields input{display:block;background:var(--ec-panel-soft);padding:12px;margin-top:8px;border-radius:9px;width:100%;border:1px solid var(--ec-line-strong)}
-:is(#server-rack,#server-shop,#checkout-card) .summary{border-top:1px solid var(--ec-line);padding-top:22px}
-:is(#server-rack,#server-shop,#checkout-card) .summary+p{font-size:13px}
-:is(#server-rack,#server-shop,#checkout-card) #notice:not(:empty){background:var(--ec-accent-wash);border-left:2px solid var(--ec-accent);padding:12px 18px;margin:0 0 26px;color:var(--ec-ink)}
-@media(max-width:740px){:is(#server-rack,#server-shop,#checkout-card) fieldset,:is(#server-rack,#server-shop,#checkout-card) .fields{grid-template-columns:1fr}:is(#server-rack,#server-shop,#checkout-card) fieldset label{gap:8px;padding:16px 12px}:is(#server-rack,#server-shop,#checkout-card) .primary{width:100%}}
-:is(#server-rack,#server-shop,#checkout-card) progress{appearance:none;display:block;width:100%;height:6px;margin:8px 0;border:0;border-radius:3px;overflow:hidden;background:var(--ec-line-strong)}
-:is(#server-rack,#server-shop,#checkout-card) progress::-webkit-progress-bar{background:var(--ec-line-strong)}
-:is(#server-rack,#server-shop,#checkout-card) progress::-webkit-progress-value{background:var(--ec-accent-action);transition:width .6s}
-:is(#server-rack,#server-shop,#checkout-card) progress::-moz-progress-bar{background:var(--ec-accent-action)}
-:is(#server-rack,#server-shop,#checkout-card) .actions{display:flex;flex-wrap:wrap;gap:10px}
-:is(#server-rack,#server-shop,#checkout-card) .usage{margin:0 0 28px;background:var(--ec-panel);border:1px solid var(--ec-line);border-radius:14px}
-:is(#server-rack,#server-shop,#checkout-card) .usage summary{min-height:44px;padding:14px 16px;font-weight:600;cursor:pointer}
-:is(#server-rack,#server-shop,#checkout-card) .usage small{color:var(--ec-muted);font-size:13px;font-weight:400}
-:is(#server-rack,#server-shop,#checkout-card) .usage summary small{margin-left:10px}
-:is(#server-rack,#server-shop,#checkout-card) .usage section{margin:0 16px;padding:18px 0;border-top:1px solid var(--ec-line)}
-:is(#server-rack,#server-shop,#checkout-card) .usage p{font-size:14px;margin:8px 0 12px}
-:is(#server-rack,#server-shop,#checkout-card) .usage-head{display:flex;align-items:center;gap:10px;cursor:pointer}
-:is(#server-rack,#server-shop,#checkout-card) .usage-head input{width:18px;height:18px;margin:0;accent-color:var(--ec-accent-action)}
-:is(#server-rack,#server-shop,#checkout-card) .usage-cap{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 16px;font-size:14px}
-:is(#server-rack,#server-shop,#checkout-card) .usage-cap input{width:130px;padding:9px 12px;background:var(--ec-panel-soft);border:1px solid var(--ec-line-strong);border-radius:9px}
-:is(#server-rack,#server-shop,#checkout-card) .usage-cap:has(:disabled){opacity:.6}
-:is(#server-rack,#server-shop,#checkout-card) .door{display:inline-flex;align-items:center;min-height:44px;padding:0 6px;color:var(--ec-accent)}
-:is(#server-rack,#server-shop,#checkout-card) #view>.actions{margin-top:18px}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon){font:400 15px/1.6 var(--ec-font-body);color:var(--ec-ink);overflow-wrap:anywhere}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) [hidden]{display:none}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) :is(h1,h2,h3,h4,p){margin:0}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) h1{font:400 clamp(44px,6vw,64px)/1.15 var(--ec-font-display);letter-spacing:-.035em}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) p{color:var(--ec-muted);margin:.4em 0}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) :is(button,input){font:inherit;color:inherit}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) button{background:transparent;border:1px solid var(--ec-line-strong);border-radius:9px;min-height:44px;padding:9px 16px;cursor:pointer;font-size:14px}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) button:hover{border-color:currentColor}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) button:disabled{opacity:.6;cursor:wait}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .primary{color:var(--ec-panel-soft);background:var(--ec-accent-action);font-weight:600}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .danger,:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) [role=alert]{color:#ffaaa0}
+html[data-easter-theme=light] :is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) :is(.danger,[role=alert]){color:#a12524}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) :focus-visible{outline:2px solid var(--ec-accent);outline-offset:3px}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) :is(.summary,dialog form){display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) legend h1,:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) h2{font:400 32px/1.25 var(--ec-font-display)}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) dialog{width:min(460px,calc(100% - 32px));padding:28px;background:var(--ec-panel);color:var(--ec-ink);border:1px solid var(--ec-line);border-radius:18px}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) dialog::backdrop{background:var(--modal-scrim);backdrop-filter:blur(var(--modal-blur))}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) dialog p{margin:18px 0 26px}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) fieldset,.fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;border:0;min-width:0;margin:0 0 28px;padding:0}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) legend{padding:0 0 22px}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) fieldset label{display:flex;gap:12px;align-items:baseline;cursor:pointer;padding:20px 16px;background:var(--ec-panel);border:1px solid var(--ec-line);border-radius:14px}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) fieldset span{flex:1}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) fieldset small{display:block;margin-top:6px;color:var(--ec-muted);line-height:1.45}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) fieldset label:has(:checked){border-color:var(--ec-accent);background:var(--ec-accent-wash)}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) input[type=radio]{flex:0 0 16px;width:16px;height:16px;margin:0;padding:0;accent-color:var(--ec-accent-action)}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) fieldset label>strong{white-space:nowrap;font-size:14px}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) fieldset label>span{min-width:0}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .fields input{display:block;background:var(--ec-panel-soft);padding:12px;margin-top:8px;border-radius:9px;width:100%;border:1px solid var(--ec-line-strong)}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .summary{border-top:1px solid var(--ec-line);padding-top:22px}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .summary+p{font-size:13px}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) #notice:not(:empty){background:var(--ec-accent-wash);border-left:2px solid var(--ec-accent);padding:12px 18px;margin:0 0 26px;color:var(--ec-ink)}
+@media(max-width:740px){:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) fieldset,:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .fields{grid-template-columns:1fr}:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) fieldset label{gap:8px;padding:16px 12px}:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .primary{width:100%}}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) progress{appearance:none;display:block;width:100%;height:6px;margin:8px 0;border:0;border-radius:3px;overflow:hidden;background:var(--ec-line-strong)}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) progress::-webkit-progress-bar{background:var(--ec-line-strong)}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) progress::-webkit-progress-value{background:var(--ec-accent-action);transition:width .6s}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) progress::-moz-progress-bar{background:var(--ec-accent-action)}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .actions{display:flex;flex-wrap:wrap;gap:10px}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .usage{margin:0 0 28px;background:var(--ec-panel);border:1px solid var(--ec-line);border-radius:14px}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .usage summary{min-height:44px;padding:14px 16px;font-weight:600;cursor:pointer}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .usage small{color:var(--ec-muted);font-size:13px;font-weight:400}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .usage summary small{margin-left:10px}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .usage section{margin:0 16px;padding:18px 0;border-top:1px solid var(--ec-line)}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .usage p{font-size:14px;margin:8px 0 12px}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .usage-head{display:flex;align-items:center;gap:10px;cursor:pointer}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .usage-head input{width:18px;height:18px;margin:0;accent-color:var(--ec-accent-action)}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .usage-cap{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 16px;font-size:14px}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .usage-cap input{width:130px;padding:9px 12px;background:var(--ec-panel-soft);border:1px solid var(--ec-line-strong);border-radius:9px}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .usage-cap:has(:disabled){opacity:.6}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .door{display:inline-flex;align-items:center;min-height:44px;padding:0 6px;color:var(--ec-accent)}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) #view>.actions{margin-top:18px}
 /* a server's timezone: the checkout and My Servers */
-:is(#server-rack,#server-shop,#checkout-card) .zone-choice{display:block;font-weight:600}
-:is(#server-rack,#server-shop,#checkout-card) .zone-choice select{display:block;width:100%;min-height:48px;margin-top:8px;padding:10px 12px;font:inherit;font-weight:400;color:var(--ec-ink);background:var(--ec-panel-soft);border:1px solid var(--ec-line-strong);border-radius:9px}
-:is(#server-rack,#server-shop,#checkout-card) .zone-clock{color:var(--ec-muted)}
-:is(#server-rack,#server-shop,#checkout-card) .fields .zone-clock{margin:8px 0 0;font-size:13px}
-:is(#server-rack,#server-shop,#checkout-card) .fields .zone-choice select{padding:12px;border-radius:9px}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .zone-choice{display:block;font-weight:600}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .zone-choice select{display:block;width:100%;min-height:48px;margin-top:8px;padding:10px 12px;font:inherit;font-weight:400;color:var(--ec-ink);background:var(--ec-panel-soft);border:1px solid var(--ec-line-strong);border-radius:9px}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .zone-clock{color:var(--ec-muted)}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .fields .zone-clock{margin:8px 0 0;font-size:13px}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .fields .zone-choice select{padding:12px;border-radius:9px}
+/* a discount code at the checkout */
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .coupon{margin:0 0 28px}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .coupon label{display:block;font-weight:600}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .coupon-row{display:flex;gap:10px;margin-top:8px}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .coupon input{flex:1;margin:0;font-size:16px;min-width:0;min-height:48px;padding:12px;font-weight:400;background:var(--ec-panel-soft);border:1px solid var(--ec-line-strong);border-radius:9px}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .coupon button{min-height:48px}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .coupon button:disabled{cursor:default}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .coupon p{min-height:1.6em;margin:8px 0 0;font-size:14px;color:var(--ec-ink)}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .coupon.wrong p{color:#ffaaa0}
+html[data-easter-theme=light] :is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .coupon.wrong p{color:#a12524}
 /* The rack: metal, holes and lamps are the page's one loud thing. Everything around it stays quiet. */
-:is(#server-rack,#server-shop,#checkout-card){--rail:#08161c;--rail-edge:#ffffff1f;--hole:#000;--metal:#1b323c;--metal-lit:#25404b;--inside:#0a1a21;--bay:#07141a;--seam:#00000080;
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon){--rail:#08161c;--rail-edge:#ffffff1f;--hole:#000;--metal:#1b323c;--metal-lit:#25404b;--inside:#0a1a21;--bay:#07141a;--seam:#00000080;
  --lamp-on:#74dc8a;--lamp-busy:#f3b64c;--lamp-asleep:#6ca6d1;--lamp-fault:#ff7f6b;--lamp-idle:#6f8388;--ear:34px}
-html[data-easter-theme=light] :is(#server-rack,#server-shop,#checkout-card){--rail:#c3ccda;--rail-edge:#8a96ad;--hole:#69748a;--metal:#f1f4fa;--metal-lit:#fff;--inside:#dfe5ef;--bay:#cbd4e3;--seam:#8d99b080;
+html[data-easter-theme=light] :is(#server-rack,#server-shop,#checkout-card,#checkout-coupon){--rail:#c3ccda;--rail-edge:#8a96ad;--hole:#69748a;--metal:#f1f4fa;--metal-lit:#fff;--inside:#dfe5ef;--bay:#cbd4e3;--seam:#8d99b080;
  --lamp-on:#23894a;--lamp-busy:#b96f00;--lamp-asleep:#3f78a6;--lamp-fault:#c23a2b;--lamp-idle:#8b95a8}
-:is(#server-rack,#server-shop,#checkout-card) .rack{position:relative;padding:14px var(--ear) 18px;background:var(--rail);border:1px solid var(--rail-edge);border-radius:10px;box-shadow:0 18px 40px var(--ec-shadow-color)}
-:is(#server-rack,#server-shop,#checkout-card) .rack::before,:is(#server-rack,#server-shop,#checkout-card) .rack::after{content:'';position:absolute;top:18px;bottom:18px;width:8px;background:radial-gradient(circle at 4px 4px,var(--hole) 3.2px,transparent 3.8px) 0 0/8px 22px repeat-y}
-:is(#server-rack,#server-shop,#checkout-card) .rack::before{left:calc((var(--ear) - 8px)/2)}
-:is(#server-rack,#server-shop,#checkout-card) .rack::after{right:calc((var(--ear) - 8px)/2)}
-:is(#server-rack,#server-shop,#checkout-card) :is(.rack,.cards)>header{display:flex;align-items:center;justify-content:space-between;gap:12px 20px;flex-wrap:wrap;padding:6px 6px 18px}
-:is(#server-rack,#server-shop,#checkout-card) :is(.rack,.cards)>header p{margin:2px 0 0}
-:is(#server-rack,#server-shop,#checkout-card) .rack h3{margin:20px 6px 8px;font-size:14px;font-weight:500;color:var(--ec-muted)}
-:is(#server-rack,#server-shop,#checkout-card) .rack button{background:var(--metal);border-color:var(--rail-edge)}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .rack{position:relative;padding:14px var(--ear) 18px;background:var(--rail);border:1px solid var(--rail-edge);border-radius:10px;box-shadow:0 18px 40px var(--ec-shadow-color)}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .rack::before,:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .rack::after{content:'';position:absolute;top:18px;bottom:18px;width:8px;background:radial-gradient(circle at 4px 4px,var(--hole) 3.2px,transparent 3.8px) 0 0/8px 22px repeat-y}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .rack::before{left:calc((var(--ear) - 8px)/2)}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .rack::after{right:calc((var(--ear) - 8px)/2)}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) :is(.rack,.cards)>header{display:flex;align-items:center;justify-content:space-between;gap:12px 20px;flex-wrap:wrap;padding:6px 6px 18px}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) :is(.rack,.cards)>header p{margin:2px 0 0}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .rack h3{margin:20px 6px 8px;font-size:14px;font-weight:500;color:var(--ec-muted)}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .rack button{background:var(--metal);border-color:var(--rail-edge)}
 
-:is(#server-rack,#server-shop,#checkout-card) .rack h1{font-size:26px;letter-spacing:-.02em}
-:is(#server-rack,#server-shop,#checkout-card) .tools{flex:none;display:flex;gap:8px}
-:is(#server-rack,#server-shop,#checkout-card) .tools button{flex:none;display:grid;place-items:center;width:44px;padding:0}
-:is(#server-rack,#server-shop,#checkout-card) .tools svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .rack h1{font-size:26px;letter-spacing:-.02em}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .tools{flex:none;display:flex;gap:8px}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .tools button{flex:none;display:grid;place-items:center;width:44px;padding:0}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .tools svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
 
-:is(#server-rack,#server-shop,#checkout-card) .rack{display:flex;flex-direction:column;box-sizing:border-box}
-:is(#server-rack,#server-shop,#checkout-card) .rack>*{flex:none}
-:is(#server-rack,#server-shop,#checkout-card) .rack>.bare{flex:1 0 0;margin-top:5px;border-radius:4px;opacity:.55;background:repeating-linear-gradient(var(--inside) 0 76px,transparent 76px 81px)}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .rack{display:flex;flex-direction:column;box-sizing:border-box}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .rack>*{flex:none}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .rack>.bare{flex:1 0 0;margin-top:5px;border-radius:4px;opacity:.55;background:repeating-linear-gradient(var(--inside) 0 76px,transparent 76px 81px)}
 
 /* one unit */
-:is(#server-rack,#server-shop,#checkout-card) .unit{position:relative;display:block;padding:0;border:0;margin:0 0 5px;background:linear-gradient(var(--metal-lit),var(--metal) 14%,var(--metal) 86%,var(--seam)) var(--metal);border-radius:4px;box-shadow:0 1px 0 var(--seam)}
-:is(#server-rack,#server-shop,#checkout-card) .face{position:relative;display:grid;grid-template-columns:auto 14px minmax(150px,1.1fr) minmax(0,1.2fr) minmax(120px,.9fr) 14px;align-items:center;gap:0 22px;min-height:calc(58px + 30px*var(--units));padding:12px 20px}
-:is(#server-rack,#server-shop,#checkout-card) .face:has(.enter){grid-template-columns:auto 14px minmax(150px,1.1fr) minmax(0,1.2fr) minmax(120px,.9fr) auto 14px}
-:is(#server-rack,#server-shop,#checkout-card) .face .enter{position:relative;z-index:1;white-space:nowrap}
-:is(#server-rack,#server-shop,#checkout-card) .first-start:has(+.enter){grid-column:4/6}
-:is(#server-rack,#server-shop,#checkout-card) .face:hover{background:var(--ec-accent-wash)}
-:is(#server-rack,#server-shop,#checkout-card) .marks{display:flex;align-items:center;gap:12px}
-:is(#server-rack,#server-shop,#checkout-card) .marks .flag{width:30px;height:20px;border-radius:2px;overflow:hidden;box-shadow:0 0 0 1px #0004}
-:is(#server-rack,#server-shop,#checkout-card) .marks .rank{width:64px;height:48px;filter:drop-shadow(0 1px 1px #0006)}
-:is(#server-rack,#server-shop,#checkout-card) .marks svg{display:block;width:100%;height:100%}
-:is(#server-rack,#server-shop,#checkout-card) .lamp{width:12px;height:12px;border-radius:50%;background:var(--lamp);box-shadow:0 0 0 3px var(--bay),0 0 12px var(--glow,transparent)}
-:is(#server-rack,#server-shop,#checkout-card) .unit{--lamp:var(--lamp-idle)}
-:is(#server-rack,#server-shop,#checkout-card) .unit[data-lamp=on]{--lamp:var(--lamp-on);--glow:var(--lamp-on)}
-:is(#server-rack,#server-shop,#checkout-card) .unit[data-lamp=busy]{--lamp:var(--lamp-busy);--glow:var(--lamp-busy)}
-:is(#server-rack,#server-shop,#checkout-card) .unit[data-lamp=asleep]{--lamp:var(--lamp-asleep)}
-:is(#server-rack,#server-shop,#checkout-card) .unit[data-lamp=fault]{--lamp:var(--lamp-fault);--glow:var(--lamp-fault)}
-:is(#server-rack,#server-shop,#checkout-card) .plate h4{line-height:1.3}
-:is(#server-rack,#server-shop,#checkout-card) .plate p{margin:1px 0 0;font-size:13px}
-:is(#server-rack,#server-shop,#checkout-card) .said{display:block;font-size:13px;color:var(--ec-ink)}
-:is(#server-rack,#server-shop,#checkout-card) .rack .pull{all:unset;font:600 18px/1.3 var(--ec-font-body);cursor:pointer}
-:is(#server-rack,#server-shop,#checkout-card) .rack .pull:disabled{cursor:default}
-:is(#server-rack,#server-shop,#checkout-card) .pull::after{content:'';position:absolute;inset:0;border-radius:4px}
-:is(#server-rack,#server-shop,#checkout-card) .rack .pull:focus-visible{outline:0}
-:is(#server-rack,#server-shop,#checkout-card) .pull:focus-visible::after{outline:2px solid var(--ec-accent);outline-offset:-2px}
-:is(#server-rack,#server-shop,#checkout-card) .rack small{display:block;margin-top:8px;font-size:13px;color:var(--ec-muted)}
-:is(#server-rack,#server-shop,#checkout-card) .bay-row{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:4px;max-width:300px}
-:is(#server-rack,#server-shop,#checkout-card) .bay-row i{height:24px;border-radius:2px;background:linear-gradient(to top,var(--ec-accent-action) var(--fill),var(--bay) var(--fill));box-shadow:inset 0 0 0 1px var(--rail-edge)}
-:is(#server-rack,#server-shop,#checkout-card) .strip i{display:block;height:12px;background:linear-gradient(to right,var(--lamp-on) var(--fill),var(--bay) var(--fill));mask:repeating-linear-gradient(to right,#000 0 7px,transparent 7px 10px)}
-:is(#server-rack,#server-shop,#checkout-card) .first-start{grid-column:4/-1}
-:is(#server-rack,#server-shop,#checkout-card) .handle{width:9px;height:9px;margin:-5px auto 0;border:solid var(--ec-muted);border-width:0 2px 2px 0;transform:rotate(45deg);transition:transform .28s}
-:is(#server-rack,#server-shop,#checkout-card) .face:hover .handle{border-color:var(--ec-accent)}
-:is(#server-rack,#server-shop,#checkout-card) [data-out=true] .handle{transform:translateY(5px) rotate(225deg)}
-:is(#server-rack,#server-shop,#checkout-card) .warn{margin:0;padding:10px 20px 12px 20px;font-size:14px;color:var(--ec-ink);border-top:1px solid var(--seam)}
-:is(#server-rack,#server-shop,#checkout-card) [data-lamp=fault] .warn{color:var(--ec-danger)}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .unit{position:relative;display:block;padding:0;border:0;margin:0 0 5px;background:linear-gradient(var(--metal-lit),var(--metal) 14%,var(--metal) 86%,var(--seam)) var(--metal);border-radius:4px;box-shadow:0 1px 0 var(--seam)}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .face{position:relative;display:grid;grid-template-columns:auto 14px minmax(150px,1.1fr) minmax(0,1.2fr) minmax(120px,.9fr) 14px;align-items:center;gap:0 22px;min-height:calc(58px + 30px*var(--units));padding:12px 20px}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .face:has(.enter){grid-template-columns:auto 14px minmax(150px,1.1fr) minmax(0,1.2fr) minmax(120px,.9fr) auto 14px}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .face .enter{position:relative;z-index:1;white-space:nowrap}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .first-start:has(+.enter){grid-column:4/6}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .face:hover{background:var(--ec-accent-wash)}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .marks{display:flex;align-items:center;gap:12px}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .marks .flag{width:30px;height:20px;border-radius:2px;overflow:hidden;box-shadow:0 0 0 1px #0004}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .marks .rank{width:64px;height:48px;filter:drop-shadow(0 1px 1px #0006)}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .marks svg{display:block;width:100%;height:100%}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .lamp{width:12px;height:12px;border-radius:50%;background:var(--lamp);box-shadow:0 0 0 3px var(--bay),0 0 12px var(--glow,transparent)}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .unit{--lamp:var(--lamp-idle)}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .unit[data-lamp=on]{--lamp:var(--lamp-on);--glow:var(--lamp-on)}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .unit[data-lamp=busy]{--lamp:var(--lamp-busy);--glow:var(--lamp-busy)}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .unit[data-lamp=asleep]{--lamp:var(--lamp-asleep)}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .unit[data-lamp=fault]{--lamp:var(--lamp-fault);--glow:var(--lamp-fault)}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .plate h4{line-height:1.3}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .plate p{margin:1px 0 0;font-size:13px}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .said{display:block;font-size:13px;color:var(--ec-ink)}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .rack .pull{all:unset;font:600 18px/1.3 var(--ec-font-body);cursor:pointer}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .rack .pull:disabled{cursor:default}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .pull::after{content:'';position:absolute;inset:0;border-radius:4px}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .rack .pull:focus-visible{outline:0}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .pull:focus-visible::after{outline:2px solid var(--ec-accent);outline-offset:-2px}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .rack small{display:block;margin-top:8px;font-size:13px;color:var(--ec-muted)}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .bay-row{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:4px;max-width:300px}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .bay-row i{height:24px;border-radius:2px;background:linear-gradient(to top,var(--ec-accent-action) var(--fill),var(--bay) var(--fill));box-shadow:inset 0 0 0 1px var(--rail-edge)}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .strip i{display:block;height:12px;background:linear-gradient(to right,var(--lamp-on) var(--fill),var(--bay) var(--fill));mask:repeating-linear-gradient(to right,#000 0 7px,transparent 7px 10px)}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .first-start{grid-column:4/-1}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .handle{width:9px;height:9px;margin:-5px auto 0;border:solid var(--ec-muted);border-width:0 2px 2px 0;transform:rotate(45deg);transition:transform .28s}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .face:hover .handle{border-color:var(--ec-accent)}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) [data-out=true] .handle{transform:translateY(5px) rotate(225deg)}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .warn{margin:0;padding:10px 20px 12px 20px;font-size:14px;color:var(--ec-ink);border-top:1px solid var(--seam)}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) [data-lamp=fault] .warn{color:var(--ec-danger)}
 
 /* pulled out */
-:is(#server-rack,#server-shop,#checkout-card) .drawer{display:grid;grid-template-rows:0fr;visibility:hidden;transition:grid-template-rows .28s cubic-bezier(.3,.7,.2,1),visibility .28s}
-:is(#server-rack,#server-shop,#checkout-card) [data-out=true] .drawer{grid-template-rows:1fr;visibility:visible}
-:is(#server-rack,#server-shop,#checkout-card) .inside{overflow:hidden;min-height:0;background:var(--inside);border-radius:0 0 4px 4px}
-:is(#server-rack,#server-shop,#checkout-card) .readings{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,225px),1fr));gap:26px 32px;padding:22px 20px 22px 22px}
-:is(#server-rack,#server-shop,#checkout-card) :is(h5,h6){margin:0 0 10px;font-size:15px;font-weight:600}
-:is(#server-rack,#server-shop,#checkout-card) h6{margin:16px 0 6px;font-size:14px}
-:is(#server-rack,#server-shop,#checkout-card) dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 16px;margin:0;font-size:14px;line-height:1.45}
-:is(#server-rack,#server-shop,#checkout-card) dt{color:var(--ec-muted)}
-:is(#server-rack,#server-shop,#checkout-card) .readings :is(dt,dd){font-size:14px;line-height:1.45}
-:is(#server-rack,#server-shop,#checkout-card) dd{margin:0;text-align:right;font-variant-numeric:tabular-nums}
-:is(#server-rack,#server-shop,#checkout-card) .bills{list-style:none;margin:0;padding:0;font-size:14px}
-:is(#server-rack,#server-shop,#checkout-card) .bills li{padding:3px 0}
-:is(#server-rack,#server-shop,#checkout-card) .bills a{color:var(--ec-accent)}
-:is(#server-rack,#server-shop,#checkout-card) .inside .actions{margin:0 20px;padding:16px 0 20px;border-top:1px solid var(--seam)}
-:is(#server-rack,#server-shop,#checkout-card) .inside button:disabled{cursor:default}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .drawer{display:grid;grid-template-rows:0fr;visibility:hidden;transition:grid-template-rows .28s cubic-bezier(.3,.7,.2,1),visibility .28s}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) [data-out=true] .drawer{grid-template-rows:1fr;visibility:visible}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .inside{overflow:hidden;min-height:0;background:var(--inside);border-radius:0 0 4px 4px}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .readings{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,225px),1fr));gap:26px 32px;padding:22px 20px 22px 22px}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) :is(h5,h6){margin:0 0 10px;font-size:15px;font-weight:600}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) h6{margin:16px 0 6px;font-size:14px}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 16px;margin:0;font-size:14px;line-height:1.45}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) dt{color:var(--ec-muted)}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .readings :is(dt,dd){font-size:14px;line-height:1.45}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) dd{margin:0;text-align:right;font-variant-numeric:tabular-nums}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .bills{list-style:none;margin:0;padding:0;font-size:14px}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .bills li{padding:3px 0}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .bills a{color:var(--ec-accent)}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .inside .actions{margin:0 20px;padding:16px 0 20px;border-top:1px solid var(--seam)}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .inside button:disabled{cursor:default}
 
 /* room for one more */
-html[data-easter-theme=light] :is(#server-rack,#server-shop,#checkout-card) .rack :is(h3,header p){color:var(--ec-ink)}
-:is(#server-rack,#server-shop,#checkout-card) .slot{display:flex;align-items:center;justify-content:space-between;gap:6px 16px;flex-wrap:wrap;min-height:76px;box-sizing:border-box;padding:14px 20px;border:1px dashed var(--rail-edge);border-radius:4px;color:var(--ec-muted);text-decoration:none}
-html[data-easter-theme=light] :is(#server-rack,#server-shop,#checkout-card) .slot{color:var(--ec-ink)}
-:is(#server-rack,#server-shop,#checkout-card) .slot strong{font-weight:500}
-:is(#server-rack,#server-shop,#checkout-card) .slot span{color:var(--ec-accent);font-weight:600}
-html[data-easter-theme=light] :is(#server-rack,#server-shop,#checkout-card) .slot span{color:var(--ec-accent-hover)}
-:is(#server-rack,#server-shop,#checkout-card) .slot:hover{border-color:currentColor}
+html[data-easter-theme=light] :is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .rack :is(h3,header p){color:var(--ec-ink)}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .slot{display:flex;align-items:center;justify-content:space-between;gap:6px 16px;flex-wrap:wrap;min-height:76px;box-sizing:border-box;padding:14px 20px;border:1px dashed var(--rail-edge);border-radius:4px;color:var(--ec-muted);text-decoration:none}
+html[data-easter-theme=light] :is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .slot{color:var(--ec-ink)}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .slot strong{font-weight:500}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .slot span{color:var(--ec-accent);font-weight:600}
+html[data-easter-theme=light] :is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .slot span{color:var(--ec-accent-hover)}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .slot:hover{border-color:currentColor}
 
 @media(max-width:740px){
- :is(#server-rack,#server-shop,#checkout-card){--ear:16px}
- :is(#server-rack,#server-shop,#checkout-card) :is(.rack,.cards)>header{flex-wrap:nowrap}
- :is(#server-rack,#server-shop,#checkout-card) .face{grid-template-columns:auto 14px minmax(0,1fr) 14px;gap:14px 12px;padding:16px 14px}
- :is(#server-rack,#server-shop,#checkout-card) .face:has(.enter){grid-template-columns:auto 14px minmax(0,1fr) 14px}
- :is(#server-rack,#server-shop,#checkout-card) .face>:is(.bays,.strip,.first-start,.enter){grid-column:1/-1}
- :is(#server-rack,#server-shop,#checkout-card) .handle{grid-area:1/4}
- :is(#server-rack,#server-shop,#checkout-card) .warn{padding:10px 14px 12px}
- :is(#server-rack,#server-shop,#checkout-card) .marks{gap:8px}
- :is(#server-rack,#server-shop,#checkout-card) .marks .flag{width:24px;height:16px}
- :is(#server-rack,#server-shop,#checkout-card) .marks .rank{width:52px;height:39px}
- :is(#server-rack,#server-shop,#checkout-card) .readings{padding:18px 14px}
- :is(#server-rack,#server-shop,#checkout-card) .inside .actions{margin:0 14px}
- :is(#server-rack,#server-shop,#checkout-card) .inside .actions button{flex:1 1 140px}
+ :is(#server-rack,#server-shop,#checkout-card,#checkout-coupon){--ear:16px}
+ :is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) :is(.rack,.cards)>header{flex-wrap:nowrap}
+ :is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .face{grid-template-columns:auto 14px minmax(0,1fr) 14px;gap:14px 12px;padding:16px 14px}
+ :is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .face:has(.enter){grid-template-columns:auto 14px minmax(0,1fr) 14px}
+ :is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .face>:is(.bays,.strip,.first-start,.enter){grid-column:1/-1}
+ :is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .handle{grid-area:1/4}
+ :is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .warn{padding:10px 14px 12px}
+ :is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .marks{gap:8px}
+ :is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .marks .flag{width:24px;height:16px}
+ :is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .marks .rank{width:52px;height:39px}
+ :is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .readings{padding:18px 14px}
+ :is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .inside .actions{margin:0 14px}
+ :is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .inside .actions button{flex:1 1 140px}
 }
 @media(prefers-reduced-motion:no-preference){
- :is(#server-rack,#server-shop,#checkout-card) [data-lamp=busy] .lamp{animation:lamp 1.4s ease-in-out infinite alternate}
- :is(#server-rack,#server-shop,#checkout-card) .refresh[aria-busy=true] svg{animation:turn .8s linear infinite}
+ :is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) [data-lamp=busy] .lamp{animation:lamp 1.4s ease-in-out infinite alternate}
+ :is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .refresh[aria-busy=true] svg{animation:turn .8s linear infinite}
  @keyframes turn{to{transform:rotate(1turn)}}
  @keyframes lamp{to{opacity:.35}}
 }
-@media(prefers-reduced-motion:reduce){:is(#server-rack,#server-shop,#checkout-card) :is(.drawer,.handle){transition:none}}
+@media(prefers-reduced-motion:reduce){:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) :is(.drawer,.handle){transition:none}}
 /* asking for a server's timezone */
-:is(#server-rack,#server-shop,#checkout-card) .zone p{margin:12px 0 18px}
-:is(#server-rack,#server-shop,#checkout-card) .zone form{display:block}
-:is(#server-rack,#server-shop,#checkout-card) .zone form p{margin:10px 0 0}
-:is(#server-rack,#server-shop,#checkout-card) .zone .problem{color:var(--ec-ink);font-weight:600}
-:is(#server-rack,#server-shop,#checkout-card) .zone .problem:empty{display:none}
-:is(#server-rack,#server-shop,#checkout-card) .zone .actions{justify-content:flex-end;margin-top:22px}
-@media(max-width:740px){:is(#server-rack,#server-shop,#checkout-card) .zone .actions button{flex:1;width:auto}}
-:is(#server-rack,#server-shop,#checkout-card) .rack .hint{flex:1 0 100%;margin:0;font-size:14px;color:var(--ec-muted)}
-:is(#server-rack,#server-shop,#checkout-card) .rack .hint:empty{display:none}
-:is(#server-rack,#server-shop,#checkout-card) .rack .actions .primary:not(:disabled){color:var(--ec-panel-soft);background:var(--ec-accent-action);border-color:transparent}
-:is(#server-rack,#server-shop,#checkout-card) .rack .actions .primary:not(:disabled):hover{filter:brightness(1.08)}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .zone p{margin:12px 0 18px}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .zone form{display:block}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .zone form p{margin:10px 0 0}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .zone .problem{color:var(--ec-ink);font-weight:600}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .zone .problem:empty{display:none}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .zone .actions{justify-content:flex-end;margin-top:22px}
+@media(max-width:740px){:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .zone .actions button{flex:1;width:auto}}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .rack .hint{flex:1 0 100%;margin:0;font-size:14px;color:var(--ec-muted)}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .rack .hint:empty{display:none}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .rack .actions .primary:not(:disabled){color:var(--ec-panel-soft);background:var(--ec-accent-action);border-color:transparent}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .rack .actions .primary:not(:disabled):hover{filter:brightness(1.08)}
 
 /* the same servers as the app's own cards (e-app desktop/connections.css) */
-:is(#server-rack,#server-shop,#checkout-card):has(.cards){max-width:none;padding:clamp(26px,4vw,48px) 0 64px}
-:is(#server-rack,#server-shop,#checkout-card) .cards>header{padding:0 0 24px;margin-bottom:24px;border-bottom:1px solid var(--ec-line)}
-:is(#server-rack,#server-shop,#checkout-card) .cards h1{font-size:clamp(32px,5vw,56px);line-height:1.08}
-:is(#server-rack,#server-shop,#checkout-card) .server-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,350px),1fr));gap:16px;list-style:none;margin:0;padding:0}
-:is(#server-rack,#server-shop,#checkout-card) .server{display:flex;flex-direction:column;min-width:0;border:1px solid var(--ec-line);border-radius:16px;background:var(--ec-panel)}
-:is(#server-rack,#server-shop,#checkout-card) .server:focus-within{border-color:var(--ec-accent-action)}
-:is(#server-rack,#server-shop,#checkout-card) .server-info{flex:1;display:flex;flex-direction:column;align-items:flex-start;gap:6px;min-width:0;padding:20px}
-:is(#server-rack,#server-shop,#checkout-card) .server p{margin:0}
-:is(#server-rack,#server-shop,#checkout-card) .top{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;width:100%}
-:is(#server-rack,#server-shop,#checkout-card) .top .marks{flex:none;gap:10px;height:24px}
-:is(#server-rack,#server-shop,#checkout-card) .top .rank{margin:-6px -16px -6px -8px}
-:is(#server-rack,#server-shop,#checkout-card) .server h2{font:650 19px/1.25 var(--ec-font-body)}
-:is(#server-rack,#server-shop,#checkout-card) .server .quiet{font-size:13px}
-:is(#server-rack,#server-shop,#checkout-card) .server .quiet[data-going]{color:#ffaaa0;font-weight:600}
-html[data-easter-theme=light] :is(#server-rack,#server-shop,#checkout-card) .server .quiet[data-going]{color:#a12524}
-:is(#server-rack,#server-shop,#checkout-card) .server .owner{margin:4px 0;font-size:14px;color:var(--ec-ink)}
-:is(#server-rack,#server-shop,#checkout-card) .server-badges{display:flex;flex-wrap:wrap;gap:6px}
-:is(#server-rack,#server-shop,#checkout-card) .server-badges span{padding:2px 8px;margin-top:3px;border:1px solid var(--ec-line-strong);border-radius:99px;font-size:11px;font-weight:600}
-:is(#server-rack,#server-shop,#checkout-card) .server-badges .tier{color:var(--ec-accent-action);background:var(--ec-accent-wash)}
-:is(#server-rack,#server-shop,#checkout-card) .server-badges [data-internal]{color:#f5eaff;background:#432f71;border-color:#8665bd}
-:is(#server-rack,#server-shop,#checkout-card) .server .first-start{width:100%;font-size:13px}
-:is(#server-rack,#server-shop,#checkout-card) .server-actions{display:flex;flex-wrap:wrap;padding:2px 10px;border-top:1px solid var(--ec-line)}
-:is(#server-rack,#server-shop,#checkout-card) .server-actions button{width:auto;min-height:42px;padding:6px 10px;border:0;border-radius:8px;font-size:13px;color:var(--ec-muted)}
-:is(#server-rack,#server-shop,#checkout-card) .server-actions button:hover{color:var(--ec-ink);background:var(--ec-panel-soft)}
-:is(#server-rack,#server-shop,#checkout-card) .server-actions .danger:hover{color:#ffaaa0}
-html[data-easter-theme=light] :is(#server-rack,#server-shop,#checkout-card) .server-actions .danger:hover{color:#a12524}
-:is(#server-rack,#server-shop,#checkout-card) .server .connect{margin:10px 20px 20px;border:1px solid var(--ec-accent-action);border-radius:10px;background:var(--ec-accent-wash);color:var(--ec-accent-action);font-weight:650}
-:is(#server-rack,#server-shop,#checkout-card) .server-info+.connect{margin-top:0}
-:is(#server-rack,#server-shop,#checkout-card) .server .connect:hover:not(:disabled){background:var(--ec-panel-soft)}
-:is(#server-rack,#server-shop,#checkout-card) .server .connect:disabled{cursor:default;opacity:1;color:var(--ec-muted);border-color:var(--ec-line);background:transparent}
-:is(#server-rack,#server-shop,#checkout-card) .server .hint{margin:-10px 20px 20px;font-size:13px}
-:is(#server-rack,#server-shop,#checkout-card) .server .hint:empty{display:none}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon):has(.cards){max-width:none;padding:clamp(26px,4vw,48px) 0 64px}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .cards>header{padding:0 0 24px;margin-bottom:24px;border-bottom:1px solid var(--ec-line)}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .cards h1{font-size:clamp(32px,5vw,56px);line-height:1.08}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .server-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,350px),1fr));gap:16px;list-style:none;margin:0;padding:0}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .server{display:flex;flex-direction:column;min-width:0;border:1px solid var(--ec-line);border-radius:16px;background:var(--ec-panel)}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .server:focus-within{border-color:var(--ec-accent-action)}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .server-info{flex:1;display:flex;flex-direction:column;align-items:flex-start;gap:6px;min-width:0;padding:20px}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .server p{margin:0}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .top{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;width:100%}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .top .marks{flex:none;gap:10px;height:24px}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .top .rank{margin:-6px -16px -6px -8px}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .server h2{font:650 19px/1.25 var(--ec-font-body)}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .server .quiet{font-size:13px}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .server .quiet[data-going]{color:#ffaaa0;font-weight:600}
+html[data-easter-theme=light] :is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .server .quiet[data-going]{color:#a12524}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .server .owner{margin:4px 0;font-size:14px;color:var(--ec-ink)}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .server-badges{display:flex;flex-wrap:wrap;gap:6px}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .server-badges span{padding:2px 8px;margin-top:3px;border:1px solid var(--ec-line-strong);border-radius:99px;font-size:11px;font-weight:600}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .server-badges .tier{color:var(--ec-accent-action);background:var(--ec-accent-wash)}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .server-badges [data-internal]{color:#f5eaff;background:#432f71;border-color:#8665bd}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .server .first-start{width:100%;font-size:13px}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .server-actions{display:flex;flex-wrap:wrap;padding:2px 10px;border-top:1px solid var(--ec-line)}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .server-actions button{width:auto;min-height:42px;padding:6px 10px;border:0;border-radius:8px;font-size:13px;color:var(--ec-muted)}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .server-actions button:hover{color:var(--ec-ink);background:var(--ec-panel-soft)}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .server-actions .danger:hover{color:#ffaaa0}
+html[data-easter-theme=light] :is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .server-actions .danger:hover{color:#a12524}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .server .connect{margin:10px 20px 20px;border:1px solid var(--ec-accent-action);border-radius:10px;background:var(--ec-accent-wash);color:var(--ec-accent-action);font-weight:650}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .server-info+.connect{margin-top:0}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .server .connect:hover:not(:disabled){background:var(--ec-panel-soft)}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .server .connect:disabled{cursor:default;opacity:1;color:var(--ec-muted);border-color:var(--ec-line);background:transparent}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .server .hint{margin:-10px 20px 20px;font-size:13px}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .server .hint:empty{display:none}
 /* The shop: a plain web store. The adverts are the product pictures and the only loud thing on the page. */
-:is(#server-rack,#server-shop,#checkout-card):has(.shop){max-width:1180px;padding-top:44px}
-:is(#server-rack,#server-shop,#checkout-card) .shop-head{margin:0 0 30px}
-:is(#server-rack,#server-shop,#checkout-card) .shop-top{display:flex;align-items:flex-end;justify-content:space-between;gap:16px 32px;flex-wrap:wrap}
-:is(#server-rack,#server-shop,#checkout-card) .region{display:flex;align-items:center;gap:10px;font-size:14px;font-weight:600;color:var(--ec-ink)}
-:is(#server-rack,#server-shop,#checkout-card) .region>div{position:relative}
-:is(#server-rack,#server-shop,#checkout-card) .region .flag{flex:none;width:27px;height:18px;border-radius:2px;overflow:hidden;box-shadow:0 0 0 1px #0003}
-:is(#server-rack,#server-shop,#checkout-card) .region svg{display:block;width:100%;height:100%}
-:is(#server-rack,#server-shop,#checkout-card) .region :is(button,li){display:flex;align-items:center;gap:12px;min-height:44px;padding:9px 12px;font:inherit;font-weight:500;color:var(--ec-ink);white-space:nowrap;cursor:pointer}
-:is(#server-rack,#server-shop,#checkout-card) .region button{min-width:190px;background:var(--ec-panel);border:1px solid var(--ec-line-strong);border-radius:9px}
-:is(#server-rack,#server-shop,#checkout-card) .region button::after{content:'';width:7px;height:7px;margin:-4px 3px 0 auto;border:solid currentColor;border-width:0 1.75px 1.75px 0;transform:rotate(45deg)}
-:is(#server-rack,#server-shop,#checkout-card) .region ul{position:absolute;z-index:5;top:calc(100% + 6px);right:0;min-width:100%;margin:0;padding:5px;list-style:none;background:var(--ec-panel);border:1px solid var(--ec-line-strong);border-radius:11px;box-shadow:0 12px 30px #0003}
-:is(#server-rack,#server-shop,#checkout-card) .region ul[hidden]{display:none}
-:is(#server-rack,#server-shop,#checkout-card) .region li{border-radius:7px}
-:is(#server-rack,#server-shop,#checkout-card) .region li[aria-selected=true]{color:var(--ec-accent);font-weight:600}
-:is(#server-rack,#server-shop,#checkout-card) .region li:is(:hover,:focus-visible):not([aria-disabled=true]){background:color-mix(in srgb,var(--ec-accent) 12%,transparent)}
-:is(#server-rack,#server-shop,#checkout-card) .region li[aria-disabled=true]{color:var(--ec-disabled-ink);cursor:not-allowed}
-:is(#server-rack,#server-shop,#checkout-card) .region li[aria-disabled=true] .flag{opacity:.5}
-:is(#server-rack,#server-shop,#checkout-card) .shop-head h1{font-size:clamp(36px,5vw,56px)}
-:is(#server-rack,#server-shop,#checkout-card) .shop-head>p{max-width:66ch;margin-top:12px}
-:is(#server-rack,#server-shop,#checkout-card) .shop-head .subtitle{margin-top:6px;font:400 clamp(20px,2.4vw,26px)/1.35 var(--ec-font-display);color:var(--ec-ink)}
-:is(#server-rack,#server-shop,#checkout-card) .shop-foot{margin-top:56px}
-:is(#server-rack,#server-shop,#checkout-card) .shop-foot .small-print{max-width:80ch}
-:is(#server-rack,#server-shop,#checkout-card) .promises{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px 32px;list-style:none;margin:0 0 18px;padding:0}
-:is(#server-rack,#server-shop,#checkout-card) .promises li{border-top:3px solid var(--ec-accent);padding-top:12px}
-:is(#server-rack,#server-shop,#checkout-card) .promises strong{display:block;font:400 23px/1.25 var(--ec-font-display)}
-:is(#server-rack,#server-shop,#checkout-card) .promises span{color:var(--ec-muted)}
-:is(#server-rack,#server-shop,#checkout-card) .small-print{font-size:13px}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon):has(.shop){max-width:1180px;padding-top:44px}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .shop-head{margin:0 0 30px}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .shop-top{display:flex;align-items:flex-end;justify-content:space-between;gap:16px 32px;flex-wrap:wrap}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .region{display:flex;align-items:center;gap:10px;font-size:14px;font-weight:600;color:var(--ec-ink)}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .region>div{position:relative}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .region .flag{flex:none;width:27px;height:18px;border-radius:2px;overflow:hidden;box-shadow:0 0 0 1px #0003}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .region svg{display:block;width:100%;height:100%}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .region :is(button,li){display:flex;align-items:center;gap:12px;min-height:44px;padding:9px 12px;font:inherit;font-weight:500;color:var(--ec-ink);white-space:nowrap;cursor:pointer}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .region button{min-width:190px;background:var(--ec-panel);border:1px solid var(--ec-line-strong);border-radius:9px}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .region button::after{content:'';width:7px;height:7px;margin:-4px 3px 0 auto;border:solid currentColor;border-width:0 1.75px 1.75px 0;transform:rotate(45deg)}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .region ul{position:absolute;z-index:5;top:calc(100% + 6px);right:0;min-width:100%;margin:0;padding:5px;list-style:none;background:var(--ec-panel);border:1px solid var(--ec-line-strong);border-radius:11px;box-shadow:0 12px 30px #0003}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .region ul[hidden]{display:none}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .region li{border-radius:7px}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .region li[aria-selected=true]{color:var(--ec-accent);font-weight:600}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .region li:is(:hover,:focus-visible):not([aria-disabled=true]){background:color-mix(in srgb,var(--ec-accent) 12%,transparent)}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .region li[aria-disabled=true]{color:var(--ec-disabled-ink);cursor:not-allowed}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .region li[aria-disabled=true] .flag{opacity:.5}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .shop-head h1{font-size:clamp(36px,5vw,56px)}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .shop-head>p{max-width:66ch;margin-top:12px}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .shop-head .subtitle{margin-top:6px;font:400 clamp(20px,2.4vw,26px)/1.35 var(--ec-font-display);color:var(--ec-ink)}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .shop-foot{margin-top:56px}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .shop-foot .small-print{max-width:80ch}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .promises{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px 32px;list-style:none;margin:0 0 18px;padding:0}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .promises li{border-top:3px solid var(--ec-accent);padding-top:12px}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .promises strong{display:block;font:400 23px/1.25 var(--ec-font-display)}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .promises span{color:var(--ec-muted)}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .small-print{font-size:13px}
 
 
-:is(#server-rack,#server-shop,#checkout-card) .products{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:26px 24px;list-style:none;margin:0;padding:0}
-:is(#server-rack,#server-shop,#checkout-card) .products>li{display:grid}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .products{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:26px 24px;list-style:none;margin:0;padding:0}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .products>li{display:grid}
 /* Both faces share one grid cell, so a card is as tall as its taller face and nothing moves when it turns. */
-:is(#server-rack,#server-shop,#checkout-card) .stand{display:grid;perspective:1400px}
-:is(#server-rack,#server-shop,#checkout-card) .card{--paper:#28618a;--print:#fff;display:grid;transform-style:preserve-3d;transition:transform .5s cubic-bezier(.3,.7,.3,1);cursor:pointer}
-:is(#server-rack,#server-shop,#checkout-card) .stand[data-turned] .card{transform:rotateY(180deg)}
-:is(#server-rack,#server-shop,#checkout-card) .side{grid-area:1/1;min-width:0;display:flex;flex-direction:column;overflow:hidden;backface-visibility:hidden;border:1px solid var(--ec-line);border-radius:12px;background:var(--ec-panel)}
-:is(#server-rack,#server-shop,#checkout-card) .stand:hover .side{border-color:var(--ec-line-strong);box-shadow:0 10px 24px var(--ec-shadow-color)}
-:is(#server-rack,#server-shop,#checkout-card) .back{transform:rotateY(180deg)}
-:is(#server-rack,#server-shop,#checkout-card) .card[data-plan=nano]{--paper:#f4bb42;--print:#33250a}
-:is(#server-rack,#server-shop,#checkout-card) .card[data-plan=basic]{--paper:#a32a3d}
-:is(#server-rack,#server-shop,#checkout-card) .card[data-plan=personal]{--paper:#23695a}
-:is(#server-rack,#server-shop,#checkout-card) .card[data-plan=plus]{--paper:#5840b8}
-:is(#server-rack,#server-shop,#checkout-card) .card[data-plan=pro]{--paper:#1f5c96}
-:is(#server-rack,#server-shop,#checkout-card) .card[data-plan=ultimate]{--paper:#1d2342}
-:is(#server-rack,#server-shop,#checkout-card) .side p{margin:0}
-:is(#server-rack,#server-shop,#checkout-card) .poster{display:flex;flex-direction:column;background:var(--paper);color:var(--print)}
-:is(#server-rack,#server-shop,#checkout-card) .poster p{color:inherit}
-:is(#server-rack,#server-shop,#checkout-card) .ad{padding:18px 20px 0}
-:is(#server-rack,#server-shop,#checkout-card) .who{font-size:13px;font-weight:600}
-:is(#server-rack,#server-shop,#checkout-card) .headline{margin-top:4px!important;font:400 27px/1.15 var(--ec-font-display);letter-spacing:-.01em}
-:is(#server-rack,#server-shop,#checkout-card) .art{aspect-ratio:320/162}
-:is(#server-rack,#server-shop,#checkout-card) .art svg{display:block;width:100%;height:100%}
-:is(#server-rack,#server-shop,#checkout-card) .info{flex:1;display:flex;flex-direction:column;padding:16px 20px 14px;font-size:14px;line-height:1.5}
-:is(#server-rack,#server-shop,#checkout-card) .head{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin-bottom:6px}
-:is(#server-rack,#server-shop,#checkout-card) .head h2{font:600 20px/1.3 var(--ec-font-body);color:var(--ec-ink)}
-:is(#server-rack,#server-shop,#checkout-card) .cost{white-space:nowrap;font-size:13px}
-:is(#server-rack,#server-shop,#checkout-card) .cost strong{font-size:22px;color:var(--ec-ink);font-variant-numeric:tabular-nums}
-:is(#server-rack,#server-shop,#checkout-card) .facts{list-style:none;margin:auto 0 0;padding:10px 0 0;font-size:13px;color:var(--ec-ink)}
-:is(#server-rack,#server-shop,#checkout-card) .card-actions{display:flex;gap:8px;margin:0 20px 20px}
-:is(#server-rack,#server-shop,#checkout-card) .card-actions button{flex:1 1 auto;padding:8px 10px;font-weight:600;white-space:nowrap}
-:is(#server-rack,#server-shop,#checkout-card) .card-actions .take{flex-grow:2;background:var(--ec-accent-action);color:var(--ec-on-accent);border-color:transparent}
-:is(#server-rack,#server-shop,#checkout-card) .card-actions .take:hover{background:var(--ec-accent-hover)}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .stand{display:grid;perspective:1400px}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .card{--paper:#28618a;--print:#fff;display:grid;transform-style:preserve-3d;transition:transform .5s cubic-bezier(.3,.7,.3,1);cursor:pointer}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .stand[data-turned] .card{transform:rotateY(180deg)}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .side{grid-area:1/1;min-width:0;display:flex;flex-direction:column;overflow:hidden;backface-visibility:hidden;border:1px solid var(--ec-line);border-radius:12px;background:var(--ec-panel)}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .stand:hover .side{border-color:var(--ec-line-strong);box-shadow:0 10px 24px var(--ec-shadow-color)}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .back{transform:rotateY(180deg)}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .card[data-plan=nano]{--paper:#f4bb42;--print:#33250a}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .card[data-plan=basic]{--paper:#a32a3d}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .card[data-plan=personal]{--paper:#23695a}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .card[data-plan=plus]{--paper:#5840b8}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .card[data-plan=pro]{--paper:#1f5c96}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .card[data-plan=ultimate]{--paper:#1d2342}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .side p{margin:0}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .poster{display:flex;flex-direction:column;background:var(--paper);color:var(--print)}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .poster p{color:inherit}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .ad{padding:18px 20px 0}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .who{font-size:13px;font-weight:600}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .headline{margin-top:4px!important;font:400 27px/1.15 var(--ec-font-display);letter-spacing:-.01em}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .art{aspect-ratio:320/162}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .art svg{display:block;width:100%;height:100%}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .info{flex:1;display:flex;flex-direction:column;padding:16px 20px 14px;font-size:14px;line-height:1.5}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .head{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin-bottom:6px}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .head h2{font:600 20px/1.3 var(--ec-font-body);color:var(--ec-ink)}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .cost{white-space:nowrap;font-size:13px}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .cost strong{font-size:22px;color:var(--ec-ink);font-variant-numeric:tabular-nums}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .facts{list-style:none;margin:auto 0 0;padding:10px 0 0;font-size:13px;color:var(--ec-ink)}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .card-actions{display:flex;gap:8px;margin:0 20px 20px}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .card-actions button{flex:1 1 auto;padding:8px 10px;font-weight:600;white-space:nowrap}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .card-actions .take{flex-grow:2;background:var(--ec-accent-action);color:var(--ec-on-accent);border-color:transparent}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .card-actions .take:hover{background:var(--ec-accent-hover)}
 /* The back keeps the card's own colour as a band, then two quiet lists. */
-:is(#server-rack,#server-shop,#checkout-card) .band{display:flex;align-items:baseline;justify-content:space-between;gap:12px;padding:16px 20px;background:var(--paper);color:var(--print)}
-:is(#server-rack,#server-shop,#checkout-card) .band h2{font:400 27px/1.15 var(--ec-font-display)}
-:is(#server-rack,#server-shop,#checkout-card) .band :is(.cost,.cost strong){color:inherit}
-:is(#server-rack,#server-shop,#checkout-card) .label{flex:1;padding:12px 20px 14px}
-:is(#server-rack,#server-shop,#checkout-card) .label h3{margin:4px 0 2px;font-size:14px;font-weight:600;color:var(--ec-ink)}
-:is(#server-rack,#server-shop,#checkout-card) .label dl{display:block;margin:0 0 6px}
-:is(#server-rack,#server-shop,#checkout-card) .label dl>div{display:flex;justify-content:space-between;gap:10px;padding:3px 0;line-height:1.4}
-:is(#server-rack,#server-shop,#checkout-card) .label dl>div+div{border-top:1px solid var(--ec-line)}
-:is(#server-rack,#server-shop,#checkout-card) .label :is(dt,dd){font-size:13px;line-height:inherit;color:var(--ec-muted)}
-:is(#server-rack,#server-shop,#checkout-card) .label dd{text-align:right;color:var(--ec-ink);font-variant-numeric:tabular-nums}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .band{display:flex;align-items:baseline;justify-content:space-between;gap:12px;padding:16px 20px;background:var(--paper);color:var(--print)}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .band h2{font:400 27px/1.15 var(--ec-font-display)}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .band :is(.cost,.cost strong){color:inherit}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .label{flex:1;padding:12px 20px 14px}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .label h3{margin:4px 0 2px;font-size:14px;font-weight:600;color:var(--ec-ink)}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .label dl{display:block;margin:0 0 6px}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .label dl>div{display:flex;justify-content:space-between;gap:10px;padding:3px 0;line-height:1.4}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .label dl>div+div{border-top:1px solid var(--ec-line)}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .label :is(dt,dd){font-size:13px;line-height:inherit;color:var(--ec-muted)}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .label dd{text-align:right;color:var(--ec-ink);font-variant-numeric:tabular-nums}
 
-:is(#server-rack,#server-shop,#checkout-card) .counter{display:grid;grid-template-columns:minmax(0,340px) minmax(0,1fr);gap:28px 48px;align-items:start}
-:is(#server-rack,#server-shop,#checkout-card) .counter .stand{view-transition-name:taken-card}
-:is(#server-rack,#server-shop,#checkout-card) .counter .put-back{width:100%;margin-top:14px}
-:is(#server-rack,#server-shop,#checkout-card) .counter .fields{grid-template-columns:1fr;margin-top:22px}
-:is(#server-rack,#server-shop,#checkout-card) .counter .summary{align-items:center}
-:is(#server-rack,#server-shop,#checkout-card) .counter .summary strong{font-size:20px}
-:is(#server-rack,#server-shop,#checkout-card) .counter .summary strong small{display:block;font-size:13px;font-weight:400;color:var(--ec-muted)}
-@media(max-width:980px){:is(#server-rack,#server-shop,#checkout-card) .products{grid-template-columns:repeat(2,minmax(0,1fr))}}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .counter{display:grid;grid-template-columns:minmax(0,340px) minmax(0,1fr);gap:28px 48px;align-items:start}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .counter .stand{view-transition-name:taken-card}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .counter .put-back{width:100%;margin-top:14px}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .counter .fields{grid-template-columns:1fr;margin-top:22px}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .counter .summary{align-items:center}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .counter .summary strong{font-size:20px}
+:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .counter .summary strong small{display:block;font-size:13px;font-weight:400;color:var(--ec-muted)}
+@media(max-width:980px){:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .products{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:740px){
- :is(#server-rack,#server-shop,#checkout-card):has(.shop){padding-top:20px}
- :is(#server-rack,#server-shop,#checkout-card) .shop-top{flex-direction:column-reverse;align-items:stretch;gap:22px}
- :is(#server-rack,#server-shop,#checkout-card) .region{justify-content:space-between}
- :is(#server-rack,#server-shop,#checkout-card) .promises{grid-template-columns:1fr;gap:14px}
- :is(#server-rack,#server-shop,#checkout-card) .counter{grid-template-columns:1fr}
- :is(#server-rack,#server-shop,#checkout-card) .counter .art{display:none}
- :is(#server-rack,#server-shop,#checkout-card) .counter .ad{padding-bottom:16px}
+ :is(#server-rack,#server-shop,#checkout-card,#checkout-coupon):has(.shop){padding-top:20px}
+ :is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .shop-top{flex-direction:column-reverse;align-items:stretch;gap:22px}
+ :is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .region{justify-content:space-between}
+ :is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .promises{grid-template-columns:1fr;gap:14px}
+ :is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .counter{grid-template-columns:1fr}
+ :is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .counter .art{display:none}
+ :is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .counter .ad{padding-bottom:16px}
 }
-@media(max-width:620px){:is(#server-rack,#server-shop,#checkout-card) .products{grid-template-columns:1fr}}
-@media(prefers-reduced-motion:reduce){:is(#server-rack,#server-shop,#checkout-card) .card{transition:none}}
+@media(max-width:620px){:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .products{grid-template-columns:1fr}}
+@media(prefers-reduced-motion:reduce){:is(#server-rack,#server-shop,#checkout-card,#checkout-coupon) .card{transition:none}}

@@ -1,1 +1,1 @@
-- When you buy an e-server, its timezone is now right under its name, already set to yours.
+- The checkout takes an optional discount code, and shows what you pay now and afterwards.

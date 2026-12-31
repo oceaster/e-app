@@ -466,13 +466,28 @@ async function main() {
   assert.equal((await usage()).said, 'No spending limit on Overclock CPU');
   await push({ ...BASE, view: 'create', plans: PLANS });
   assert.equal((await usage()).rows[0][3], '25', 'a redraw keeps what was typed');
-  if (process.env.EASTER_SHOTS) for (const width of [1100, 390]) { win.setContentSize(width, 1000); await new Promise(r => setTimeout(r, 500)); await run(`document.getElementById('create-name').scrollIntoView()`); await new Promise(r => setTimeout(r, 300)); require('node:fs').writeFileSync(process.env.EASTER_SHOTS + '/usage' + width + '.png', (await win.webContents.capturePage()).toPNG()); }
+  // An optional discount code, below the advanced options: a wrong one stops the order, a right one shows both prices.
+  const code = text => run(`(() => { const box = document.querySelector('#checkout-coupon input'); box.value = '${text}'; box.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+  const price = () => run(`[document.getElementById('checkout-price').textContent, document.getElementById('checkout-then').textContent, document.querySelector('#checkout-coupon p').textContent]`);
+  assert.equal(await run(`!!(document.getElementById('usage-options').compareDocumentPosition(document.getElementById('checkout-coupon')) & 4)`), true);
+  await code('nope');
+  await run(`document.getElementById('create-instance').requestSubmit()`);
+  await until('the refusal', `document.querySelector('#checkout-coupon .wrong')`);
+  assert.deepEqual([await price(), await run(`document.getElementById('create-submit').disabled`)], [['£4.99 a month', 'before tax and extra usage', 'That discount code is not valid.'], false]);
+  assert.ok(!(await calls()).some(call => call[0] === 'createInstance'), 'nothing was ordered');
+  await code('spring');
+  await run(`document.querySelector('#checkout-coupon button').click()`);
+  await until('the discount', `/first month/.test(document.getElementById('checkout-price').textContent)`);
+  assert.deepEqual(await price(), ['£3.99 for the first month', 'then £4.99 a month, before tax and extra usage', '20% off the first month.']);
+  await push({ ...BASE, view: 'create', plans: PLANS });
+  assert.equal((await price())[0], '£3.99 for the first month', 'a redraw keeps the discount');
+  if (process.env.EASTER_SHOTS) for (const width of [1100, 390]) { win.setContentSize(width, 1000); await new Promise(r => setTimeout(r, 500)); await run(`document.getElementById('usage-options').scrollIntoView()`); await new Promise(r => setTimeout(r, 300)); require('node:fs').writeFileSync(process.env.EASTER_SHOTS + '/usage' + width + '.png', (await win.webContents.capturePage()).toPNG()); }
   await run(`document.getElementById('create-instance').requestSubmit()`);
 
   await until('successful create', "!document.querySelector('#servers').hidden");
   const afterCreate = await calls();
   assert.deepEqual(afterCreate.find(call => call[0] === 'createInstance'),
-    ['createInstance', { displayName: 'Studio', plan: 'personal', timezone: Intl.DateTimeFormat().resolvedOptions().timeZone, spending: {
+    ['createInstance', { displayName: 'Studio', plan: 'personal', timezone: Intl.DateTimeFormat().resolvedOptions().timeZone, coupon: 'SPRING', spending: {
       paidAi: { enabled: true, capCents: 2500 }, paidStorage: { enabled: false, capCents: 500 }, fullSpeed: { enabled: true, capCents: 0 } } }],
     `the create request carries the display name, the chosen plan and the choice of extra usage, calls=${JSON.stringify(afterCreate)}`);
   const afterCreateSentence = await run(`document.getElementById('servers-status').textContent`);

@@ -27,6 +27,7 @@
 const INSTANCES_PATH='/v2/accounts/instances';
 const WAKE_PATH='/v2/instances';
 const PLANS_PATH='/v2/accounts/instance-plans';
+const COUPON_PATH='/v2/accounts/instance-coupons/check';
 const READ_TIMEOUT_MS=10000;
 const WRITE_TIMEOUT_MS=15000;
 // Waking a sleeping server: how often to ask, and when to stop. A cold start is a machine booting.
@@ -260,17 +261,24 @@ class Instances{
 
  /** Create one. The service derives the instance id, records the plan and returns the Stripe
   *  Checkout URL. Nothing exists until that page is paid: paying is what creates the server. */
- async create({displayName,plan:planKey,spending,timezone}={}){
+ async create({displayName,plan:planKey,spending,timezone,coupon}={}){
   const name=String(displayName||'').trim();
   if(!name||name.length>MAX_DISPLAY_NAME)throw new InstanceError('invalid_display_name',MESSAGES.invalid_display_name);
   const document=await this.call(INSTANCES_PATH,{method:'POST',timeout:WRITE_TIMEOUT_MS,
-   body:{displayName:name,plan:String(planKey||''),...(spending?{spending}:{}),...(timezone?{timezone}:{})}});
+   body:{displayName:name,plan:String(planKey||''),...(spending?{spending}:{}),...(timezone?{timezone}:{}),...(coupon?{coupon:String(coupon)}:{})}});
   return {
    instance:instance(document&&document.instance),
    checkout:document&&document.checkout&&typeof document.checkout.url==='string'?document.checkout.url:null,
    // The account has no email: the purchase goes ahead and the person is told (Owen, 2026-12-23).
    warning:document&&document.checkout&&typeof document.checkout.warning==='string'?document.checkout.warning:null
   };
+ }
+
+ /** What a discount code takes off a new server. A code that cannot be used is refused in the service's words. */
+ async coupon(code){
+  const answer=await this.call(COUPON_PATH,{method:'POST',body:{code:String(code||'')}});
+  if(!answer||!text(answer.code)||!text(answer.words))throw new InstanceError('invalid_response',MESSAGES.invalid_response);
+  return {code:answer.code,words:answer.words,percentOff:number(answer.percentOff),amountOffCents:number(answer.amountOffCents)||0,months:number(answer.months)||0};
  }
 
  /** Rename the display name. Owner only, enforced by the service. */

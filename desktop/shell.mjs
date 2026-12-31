@@ -27,6 +27,7 @@ import {createRack,layoutIcon,marks} from './vendor/servers/rack.mjs';
 import {createLibraryFrame} from './library-frame.mjs';
 import {createCarousel} from './carousel.mjs';
 import {createIsland} from './island.mjs';
+import {createCoupon} from './vendor/servers/coupon.mjs';
 import {createShop} from './vendor/servers/shop.mjs';
 import {SIGN_IN_TITLE,SIGN_IN_WAIT,createSignInOptions} from './vendor/account-ui/signin-options.mjs';
 const $=id=>document.getElementById(id),bridge=window.eServerSetup;
@@ -649,6 +650,17 @@ function moneyLabel(plan){return plan.price||(Number.isFinite(plan.monthlyPence)
 const shopPrice=plan=>new Intl.NumberFormat('en-GB',{style:'currency',currency:plan.currency,currencyDisplay:'narrowSymbol'}).format(plan.monthlyPence/100);
 const shop=createShop({el:make,button:press,price:shopPrice});
 let storeDrawn='';
+// An optional discount code, the website's own field. The service answers for it.
+const coupon=createCoupon({el:make,button:press,ask:async code=>{
+ const answer=await bridge.coupon(code);if(!answer?.ok)throw Error(answer?.error||'The code could not be checked. Try again.');return answer.coupon;
+},changed:()=>drawPrice((current?.plans?.rows||[]).find(row=>row.key===chosenPlan))});
+$('checkout-coupon').append(coupon.root);
+/** What it costs: with a code, now and afterwards. */
+function drawPrice(plan){
+ const after=plan?shopPrice(plan)+' a month':'',[now,until]=plan&&coupon.price(plan.monthlyPence)||[];
+ $('checkout-price').textContent=until?shopPrice({...plan,monthlyPence:now})+' '+until:after;
+ $('checkout-then').textContent=(until&&until!=='a month'?'then '+after+', ':'')+'before tax and extra usage';
+}
 /** Take a plan to the checkout, or put it back. */
 function take(key){
  if($('create-instance').dataset.busy==='true')return;
@@ -674,7 +686,7 @@ function drawCreate(state){
   $('checkout-card').dataset.key=JSON.stringify(plan);$('checkout-card').replaceChildren(shop.card(plan));
  }
  $('checkout-heading').textContent=plan?'Checkout: '+plan.name:'';
- $('checkout-price').textContent=plan?shopPrice(plan)+' a month':'';
+ drawPrice(plan);
  buildUsage(plans);
 }
 // EXTRA USAGE, CHOSEN BEFORE PAYING: AI beyond the plan, cloud storage and Overclock CPU. The service
@@ -870,12 +882,12 @@ $('create-cancel').onclick=()=>{const from=chosenPlan;take('');$('server-shop').
 // service checks them again (it is the authority), and a refusal is printed under the form. A
 // answer comes once the payment page (desktop/payment.cjs) is finished or closed. Paid, they come back to
 // the list, where the new server shows how far its setup is; not paid, to this page as they left it.
-$('create-instance').onsubmit=event=>{
+$('create-instance').onsubmit=async event=>{
  event.preventDefault();
  const displayName=$('create-name').value.trim();
  $('create-problem').textContent='';
  if(!displayName){$('create-problem').textContent='Give your e-server a name.';$('create-name').focus();return;}
- if(!chosenPlan)return;
+ if(!chosenPlan||$('create-instance').dataset.busy==='true')return;
  const usage=usageChoice();
  if(usage.wrong){
   $('create-problem').textContent='Enter a monthly limit for '+usage.name+', from 0 to 10,000 dollars. 0 means no limit.';
@@ -883,10 +895,12 @@ $('create-instance').onsubmit=event=>{
  }
  const form=$('create-instance'),submit=$('create-submit');
  form.dataset.busy='true';submit.disabled=true;$('create-wait').hidden=false;
- bridge.createInstance({displayName,plan:chosenPlan,timezone:$('create-zone').value,...usage}).then(answer=>{
+ const code=await coupon.settle();
+ if(code===null){form.dataset.busy='false';submit.disabled=false;$('create-wait').hidden=true;return;}
+ bridge.createInstance({displayName,plan:chosenPlan,timezone:$('create-zone').value,...(code?{coupon:code}:{}),...usage}).then(answer=>{
   form.dataset.busy='false';submit.disabled=false;$('create-wait').hidden=true;
   if(answer&&answer.ok&&answer.payment==='done'){
-   $('create-name').value='';$('create-zone').value=hereZone;chosenPlan='';
+   $('create-name').value='';$('create-zone').value=hereZone;coupon.clear();chosenPlan='';
    void Promise.resolve(bridge.view('servers')).then(()=>setTimeout(()=>
     document.querySelector(':is(.server-row[data-instance="'+CSS.escape(answer.instance.id)+'"],.unit[data-server="'+CSS.escape(answer.instance.id)+'"])')?.scrollIntoView({block:'center'}),100));
    say(answer.instance.displayName+' is paid for and is being created now.'+(answer.warning?' '+answer.warning:''));
