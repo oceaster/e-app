@@ -234,8 +234,8 @@ async function main() {
   await push(BASE);
   assert.match(menu.create, /Buy/, 'Buy is in the bar');
   assert.equal(menu.add, false, 'joining is by invitation only');
-  // A CARD IS WIDE ENOUGH FOR ITS OWN ROWS (Owen, 2026-12-28): the address and the actions each
-  // stay on one line, Undo included, at the desktop's widths.
+  // A CARD IS A PHONE'S SIZE (Owen, 2026-12-31): its actions take two rows at most, Undo included, and
+  // nothing runs out of it.
   for (const width of [1100, 1366, 1920]) {
     win.setContentSize(width, 900); await pause(200);
     const wrapped = await run(`(() => { const long = document.querySelector('.server-origin'), was = long.textContent;
@@ -243,12 +243,12 @@ async function main() {
       const undo = document.createElement('button'); undo.textContent = 'Undo';
       const row = document.querySelector('.server-actions'); row.prepend(undo);
       const tops = [...row.children].map((b) => Math.round(b.getBoundingClientRect().top));
-      const said = [new Set(tops).size, Math.round(long.getBoundingClientRect().height) > 24];
+      const said = [new Set(tops).size <= 2, row.closest('.server-row').scrollWidth > row.closest('.server-row').clientWidth];
       // Connect is the row below them, as wide as the card allows.
       const card = row.closest('.server-row').getBoundingClientRect(), button = row.nextElementSibling.getBoundingClientRect();
       said.push(row.nextElementSibling.className, button.top >= row.getBoundingClientRect().bottom, Math.round(card.width - button.width));
       undo.remove(); long.textContent = was; return said; })()`);
-    assert.deepEqual(wrapped, [1, false, 'server-connect', true, 42], `one line each at ${width}px`);
+    assert.deepEqual(wrapped, [true, false, 'server-connect', true, 42], `it fits at ${width}px`);
   }
   win.setContentSize(680, 900); await pause(200);
   if (process.env.INSTANCE_MENU_SHOT) {
@@ -269,7 +269,7 @@ async function main() {
   await push(BASE);
   for (const width of [960, 390]) {
     win.setContentSize(width, 740);
-    await until('viewport resize', 'innerWidth === ' + width);
+    await until('viewport resize', 'innerWidth === ' + width); await pause(150);
     const layout = await run(`(() => {
       const main = document.querySelector('main');
       const panel = document.querySelector('#account-panel');
@@ -277,11 +277,12 @@ async function main() {
       return {
         usesWindow: panel.clientWidth === main.clientWidth,
         noOverflow: main.scrollWidth === main.clientWidth,
-        wraps: cards[0].offsetTop !== cards[1].offsetTop,
+        // One card at a time on a phone, a row of three in a window (tests/carousel-journey.cjs).
+        within: cards.filter(card => !card.inert).length,
         skip: document.querySelector('#shell-skip').hash,
       };
     })()`);
-    assert.deepEqual(layout, { usesWindow: true, noOverflow: true, wraps: width === 390, skip: '#client-servers' });
+    assert.deepEqual(layout, { usesWindow: true, noOverflow: true, within: width === 390 ? 1 : 3, skip: '#client-servers' });
   }
 
   // ── no rename here: the name is the server's, changed in its own System > Settings ──────

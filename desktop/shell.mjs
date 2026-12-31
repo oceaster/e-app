@@ -25,6 +25,7 @@
 // PIN is never asked here - the server asks, after a row is chosen.
 import {createRack,layoutIcon,marks} from './vendor/servers/rack.mjs';
 import {createLibraryFrame} from './library-frame.mjs';
+import {createCarousel} from './carousel.mjs';
 import {createIsland} from './island.mjs';
 import {createShop} from './vendor/servers/shop.mjs';
 import {SIGN_IN_TITLE,SIGN_IN_WAIT,createSignInOptions} from './vendor/account-ui/signin-options.mjs';
@@ -450,9 +451,20 @@ $('servers-refresh').onclick=()=>action(async()=>{
  button.setAttribute('aria-busy','true');rack.stale();drawn=null;
  try{await bridge.instances();}finally{button.removeAttribute('aria-busy');}
 });
+const carousel=createCarousel({list:$('server-list'),bar:$('carousel-bar'),said:$('carousel-said')});
 function drawList(rows,layout){
  const list=layout==='list',shown=rows.filter(row=>row.instance.role!=='pending'),servers=shown.map(row=>row.instance);
- $('server-list').replaceChildren(...rows.filter(row=>!list||row.instance.role==='pending').map(rowNode));
+ if(list){carousel.rest();$('server-list').replaceChildren(...rows.filter(row=>row.instance.role==='pending').map(rowNode));}
+ else{
+  carousel.show(rows.map(rowNode));
+  // A new invitation comes to the middle, once: beside it, on a phone, nobody would know of it.
+  const asked=rows.filter(row=>row.instance.role==='pending').map(row=>String(row.instance.inviteId));
+  if(asked.length)try{
+   const known=(localStorage.getItem('e-server-invitations')||'').split(' '),fresh=asked.findIndex(id=>!known.includes(id));
+   if(fresh>=0){localStorage.setItem('e-server-invitations',asked.join(' '));carousel.centre(rows.filter(row=>row.instance.role==='pending')[fresh].instance.id);}
+  }catch{/* It is still in the list. */}
+  const opening=current.waking&&rows.find(row=>row.origin===current.waking);if(opening)carousel.centre(opening.instance.id);
+ }
  $('server-rack').replaceChildren();
  if(!list){rack.tally(servers,rackStop.signal,$('servers-summary'));}
  else if(servers.length){

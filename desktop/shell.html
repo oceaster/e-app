@@ -57,7 +57,9 @@
 <div id="servers-loading" class="servers-loading" hidden><p role="status" aria-live="polite" aria-atomic="true"><span class="wait-feedback-mark" aria-hidden="true"></span><span id="servers-loading-text"></span></p><div class="servers-ghosts" aria-hidden="true"><span></span><span></span></div></div>
 <p class="client-copy instance-note" id="instances-unavailable" hidden>Instance management is not available on this account service yet. An e-server you added still connects.</p>
 <div class="server-problem" id="instances-error" hidden><p id="instances-error-text"></p><button id="instances-retry" type="button" class="account-provider">Try again</button></div>
-<ul class="server-list" id="server-list"></ul>
+<ul class="server-list" id="server-list" aria-label="My Servers"></ul>
+<div class="carousel-bar" id="carousel-bar" hidden><button type="button" aria-label="Previous server"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg></button><span aria-hidden="true"></span><button type="button" aria-label="Next server"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg></button></div>
+<p class="carousel-said" id="carousel-said" role="status" aria-live="polite"></p>
 <div id="server-rack"></div>
 <div id="servers-empty" hidden><h2>You don’t have an e-server yet</h2><p class="client-copy">Buy one, or ask an owner or admin to invite you. Invitations appear here.</p></div>
 <div class="server-problem" id="servers-error" hidden><p id="servers-error-text"></p><div class="client-actions"><button id="servers-retry" type="button" class="account-provider">Try again</button><button id="servers-fallback" type="button" class="account-provider" hidden></button></div></div>

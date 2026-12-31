@@ -1,2 +1,3 @@
-- What is playing stays with you on every page of the app: Media, Messages, Servers and Buy all have the same player at the top as inside an e-server. Press it for the full controls.
-- A film that leaves full screen now fills the whole Media page.
+- Your servers are now cards you move through. A wide window shows three in a row, with the next one each way fading into the background, and the row goes round without an end.
+- Drag the cards, use the arrow keys, a trackpad or the arrows below them, or press a faint card to bring it to the middle. The app remembers which server was in the middle.
+- The detailed list is still there, behind the layout button.

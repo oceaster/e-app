@@ -149,24 +149,24 @@ app.whenReady().then(async()=>{
  await bounded(loaded,120000,'desktop/shell.html finishing its first load');
 
  // ── 1. after sign-in the person lands on the list, not on the last server ────────────────
- await until('the list to paint',`document.querySelector('#client-servers').hidden===false && document.querySelectorAll('.server-row').length===2`);
+ await until('the list to paint',`document.querySelector('#client-servers').hidden===false && document.querySelectorAll('.server-row:not(.twin)').length===2`);
  assert.equal(await read(`document.querySelector('#account-root').hidden`),true,'the sign-in rows are not on screen after sign-in');
- assert.deepEqual(await read(`[...document.querySelectorAll('.server-name')].map(n=>n.textContent)`),['Home','Work']);
- assert.deepEqual(await read(`[...document.querySelectorAll('.server-origin')].map(n=>n.textContent)`),['home.example.test','work.example.test:8443']);
+ assert.deepEqual(await read(`[...document.querySelectorAll('.server-row:not(.twin) .server-name')].map(n=>n.textContent)`),['Home','Work']);
+ assert.deepEqual(await read(`[...document.querySelectorAll('.server-row:not(.twin) .server-origin')].map(n=>n.textContent)`),['home.example.test','work.example.test:8443']);
  // The leave control names its row: a screen reader must not hear two identical "Leave"s.
- assert.deepEqual(await read(`[...document.querySelectorAll('.server-leave')].map(b=>b.getAttribute('aria-label'))`),['Leave Home','Leave Work']);
+ assert.deepEqual(await read(`[...document.querySelectorAll('.server-row:not(.twin) .server-leave')].map(b=>b.getAttribute('aria-label'))`),['Leave Home','Leave Work']);
  assert.equal(await read(`document.querySelector('#message').textContent`),'','the list says its sentence once, in the view itself');
  await shot('01-list-dark');
 
  // ── 2. a row connects, with the origin the row holds ────────────────────────────────────
- await read(`document.querySelectorAll('.server-connect')[1].click()`);
+ await read(`document.querySelectorAll('.server-row:not(.twin) .server-connect')[1].click()`);
  await until('the connect call',`true`);
  await wait(50);
  assert.deepEqual(calls.find(call=>call[0]==='connect'),['connect','https://work.example.test:8443']);
 
  // ── 3. a member leaves THAT server ──────────────────────────────────────────────────────
  calls=[];
- await read(`document.querySelectorAll('.server-leave')[0].click()`);
+ await read(`document.querySelectorAll('.server-row:not(.twin) .server-leave')[0].click()`);
  await until('the departure to be announced',`document.querySelector('#servers-status').textContent==='You left Home.'`);
  assert.deepEqual(calls.find(call=>call[0]==='leave'),['leave','home']);
  assert.equal(await read(`!!document.querySelector('#server-add')`),false,'joining is by invitation only');
@@ -174,7 +174,7 @@ app.whenReady().then(async()=>{
  // ── 7. an empty list says so, and still offers the one thing to do ─────────────────────
  state={...state,view:'servers',instances:NO_MEMBERSHIPS,servers:{state:'empty',rows:[],error:'',limit:50,fallback:''}};publish();
  // THE DEFECT THIS VIEW SHIPPED WITH (Owen, 2026-12-15): "you have none", while still asking.
- const says=()=>read(`({state:document.querySelector('#client-servers').dataset.state,empty:!document.querySelector('#servers-empty').hidden,wait:document.querySelector('#servers-loading-text').textContent,rows:document.querySelectorAll('.server-row').length,checking:!document.querySelector('#servers-checking').hidden,old:document.querySelector('#instances-error').hidden?'':document.querySelector('#instances-error-text').textContent,locked:[...document.querySelectorAll('.server-leave')].every(b=>b.disabled),open:[...document.querySelectorAll('.server-connect')].every(b=>!b.disabled)})`);
+ const says=()=>read(`({state:document.querySelector('#client-servers').dataset.state,empty:!document.querySelector('#servers-empty').hidden,wait:document.querySelector('#servers-loading-text').textContent,rows:document.querySelectorAll('.server-row:not(.twin)').length,checking:!document.querySelector('#servers-checking').hidden,old:document.querySelector('#instances-error').hidden?'':document.querySelector('#instances-error-text').textContent,locked:[...document.querySelectorAll('.server-row:not(.twin) .server-leave')].every(b=>b.disabled),open:[...document.querySelectorAll('.server-row:not(.twin) .server-connect')].every(b=>!b.disabled)})`);
  for(const [asking,words] of [['idle','Loading…'],['loading','Fetching your e-servers…']]){
   state={...state,instances:{...NO_MEMBERSHIPS,state:asking}};publish();await wait(80);
   const seen=await says();
@@ -239,7 +239,7 @@ app.whenReady().then(async()=>{
  nativeTheme.themeSource='light';
  state={...state,instances:MEMBERSHIPS,servers:{state:'ready',rows:ROWS,error:'',limit:50,fallback:''}};publish();
  await win.webContents.reloadIgnoringCache();
- await until('the list in light',`document.querySelectorAll('.server-row').length===2 && document.documentElement.getAttribute('data-easter-theme')==='light'`);
+ await until('the list in light',`document.querySelectorAll('.server-row:not(.twin)').length===2 && document.documentElement.getAttribute('data-easter-theme')==='light'`);
  await shot('06-list-light');
  nativeTheme.themeSource='system';
 
