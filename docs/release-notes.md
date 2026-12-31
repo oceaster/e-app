@@ -1,2 +1,1 @@
-- My Servers has one On Startup menu: show the menu, or open a server of your choice. It replaces Auto Join on each server.
-- The checkout takes an optional discount code, and shows what you pay now and afterwards.
+- My Servers has one On Startup menu, across from the server count: show the menu, or open a server of your choice. It replaces Auto Join on each server.
