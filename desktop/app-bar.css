@@ -168,5 +168,26 @@ body.account .account-skip:focus { inset-block-start: var(--app-header-bottom, 7
 
 /* THE APP'S OWN MEDIA AND MESSAGES fill the window under the bar (desktop/library). */
 .library-view { display: none; }
-body.library-open .library-view { display: block; position: fixed; inset: 72px 0 0; z-index: 2; background: var(--bg); }
+body:is(.library-open, .library-asking) .library-view { display: block; position: fixed; inset: 72px 0 0; z-index: 2; background: var(--bg); }
 .library-view iframe { display: block; width: 100%; height: 100%; border: 0; }
+
+/* THE ISLAND on the app's own pages (island.mjs): what plays, and what is being waited for, over Media,
+   Messages, Servers, Buy and the node page (Owen, 2026-12-31). It lies between the wordmark and the
+   buttons, in the middle of the window when there is room; the pages become icons to make it. */
+.sf-corner { --sf-bar: var(--island-bar, 52px); --sf-layer: 20; }
+.sf-corner .sf-music[data-open] .sf-music-open { min-width: 0; }
+@media not ((max-width: 899px) or (max-height: 500px)) {
+  .sf-corner :is(.sf-music, .sf-music-player) { left: var(--island-at, 50%); }
+  .sf-corner .sf-music:not([data-open]) { max-width: var(--island-room, 200px); }
+}
+@media (min-width: 900px) and (max-width: 1500px) {
+  body.has-island .bar-page { width: 44px; justify-content: center; padding: 0; }
+  body.has-island .bar-page span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+}
+/* A small window has it as one bar along the bottom, and the page ends above it. */
+@media (max-width: 899px), (max-height: 500px) {
+  .sf-corner { display: flex; inset: auto 0 0; gap: 0; align-items: stretch; }
+  .sf-corner > .sf-loading { box-sizing: border-box; pointer-events: auto; }
+  body.has-island { padding-bottom: calc(40px + env(safe-area-inset-bottom)); }
+  body.has-island .library-view { bottom: calc(40px + env(safe-area-inset-bottom)); }
+}

@@ -1,2 +1,2 @@
-- "Waking…" goes away as soon as your server is ready. It used to stay for up to a minute.
-- Messages is dark all the way through in the dark theme, also when the theme follows your computer.
+- What is playing stays with you on every page of the app: Media, Messages, Servers and Buy all have the same player at the top as inside an e-server. Press it for the full controls.
+- A film that leaves full screen now fills the whole Media page.

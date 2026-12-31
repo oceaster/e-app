@@ -11,12 +11,13 @@ function call(name,...args){
  return new Promise((done,fail)=>{const id=++asked;waiting.set(id,{done,fail});parent.postMessage({type:'library:ask',id,name,args},'*');});
 }
 window.addEventListener('message',event=>{
- if(event.source===$('media').contentWindow){if(event.data?.type==='shell:music-state')paintPlaying(event.data.music);return;}
+ if(event.source===$('media').contentWindow){if(event.data?.type==='shell:music-state')tellPlaying(event.data.music);return;}
  if(event.source!==parent)return;
  const data=event.data;
  if(data?.type==='library:reply'){const one=waiting.get(data.id);if(!one)return;waiting.delete(data.id);if(data.ok)one.done(data.value);else one.fail(Error(data.error||'It could not be done.'));}
  else if(data?.type==='library:show')show(data.page,data.theme);
  else if(data?.type==='library:pause'){const heard=$('media').contentDocument;for(const one of heard?.querySelectorAll('audio,video')||[])one.pause();}
+ else if(data?.type==='library:music-command')command(data.control,data.at);
  else if(data?.type==='library:waking')wakes(data.server);
  else if(data?.type==='library:servers')void library.refresh();
  else if(data?.type==='library:back'&&!back())parent.postMessage({type:'library:page',page:'servers'},'*');
@@ -35,7 +36,10 @@ function back(){
 window.playingNow=on=>parent.postMessage({type:'library:playing',on},'*');
 
 let noticeTimer;
-function notice(words,ms=6000){$('notice').textContent=words;$('notice').hidden=!words;clearTimeout(noticeTimer);noticeTimer=setTimeout(()=>{$('notice').hidden=true;},ms);}
+/** What is being waited for, in the app's island. Anything said, or an empty notice, ends it. */
+let waitingFor='';
+function wait(words){if(words!==waitingFor)parent.postMessage({type:'library:wait',words:waitingFor=words},'*');}
+function notice(words,ms=6000){wait('');$('notice').textContent=words;$('notice').hidden=!words;clearTimeout(noticeTimer);noticeTimer=setTimeout(()=>{$('notice').hidden=true;},ms);}
 
 // ── the PIN pad, which is e-server's own ──
 $('pin-ask-template').innerHTML=await (await fetch('/pin.html')).text();
@@ -55,7 +59,9 @@ async function askPin({name,timed,take}){
   timer=setInterval(()=>{if(--left>0)return say();ended='expired';dialog.close();},1000);
   for(const kind of kinds)dialog.addEventListener(kind,touched,{once:true});
  }
- await window.easterAskPin('Server PIN',[{banner:'ENTER PIN',words:'Enter the PIN of this e-server.',take:async pin=>{await take(pin);ended='open';}}]);
+ // The app shows this page while it asks, whatever page is open.
+ parent.postMessage({type:'library:asking',on:true},'*');
+ try{await window.easterAskPin('Server PIN',[{banner:'ENTER PIN',words:'Enter the PIN of this e-server.',take:async pin=>{await take(pin);ended='open';}}]);}finally{parent.postMessage({type:'library:asking',on:false},'*');}
  touched();for(const kind of kinds)dialog.removeEventListener(kind,touched);
  return ended;
 }
@@ -65,8 +71,8 @@ const library=createLibrary({call,askPin,notice});
 let wakingNow='';
 function wakes(server){
  const was=wakingNow;wakingNow=server||'';
- if(wakingNow)notice('Waking '+library.nameOf(wakingNow)+'…',600000);
- else if(was)notice(library.opening(was)?'Connecting to '+library.nameOf(was)+'…':'',60000);
+ if(wakingNow)wait('Waking '+library.nameOf(wakingNow)+'…');
+ else if(was)wait(library.opening(was)?'Connecting to '+library.nameOf(was)+'…':'');
 }
 window.library=library;
 /** A link in a conversation: something in these libraries opens here, anything else in the browser. */
@@ -133,23 +139,13 @@ paintTheme(preferred());
 window.showing=library=>{for(const button of $('libraries').children)if(button.dataset.library===library)button.setAttribute('aria-current','page');else button.removeAttribute('aria-current');};
 $('libraries').addEventListener('click',event=>{const button=event.target.closest('button');if(button)$('media').contentDocument?.querySelector('#media-libraries [data-library='+button.dataset.library+']')?.click();});
 
-// ── what plays, while its own player is not on screen ──
+// ── what plays: told to the app, whose island has it on every page (desktop/island.mjs) ──
+const say=message=>parent.postMessage(message,'*');
 const command=(control,at)=>$('media').contentWindow?.postMessage({type:'shell:music-command',navigationId:'library',token:'library',control,at},location.origin);
-function paintPlaying(music){
- const bar=$('playing');bar.hidden=!music||music.expanded&&current==='media';
- if(!music)return;
- bar.toggleAttribute('data-paused',music.paused);
- bar.querySelector('[data-control=toggle]').setAttribute('aria-label',music.paused?'Play':'Pause');
- bar.querySelector('strong').textContent=music.about?.title||music.title;
- bar.querySelector('small').textContent=[music.about?.artist,music.about?.album].filter(Boolean).join(' · ');
- const art=bar.querySelector('img'),src=music.about?.art||'';
- if(art.getAttribute('src')!==src){art.hidden=!src;if(src)art.src=src;else art.removeAttribute('src');art.onerror=()=>{art.hidden=true;};}
+function tellPlaying(music){
+ const about=music?.about,art=about?.art?new URL(about.art,location.href).href:'';
+ say({type:'library:music',music:music&&{...music,about:about&&{...about,art}}});
 }
-$('playing').addEventListener('click',event=>{
- const button=event.target.closest('button');if(!button)return;
- if(button.id==='playing-open'){parent.postMessage({type:'library:page',page:'media'},'*');command('open');}
- else command(button.dataset.control);
-});
 
 // SOMEBODY IS HERE: a server that was given its PIN stays open while its library is used, as it does
 // in its own window. Nothing is said when nobody touches anything.

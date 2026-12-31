@@ -1,8 +1,8 @@
 // THE APP'S OWN MEDIA AND MESSAGES (desktop/library): their page in a frame of its own origin, and the
 // one way it reaches the app. It names an action and a server; the app around this window does the rest.
 const ACTIONS=['servers','open','ask','gather','link'];
-export function createLibraryFrame({root,bridge}){
- let frame=null,ready=false,shown=null,theme='',waking='',servers='';
+export function createLibraryFrame({root,bridge,island}){
+ let asking=false,frame=null,ready=false,shown=null,theme='',waking='',servers='';
  const origin=new URL(bridge.libraryPage||'https://none.invalid').origin;
  const tell=message=>{if(frame&&ready)frame.contentWindow.postMessage(message,origin==='null'?'*':origin);};
  window.addEventListener('message',async event=>{
@@ -10,6 +10,10 @@ export function createLibraryFrame({root,bridge}){
   const data=event.data;
   if(data?.type==='library:ready'){ready=true;tell({type:'library:show',page:shown,theme});return;}
   if(data?.type==='library:page'){if(['media','messages','servers'].includes(data.page)&&data.page!==shown)void bridge.view(data.page);return;}
+  if(data?.type==='library:music'){island?.music(data.music);return;}
+  if(data?.type==='library:wait'){island?.wait(data.words);return;}
+  // A song that follows by itself may want a PIN while another page is open: the pad comes over it.
+  if(data?.type==='library:asking'){asking=data.on===true;place();return;}
   if(data?.type==='library:playing'){bridge.libraryPlaying?.(data.on===true);return;}
   if(data?.type!=='library:ask')return;
   let answer;
@@ -20,19 +24,22 @@ export function createLibraryFrame({root,bridge}){
  const bar=document.getElementById('app-bar');
  const seat=()=>{root.style.top=Math.round(bar.getBoundingClientRect().bottom)+'px';};
  new ResizeObserver(seat).observe(bar);
+ const place=()=>{root.hidden=!shown&&!asking;document.body.classList.toggle('library-asking',asking);if(!root.hidden)seat();};
+ island?.on((control,at)=>tell({type:'library:music-command',control,at}));
  return {
   /** @param page 'media', 'messages', or null while another page of the app is on screen. */
   show(page,state){
-   root.hidden=!page;if(page)seat();
    // Signed out, or another account: everything the page holds goes with it.
    const whose=state.accountReady?String(state.account?.id??state.account?.username??''):'';
-   if(frame&&frame.dataset.account!==whose){frame.remove();frame=null;ready=false;}
-   if(!page&&!frame)return;
+   if(frame&&frame.dataset.account!==whose){frame.remove();frame=null;ready=asking=false;waking=servers='';island?.music(null);island?.wait('');}
+   island?.page(page);
+   if(!page&&!frame){shown=null;place();return;}
    if(!frame){
     frame=document.createElement('iframe');frame.title='Media and Messages';frame.dataset.account=whose;
     frame.allow='autoplay; fullscreen; microphone; picture-in-picture; clipboard-write';frame.src=bridge.libraryPage;root.replaceChildren(frame);
    }
    if(page!==shown||state.theme!==theme){shown=page;theme=state.theme||'';tell({type:'library:show',page,theme});}
+   place();
    if((state.waking||'')!==waking){waking=state.waking||'';tell({type:'library:waking',server:waking});}
    const now=JSON.stringify([(state.instances?.rows||[]).map(row=>[row.origin,row.displayName]),(state.servers?.rows||[]).map(row=>row.origin)]);
    if(now!==servers){servers=now;tell({type:'library:servers'});}

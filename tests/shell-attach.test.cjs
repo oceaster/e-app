@@ -156,7 +156,7 @@ test('the client’s hardening is unchanged, and the shell is same-origin', () =
   // or preload surface is created for it: the permission handlers still name `config.server`.
   assert.match(source, /if\(from!==config\.server&&requesting!==captureDocument\)return false;/);
   const html = read(path.join(ROOT, 'desktop', 'shell.html'));
-  assert.match(html, /default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'/);
+  assert.match(html, /default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: easter-library: https:\/\/library\.easter\.local; connect-src 'none'/);
 });
 
 

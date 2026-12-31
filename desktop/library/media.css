@@ -2,5 +2,7 @@
    Its two libraries are chosen above it (library.mjs), so its own list of them is put away. */
 #media-libraries,#media-upload,#isearch-open,.workspace-resize{display:none!important}
 .media-app{grid-template-columns:minmax(0,1fr)!important}
+/* The player makes room for that list; there is none, so it has the whole page (Owen, 2026-12-31). */
+#media-viewer{left:0!important}
 .media-app>[data-workspace-detail]{display:block!important;grid-column:1/-1!important}
 [aria-disabled="true"]{opacity:.45;cursor:not-allowed}

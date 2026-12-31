@@ -126,7 +126,23 @@ let shot=async()=>{};
  await pad("document.querySelector('#server-pin-ask .pin-card').dispatchEvent(new PointerEvent('pointerdown',{bubbles:true}))");
  await until('no clock',()=>pad("!document.querySelector('.pin-skips')"));
  await enter('1234');await until('Home’s song playing',()=>within('media.html',"[...document.querySelectorAll('audio')].some(a=>a.src.includes('Harbour')&&a.currentTime>0)"));
- await shell("document.getElementById('messages-open').click()");await until('the bar',()=>pad("!document.getElementById('playing').hidden"));await shot('playing');
+ await shell("document.getElementById('messages-open').click()");const island=()=>shell("(()=>{const one=document.getElementById('shell-music');return one.hidden?'':one.innerText;})()");
+ await until('the island',async()=>(await island()).includes('Harbour Lights'));await shot('playing');
+ // It is on every page of the app, clear of what is beside it, and it grows the player.
+ for(const [name,press] of [['servers','servers-open'],['buy','instance-create']]){
+  await shell(`document.getElementById('${press}').click()`);await pause(500);
+  assert.ok((await island()).includes('Harbour Lights'),'the island on '+name);
+  assert.ok(await shell("(()=>{const at=q=>document.querySelector(q).getBoundingClientRect(),i=at('#shell-music');return i.width>150&&i.left>=at('.wordmark').right&&i.right<=at('.site-header-tools').left;})()"),'it covers nothing on '+name);await shot('island-'+name);
+ }
+ await shell("document.querySelector('.sf-music-open').click()");await until('the cover',()=>shell("document.querySelector('.sf-player-length').textContent==='1:00'||document.querySelector('.sf-player-length').textContent.includes(':')"));await shot('island-open');
+ await shell("document.querySelector('.sf-player-toggle').click()");await until('paused',()=>within('media.html',"[...document.querySelectorAll('audio')].every(a=>a.paused)"));
+ await shell("document.querySelector('.sf-player-toggle').click()");await until('playing again',()=>within('media.html',"[...document.querySelectorAll('audio')].some(a=>!a.paused)"));
+ await shell("document.querySelector('.sf-player-page').click()");await until('Media again',()=>shell("document.body.classList.contains('library-open')"));
+ // A PIN wanted while another page is open comes over that page, and goes with its answer.
+ await shell("document.getElementById('servers-open').click()");house.lock();await pad(`library.forget('${house.origin}')`);
+ void pad(`library.ensure('${house.origin}',{chosen:true}).then(()=>0)`);
+ await until('the pad over Servers',async()=>(await padOpen())==='Home'&&await shell("getComputedStyle(document.getElementById('library')).display==='block'"));
+ await enter('1234');await until('Servers again',()=>shell("getComputedStyle(document.getElementById('library')).display==='none'"));
  console.log('ok a touch stops the clock, and the music plays on under Messages');
 
  // A film asks too, but waits: Cancel puts its player away, and the PIN plays it.
@@ -140,6 +156,9 @@ let shot=async()=>{};
  await until('the player away',()=>within('media.html',"!document.querySelector('video')"));
  await film();await until('the film’s pad again',async()=>(await padOpen())==='Home');await enter('1234');
  await until('the film playing',()=>within('media.html',"[...document.querySelectorAll('video')].some(v=>v.currentTime>0)"));await shot('film');
+ // Out of full screen it has the whole page: the list it would lie beside is not in the app.
+ await within('media.html',"document.fullscreenElement&&document.exitFullscreen().then(()=>0)");await until('no full screen',()=>within('media.html','!document.fullscreenElement'));await pause(500);await shot('film-window');
+ assert.deepEqual(await within('media.html',"(()=>{const {left,top,width,height}=document.querySelector('#media-viewer video').getBoundingClientRect();return [left,top,width===innerWidth,height===innerHeight];})()"),[0,0,true,true]);
  await until('its place kept on its server',()=>house.log.includes('PUT /api/media/now-playing'));
  await within('media.html',"document.getElementById('media-exit').click()");
  console.log('ok a film waits for the PIN, and Cancel puts it away');
@@ -147,7 +166,7 @@ let shot=async()=>{};
  // Asleep: woken when somebody chooses it.
  cloud.asleep=true;for(const one of all)one.lock();await pad("for(const one of library.servers())library.forget(one.server)");
  await shell("document.getElementById('media-open').click()");await start('Paper Boats');
- const said=()=>pad("document.getElementById('notice').hidden?'':document.getElementById('notice').textContent");
+ const said=()=>shell("document.getElementById('shell-loading').hidden?'':document.getElementById('shell-loading').textContent");
  await until('the wait in words',async()=>(await said())==='Waking Cloud…');
  await until('the sleeping server woken',()=>!cloud.asleep);
  await until('its song playing',()=>within('media.html',"[...document.querySelectorAll('audio')].some(a=>a.src.includes('Paper')&&a.currentTime>0)"));
@@ -158,6 +177,7 @@ let shot=async()=>{};
  // Narrow, as a phone or a small window has it.
  for(const page of ['media','messages']){
   list().setSize(380,760);await shell(`document.getElementById('${page}-open').click()`);await pause(700);await shot(page+'-narrow');
+  assert.ok(await shell("document.querySelector('.wordmark-mark').getBoundingClientRect().width>=20"),'the logo stays');
   assert.ok(await shell('document.documentElement.scrollWidth<=innerWidth'),'the bar fits');
   assert.ok(await within(page==='media'?'media.html':'messages.html','document.documentElement.scrollWidth<=innerWidth'),page+' fits');
   if(page==='messages')assert.ok(await within('messages.html',"document.body.innerText.includes('On my way')"),'what was written stays');

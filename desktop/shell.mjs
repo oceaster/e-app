@@ -25,6 +25,7 @@
 // PIN is never asked here - the server asks, after a row is chosen.
 import {createRack,layoutIcon,marks} from './vendor/servers/rack.mjs';
 import {createLibraryFrame} from './library-frame.mjs';
+import {createIsland} from './island.mjs';
 import {createShop} from './vendor/servers/shop.mjs';
 import {SIGN_IN_TITLE,SIGN_IN_WAIT,createSignInOptions} from './vendor/account-ui/signin-options.mjs';
 const $=id=>document.getElementById(id),bridge=window.eServerSetup;
@@ -68,7 +69,7 @@ async function action(work){try{await work();}catch(error){problem(error);}final
 const options=createSignInOptions({onSubmit:(id,password)=>{options.clearPassword();return action(()=>bridge.login(id,password));},onMicrosoft:()=>action(()=>bridge.provider('microsoft')),onProvider:provider=>action(()=>bridge.provider(provider)),onProblem:lines=>problem(lines)});
 $('account-root').append(options.node);
 let current={};
-const library=createLibraryFrame({root:$('library'),bridge});
+const library=createLibraryFrame({root:$('library'),bridge,island:createIsland({root:$('island'),bar:$('app-bar'),view:page=>void bridge.view(page)})});
 bridge.onLibrary?.(library);
 const {drawAccountPill}=await import('./setup-account.mjs');
 function render(state){

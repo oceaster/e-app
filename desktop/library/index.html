@@ -5,13 +5,6 @@
 <header id="servers" hidden><nav id="libraries" aria-label="Media" hidden><button type="button" data-library="music">Music</button><button type="button" data-library="movies">TV &amp; Movies</button></nav><ul aria-label="Your e-servers"></ul></header>
 <div id="pages"><iframe id="media" title="Media" allow="autoplay; fullscreen; picture-in-picture" hidden></iframe><iframe id="messages" title="Messages" allow="autoplay; microphone; fullscreen" hidden></iframe>
 <p id="empty" role="status" hidden></p></div>
-<section id="playing" aria-label="Playing" hidden>
- <button type="button" id="playing-open"><img alt="" hidden><span><strong></strong><small></small></span></button>
- <button type="button" data-control="previous" aria-label="Previous"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6v12l-9-6zM6 6v12"/></svg></button>
- <button type="button" data-control="toggle" aria-label="Pause"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="pause" d="M8 5v14M16 5v14"/><path class="play" d="M7 5v14l12-7z"/></svg></button>
- <button type="button" data-control="next" aria-label="Next"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6v12l9-6zM18 6v12"/></svg></button>
- <button type="button" data-control="exit" aria-label="Stop playing"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
-</section>
 <p id="notice" role="status" aria-live="polite" hidden></p>
 <template id="pin-ask-template"></template>
 <script type="module" src="/library/library.mjs"></script>
