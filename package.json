@@ -5,7 +5,7 @@
   "main": "desktop/bootstrap.cjs",
   "type": "commonjs",
   "private": true,
-  "author": "Easter LTD",
+  "author": "Easter Company",
   "license": "UNLICENSED",
   "homepage": "https://easter.company/",
   "scripts": {
@@ -32,7 +32,7 @@
   "build": {
     "appId": "ltd.easter.eserver",
     "productName": "e-app",
-    "copyright": "Copyright © 2026 Easter LTD. All rights reserved.",
+    "copyright": "Copyright © 2026 Easter Company. All rights reserved.",
     "asar": true,
     "directories": {
       "output": "release"
@@ -69,7 +69,7 @@
       "icon": "desktop/icon.png",
       "executableName": "e-server-client",
       "artifactName": "Easter-e-server-Linux-${arch}.${ext}",
-      "maintainer": "Easter LTD",
+      "maintainer": "Easter Company",
       "synopsis": "e-server Desktop Client",
       "description": "e-app is the private e-server desktop client.",
       "desktop": {
