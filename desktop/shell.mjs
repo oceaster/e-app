@@ -612,6 +612,21 @@ function drawCreate(state){
 // sends the words, the prices and the defaults (e-cloud api/purchase_usage.py) and saves the choice on
 // the new server, where its settings page has the same switches.
 let usageRows=[];
+// Its timezone comes first (Owen, 2026-12-31): this computer's own, so most people leave it as it is.
+const ownZone=Intl.DateTimeFormat().resolvedOptions().timeZone;
+const hereZone=ownZone&&ownZone!=='Etc/Unknown'?ownZone:'UTC';
+function buildZones(){
+ const names=new Set([...Intl.supportedValuesOf('timeZone'),'UTC']);names.delete(hereZone);
+ for(const [words,list] of [['This computer',[hereZone]],['All timezones',[...names].sort()]]){
+  const group=document.createElement('optgroup');group.label=words;
+  group.append(...list.map(name=>new Option(name.replaceAll('_',' '),name)));$('create-zone').append(group);
+ }
+ $('create-zone').onchange=drawZone;
+}
+function drawZone(){
+ $('create-zone-now').textContent='It is '+new Date().toLocaleTimeString([],{hour:'numeric',minute:'2-digit',timeZone:$('create-zone').value})+' there now.';
+}
+buildZones();
 function buildUsage(plans){
  const options=plans.usage||[],key=JSON.stringify(options);
  $('usage-options').hidden=!options.length;
@@ -635,6 +650,7 @@ function buildUsage(plans){
  drawUsage();
 }
 function drawUsage(){
+ drawZone();
  let cents=0;const unlimited=[],on=[];
  for(const one of usageRows){
   const included=one.option.includedIn.includes(chosenPlan);
@@ -801,10 +817,10 @@ $('create-instance').onsubmit=event=>{
  }
  const form=$('create-instance'),submit=$('create-submit');
  form.dataset.busy='true';submit.disabled=true;$('create-wait').hidden=false;
- bridge.createInstance({displayName,plan:chosenPlan,...usage}).then(answer=>{
+ bridge.createInstance({displayName,plan:chosenPlan,timezone:$('create-zone').value,...usage}).then(answer=>{
   form.dataset.busy='false';submit.disabled=false;$('create-wait').hidden=true;
   if(answer&&answer.ok&&answer.payment==='done'){
-   $('create-name').value='';chosenPlan='';
+   $('create-name').value='';$('create-zone').value=hereZone;chosenPlan='';
    void Promise.resolve(bridge.view('servers')).then(()=>setTimeout(()=>
     document.querySelector('.server-row[data-instance="'+CSS.escape(answer.instance.id)+'"]')?.scrollIntoView({block:'center'}),100));
    say(answer.instance.displayName+' is paid for and is being created now.'+(answer.warning?' '+answer.warning:''));

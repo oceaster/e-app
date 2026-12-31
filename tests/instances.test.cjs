@@ -108,8 +108,8 @@ test('the options for extra usage come from the service, and the choice goes bac
  const answer=await instances.plans(),spending={fullSpeed:{enabled:false,capCents:100}};
  assert.equal(answer.usageNote,'Paying also authorises…');
  assert.deepEqual(answer.usage,[{key:'fullSpeed',name:'Overclock CPU',description:'Faster',enabled:true,capCents:100,includedIn:['ultimate']}]);
- await instances.create({displayName:'Cy',plan:'nano',spending});
- assert.deepEqual(calls[1].body,{displayName:'Cy',plan:'nano',spending});
+ await instances.create({displayName:'Cy',plan:'nano',spending,timezone:'Asia/Tokyo'});
+ assert.deepEqual(calls[1].body,{displayName:'Cy',plan:'nano',spending,timezone:'Asia/Tokyo'});
 });
 
 test('the plan list is formatted from the service, key and all',async()=>{

@@ -257,11 +257,11 @@ class Instances{
 
  /** Create one. The service derives the instance id, records the plan and returns the Stripe
   *  Checkout URL. Nothing exists until that page is paid: paying is what creates the server. */
- async create({displayName,plan:planKey,spending}={}){
+ async create({displayName,plan:planKey,spending,timezone}={}){
   const name=String(displayName||'').trim();
   if(!name||name.length>MAX_DISPLAY_NAME)throw new InstanceError('invalid_display_name',MESSAGES.invalid_display_name);
   const document=await this.call(INSTANCES_PATH,{method:'POST',timeout:WRITE_TIMEOUT_MS,
-   body:{displayName:name,plan:String(planKey||''),...(spending?{spending}:{})}});
+   body:{displayName:name,plan:String(planKey||''),...(spending?{spending}:{}),...(timezone?{timezone}:{})}});
   return {
    instance:instance(document&&document.instance),
    checkout:document&&document.checkout&&typeof document.checkout.url==='string'?document.checkout.url:null,

@@ -440,7 +440,7 @@ async function main() {
   // Extra usage: the service's words and defaults, and the buyer's own limits before they pay.
   const usage = () => run(`(() => ({ open: document.getElementById('usage-options').open, said: document.getElementById('usage-said').textContent,
     note: document.getElementById('usage-note').textContent, wrong: document.getElementById('create-problem').textContent,
-    rows: [...document.querySelectorAll('.usage-option')].map(r => { const [on, cap] = r.querySelectorAll('input'); return [r.dataset.usage, on.checked, on.disabled, cap.value, cap.disabled]; }) }))()`);
+    rows: [...document.querySelectorAll('.usage-option[data-usage]')].map(r => { const [on, cap] = r.querySelectorAll('input'); return [r.dataset.usage, on.checked, on.disabled, cap.value, cap.disabled]; }) }))()`);
   const offered = await usage();
   assert.deepEqual(offered.rows, [['paidAi', true, false, '10.00', false], ['paidStorage', true, false, '5.00', false], ['fullSpeed', true, false, '1.00', false]]);
   assert.equal(offered.said, 'Extra usage up to $16.00 a month');
@@ -467,7 +467,7 @@ async function main() {
   await until('successful create', "!document.querySelector('#servers').hidden");
   const afterCreate = await calls();
   assert.deepEqual(afterCreate.find(call => call[0] === 'createInstance'),
-    ['createInstance', { displayName: 'Studio', plan: 'personal', spending: {
+    ['createInstance', { displayName: 'Studio', plan: 'personal', timezone: Intl.DateTimeFormat().resolvedOptions().timeZone, spending: {
       paidAi: { enabled: true, capCents: 2500 }, paidStorage: { enabled: false, capCents: 500 }, fullSpeed: { enabled: true, capCents: 0 } } }],
     `the create request carries the display name, the chosen plan and the choice of extra usage, calls=${JSON.stringify(afterCreate)}`);
   const afterCreateSentence = await run(`document.getElementById('servers-status').textContent`);

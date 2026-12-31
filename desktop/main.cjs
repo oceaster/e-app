@@ -413,10 +413,10 @@ async function pay(address){
  try{return await openPayment(window,address);}
  finally{publish({paying:false});await refreshInstances();}
 }
-async function createInstance({displayName,plan,spending}={}){
+async function createInstance({displayName,plan,spending,timezone}={}){
  // NOTHING EXISTS UNTIL IT IS PAID (Owen, 2026-12-29). The payment creates the server, on the service:
  // from here on it is only watched, and leaving changes nothing.
- const answer=await instancesClient().create({displayName,plan,spending});
+ const answer=await instancesClient().create({displayName,plan,spending,timezone});
  const payment=answer.checkout?await pay(answer.checkout):'';
  if(payment==='done'){instancesClient().bought(answer.instance);await refreshInstances();}
  // Closed by hand, perhaps just after paying: look again shortly.
