@@ -1,0 +1,140 @@
+/* ONE DIALOG CHROME FOR EVERY MODAL ON THIS HOST.
+ *
+ * Owen, 2026-10-31, looking at the account menu beside the settings modal: "the user settings
+ * modal has a different style especially the background darken & blur effect behind the modal is
+ * most noticeable ... you are not writing DRY code." The backdrop was unified first (commit
+ * 07499c9a1a, scripts/check_modal_backdrop.py). The BOX was still written out five times, with
+ * five different numbers, in five files that all ship to the same browser:
+ *
+ *   .web-user-settings      site/user-settings.mjs 20px radius, --es-surface, 0 padding, 640px,
+ *                                                   0 28px 90px, own max-height
+ *   .desktop-company-dialog api/profile_assets/    12px radius, --card, 28px padding, 440px,
+ *                           profile.css            0 18px 65px #0007
+ *   dialog.dialog           api/routes.py          12px radius, --card, 1.35rem 1.45rem 1.25rem,
+ *                                                   min(33rem, 100vw - 2.5rem), 0 24px 60px #00000059
+ *   #perm-editor            api/permissions         6px radius (var(--radius)), --card, 1rem 1.25rem,
+ *                           _routes.py              32rem
+ *
+ * A person opening two dialogs in one product saw two objects: a rounded card and a squarer one,
+ * one floating further off the page than the other, one with a 26/28/22 gutter and one with 28px
+ * on every side. The values below are the settings modal's, because that is the one that was
+ * drawn to a specification (Diana's 640px, 20px radius, 26/28/22 gutter) and the account dialogs
+ * are the copies.
+ *
+ * The rule this file exists to make true: a dialog box's SURFACE, BORDER, RADIUS, SHADOW, WIDTH,
+ * MAX-HEIGHT, PADDING and FONT are declared here and nowhere else. A dialog keeps only what is
+ * genuinely its own - how its contents are laid out, and (where it truly differs) its size. Both
+ * halves are enforced: scripts/check_one_dialog.py fails a second surface/border/radius/shadow/
+ * width/max-height/padding declaration for a dialog selector anywhere else in the tree, and
+ * tests/test_dialog_parity.py measures the computed styles of two dialogs side by side in a real
+ * Chromium, in both themes, and fails when they differ by a single pixel.
+ *
+ * Colors are the host's tokens (api/page_utils.py USER_MENU_CSS declares the scrim pair,
+ * infra/web-app/static/system.css and api/user_settings.theme_markup the rest), with fallbacks so
+ * a page that carries this sheet without system.css still renders something deliberate.
+ */
+
+/* THE BOX. `position:fixed;inset:0;margin:auto` is NOT decoration: system.css's universal
+ * `* { margin: 0 }` reset overrides the UA's `dialog { margin: auto }` and drops a modal in the
+ * top-left corner (measured 2026-10-30: a 1280x800 viewport put the settings dialog at 0,0). */
+/* The `body` prefix raises these selectors one step above the sheet the account CONTROL
+ * brings, which every host that mounts the control loads AFTER this one and which declares a
+ * box of its own for the launcher's window (440px, 12px radius, 28px on every side). Without
+ * the prefix that later sheet wins on equal specificity and e-server's account dialogs go back
+ * to being a different object from its settings modal - the exact defect this file exists to
+ * remove, arriving from a second direction (Owen, 2026-10-31: "the user settings modal has a
+ * different style ... you are not writing DRY code"). Every number stays here: the adapter in
+ * api/profile_assets/profile.css states colours, never a box. */
+body .us-dialog,
+body .desktop-company-dialog:not(.account-dialog),
+body dialog.dialog,
+body #perm-editor {
+  box-sizing: border-box;
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  width: 640px;
+  max-width: calc(100vw - 32px);
+  max-height: calc(100dvh - 48px);
+  padding: 26px 28px 22px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--border, #21262d);
+  border-radius: 20px;
+  background: var(--card, #161b22);
+  color: var(--text, #c9d1d9);
+  /* A DROP SHADOW IS DARK IN BOTH PALETTES. This line was
+     color-mix(in srgb, var(--text) 15%, transparent) and --text is the INK - near-white in
+     the dark palette - so every dialog on this host cast a white under-glow in dark mode.
+     It is the same defect the launcher's sheet fixed for the settings panel on 2026-11-08
+     (site/account-control.css, .web-user-settings), and the fix is the same token: the
+     household palette's own shadow colour, which does not invert with the text. */
+  box-shadow: 0 28px 90px var(--ec-shadow-color, #0005);
+  font: 14px/1.5 system-ui, -apple-system, sans-serif;
+}
+
+/* THE BACKDROP, once. The two properties are declared in api/page_utils.py's USER_MENU_CSS, which
+ * every page on this host carries; no rule here writes a colour or a blur radius of its own. */
+.us-dialog::backdrop,
+.desktop-company-dialog:not(.account-dialog)::backdrop,
+dialog.dialog::backdrop,
+#perm-editor::backdrop {
+  background: var(--modal-scrim);
+  backdrop-filter: blur(var(--modal-blur));
+}
+
+/* THE HEADER ROW: one title, one close control, one divider under them. A dialog that has a
+ * close button wraps its `<h2>` and that button in `<div class="dialog-head">`; a dialog whose
+ * only way out is a button in its action row (the billing forms, the region form, the role
+ * editor) keeps its bare `<h2>` and its own type scale. */
+.dialog-head:not(:where(.account-dialog *)) {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0 0 22px;
+  border-bottom: 1px solid var(--border, #21262d);
+}
+.dialog-head:not(:where(.account-dialog *)) > h2 {
+  margin: 0;
+  font-size: 24px;
+  line-height: 1.25;
+  letter-spacing: -0.035em;
+  font-weight: 650;
+  color: var(--text, #c9d1d9);
+}
+/* THE CLOSE CONTROL: a 44x44 target, the host's muted ink, no box of its own until it is
+ * hovered or focused. */
+.dialog-close:not(:where(.account-dialog *)) {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  align-self: center;
+  margin-left: auto;
+  width: 44px;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: none;
+  color: var(--muted, #8b949e);
+  font: 400 24px/1 system-ui;
+  cursor: pointer;
+}
+.dialog-close:not(:where(.account-dialog *)):focus-visible {
+  outline: 2px solid var(--purple, #8b5cf6);
+  outline-offset: 3px;
+}
+
+/* THE ACTION ROW: what a dialog does, at the end of it, above one divider. */
+.dialog-actions:not(:where(.account-dialog *)) {
+  display: flex;
+  gap: 0.6rem;
+  align-items: center;
+  justify-content: flex-end;
+  margin: 22px 0 0;
+  padding-top: 16px;
+  border-top: 1px solid var(--border, #21262d);
+}

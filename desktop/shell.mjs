@@ -24,6 +24,7 @@
 // which normalizes it, proves an e-server answers there and stores the row on the account. The
 // PIN is never asked here - the server asks, after a row is chosen.
 import {createRack,layoutIcon,marks} from './vendor/servers/rack.mjs';
+import {createLibraryFrame} from './library-frame.mjs';
 import {createShop} from './vendor/servers/shop.mjs';
 import {SIGN_IN_TITLE,SIGN_IN_WAIT,createSignInOptions} from './vendor/account-ui/signin-options.mjs';
 const $=id=>document.getElementById(id),bridge=window.eServerSetup;
@@ -67,6 +68,7 @@ async function action(work){try{await work();}catch(error){problem(error);}final
 const options=createSignInOptions({onSubmit:(id,password)=>{options.clearPassword();return action(()=>bridge.login(id,password));},onMicrosoft:()=>action(()=>bridge.provider('microsoft')),onProvider:provider=>action(()=>bridge.provider(provider)),onProblem:lines=>problem(lines)});
 $('account-root').append(options.node);
 let current={};
+const library=createLibraryFrame({root:$('library'),bridge});
 const {drawAccountPill}=await import('./setup-account.mjs');
 function render(state){
  current=state;
@@ -84,6 +86,8 @@ function render(state){
  const workspace=ready&&state.phase==='setup'&&!busy;
  document.body.classList.toggle('server-workspace',workspace);
  $('bar-pages').hidden=!workspace;
+ const here={create:'instance-create',media:'media-open',messages:'messages-open'}[state.view]||'servers-open';
+ for(const page of $('bar-pages').children)if(page.id===here)page.setAttribute('aria-current','page');else page.removeAttribute('aria-current');
  $('shell-skip').href=workspace?'#client-servers':'#account-root';
  $('shell-skip').textContent=workspace?'Skip to e-servers':'Skip to account';
  // THE UPDATE IS A SCREEN OF ITS OWN (Owen, 2026-12-25: the window "hangs on an unpopulated sign
@@ -116,7 +120,10 @@ function render(state){
  // The two client steps keep their own hidden flag - the wrapper exists only to give the page's
  // .company-signin form rules something to match, exactly as the site's panel nests them.
  $('account-finish').hidden=!finish||updating;
- drawServers(state,workspace);
+ const inLibrary=workspace&&['media','messages'].includes(state.view);
+ document.body.classList.toggle('library-open',inLibrary);
+ library.show(inLibrary?state.view:null,state);
+ drawServers(state,workspace&&!inLibrary);
  $('retry').hidden=!(ready&&['offline','update-error'].includes(state.phase));$('installer').hidden=state.phase!=='update-error';
  $('cancel-signin').hidden=!busy;
  // A plain sign-in is the page, entire: every client row is absent from it.
@@ -484,8 +491,6 @@ function drawServers(state,shown){
  const other=layout==='grid'?'list':'grid',swap=$('layout-switch');
  if(swap.dataset.to!==other){swap.dataset.to=other;swap.innerHTML=layoutIcon(other);swap.title=other==='list'?'Show as a list':'Show as a grid';swap.setAttribute('aria-label',swap.title);}
  swap.disabled=!rows.some(row=>row.instance.role!=='pending');
- $('servers-open').toggleAttribute('data-here',view!=='create');$('instance-create').toggleAttribute('data-here',view==='create');
- for(const page of [$('servers-open'),$('instance-create')])if(page.hasAttribute('data-here'))page.setAttribute('aria-current','page');else page.removeAttribute('aria-current');
  for(const [name,id] of Object.entries(workspaceSections))$(id).hidden=view!==name;
  if(view!==workspaceView){
   const previous=workspaceView;
@@ -839,6 +844,7 @@ $('servers-retry').onclick=()=>action(()=>{loadingAt=0;return bridge.instances()
 $('servers-fallback').onclick=()=>action(()=>bridge.connect(current.servers?.fallback||''));
 $('instances-retry').onclick=()=>action(async()=>{await bridge.instances();say('');});
 $('plan-retry').onclick=()=>action(async()=>{await bridge.plans();});
+for(const [id,view] of [['media-open','media'],['messages-open','messages']])$(id).onclick=()=>{problem('');void bridge.view(view);};
 $('servers-open').onclick=()=>{problem('');void bridge.view('servers');};
 $('instance-create').onclick=()=>{
  // Pressed at the checkout, it is the way back to the store. A purchase being made is left alone.

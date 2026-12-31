@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en" class="web-mode"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; frame-src easter-library: https://library.easter.local">
 <title>e-server</title><link rel="stylesheet" href="vendor/launcher/theme/theme.css"><link rel="stylesheet" href="vendor/launcher/site/account-control.css"><link rel="stylesheet" href="app-bar.css"><link rel="stylesheet" href="vendor/account-ui/account/account.css" data-account-control><link rel="stylesheet" href="vendor/launcher/theme/launcher-light.css"><link rel="stylesheet" href="vendor/launcher/theme/launcher-light-adapter.css"><link rel="stylesheet" href="vendor/launcher/theme/launcher-bindings.css"><link rel="stylesheet" href="vendor/servers/servers.css"><link rel="stylesheet" href="connections.css"><link rel="stylesheet" href="shell.css"><link rel="stylesheet" href="vendor/launcher/theme/shell-frame.css"><link rel="stylesheet" href="shell-bar-adapter.css"><script src="vendor/launcher/theme/theme-early.js"></script><script src="theme-shell.js"></script><script src="shell.mjs" type="module"></script></head>
 <body class="account" data-account-state="signed-out">
 <!-- THE SITE'S HEADER, WITH THE e-app AS THE WORDMARK.
@@ -27,6 +27,8 @@
   <a class="wordmark" id="app-home" href="#home" aria-label="Easter Company home" title="Easter Company"><img class="wordmark-mark" src="vendor/launcher/site/ec-logo.svg" alt="" width="32" height="32" decoding="async">Easter Company</a>
   <nav class="site-header-tools" aria-label="Account">
    <div class="bar-pages" id="bar-pages" hidden>
+    <button type="button" class="bar-page" id="media-open"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4.5" width="18" height="15" rx="2.5"/><path d="M10 9v6l5-3z"/></svg><span>Media</span></button>
+    <button type="button" class="bar-page" id="messages-open"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 4.5h11A3.5 3.5 0 0 1 21 8v5.5a3.5 3.5 0 0 1-3.5 3.5H11l-5 3.5V17a3 3 0 0 1-3-3V8a3.5 3.5 0 0 1 3.5-3.5Z"/><path d="M8 11h.01M12 11h.01M16 11h.01"/></svg><span>Messages</span></button>
     <button type="button" class="bar-page" id="servers-open"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01M11 7.5h6M11 16.5h6"/></svg><span>Servers</span></button>
     <button type="button" class="bar-page" id="instance-create"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5 5.5 4h13L20 9.5M5 12v8h14v-8M10 20v-5h4v5"/><path d="M4 9.5a2.7 2.7 0 0 0 5.3 0 2.7 2.7 0 0 0 5.4 0 2.7 2.7 0 0 0 5.3 0z"/></svg><span>Buy</span></button>
    </div>
@@ -47,6 +49,7 @@
 <p class="client-copy" id="message"></p>
 <div class="company-signin" id="finish-block"><form id="account-finish" hidden><h2>Finish your account</h2><label for="username">Choose your username</label><input id="username" autocomplete="username" required pattern="[A-Za-z0-9_-]{3,20}" minlength="3" maxlength="20"><label for="new-password">Create a password</label><input id="new-password" type="password" autocomplete="new-password" required minlength="8" maxlength="128"><label for="confirm-password">Confirm your password</label><input id="confirm-password" type="password" autocomplete="new-password" required minlength="8" maxlength="128"><button type="submit" class="company-submit">Save account &amp; continue</button></form></div>
 
+<section id="library" class="library-view" aria-label="Media and Messages" hidden></section>
 <section class="client-servers" id="client-servers" tabindex="-1" data-state="idle" hidden>
 <section id="servers">
 <div class="workspace-intro"><div><h1 tabindex="-1">My Servers</h1><p class="workspace-description" id="servers-summary"></p></div><div class="servers-tools" id="servers-actions"><button id="nodes-open" type="button" title="This desktop as a node" aria-label="This desktop as a node"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="12.5" rx="2"/><path d="M12 16.5V20M8 20h8M9.5 10.25h5"/><circle cx="8" cy="10.25" r="1.5"/><circle cx="16" cy="10.25" r="1.5"/></svg></button><button id="layout-switch" type="button"></button><button id="servers-refresh" type="button" title="Refresh" aria-label="Refresh"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 6.3M20 4v7h-7"/></svg></button></div></div>

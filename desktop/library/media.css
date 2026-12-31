@@ -1,0 +1,6 @@
+/* The app's Media is TV & Movies and Music, of every server: no pictures, and nothing is added here.
+   Its two libraries are chosen above it (library.mjs), so its own list of them is put away. */
+#media-libraries,#media-upload,.workspace-resize{display:none!important}
+.media-app{grid-template-columns:minmax(0,1fr)!important}
+.media-app>[data-workspace-detail]{display:block!important;grid-column:1/-1!important}
+[aria-disabled="true"]{opacity:.45;cursor:not-allowed}

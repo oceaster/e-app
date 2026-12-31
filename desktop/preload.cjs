@@ -25,6 +25,8 @@ if(location.protocol==='file:'||chromeDocument){
   // My Servers: what the rack asks about one server, its timezone, a bill, and which layout was left on.
   instanceRead:(id,what)=>ipcRenderer.invoke('client:instance-read',id,what),instanceZone:(id,zone)=>ipcRenderer.invoke('client:instance-zone',id,zone),
   openBill:url=>ipcRenderer.invoke('client:bill',url),setLayout:value=>ipcRenderer.invoke('client:layout',value),
+  // The app's own Media and Messages: where their page is, and what it may have done (desktop/library.cjs).
+  libraryPage:'easter-library://app/library/index.html',library:(name,...args)=>ipcRenderer.invoke('client:library',name,...args),
   // The servers this desktop runs Dexter's models for, and stopping for one without opening it.
   nodes:()=>ipcRenderer.invoke('client:nodes'),leaveNode:origin=>ipcRenderer.invoke('client:node-leave',origin),
   invitation:(id,inviteId,action)=>ipcRenderer.invoke('client:invitation',id,inviteId,action),
@@ -248,7 +250,7 @@ if(location.protocol==='file:'||chromeDocument){
   signOut:()=>ipcRenderer.invoke('company:signout')
  });
 
-}else{
+}else if(location.protocol!=='easter-library:'){
  contextBridge.exposeInMainWorld('eServerClient',{
   pinRecovery:()=>ipcRenderer.invoke('client:pin-recovery'),
   openExternal:value=>ipcRenderer.invoke('client:external',value),microsoft:()=>ipcRenderer.invoke('client:microsoft'),

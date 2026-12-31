@@ -1,1 +1,4 @@
-- "This desktop as a node" is now an icon button beside the layout and refresh buttons on My Servers.
+- Media and Messages are new buttons at the top. They bring every one of your e-servers together in one place.
+- Media has the TV & Movies and Music of all your servers. A server's PIN is asked for when you play something from it, unless its owner lets films and music play without one. A song that nobody enters the PIN for is skipped after 30 seconds.
+- Messages has every conversation. Someone you share several servers with is one conversation, and your reply goes to the server they last wrote on.
+- Images & Videos stay on their own server and never appear here.

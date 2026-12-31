@@ -51,6 +51,9 @@ const VERSION=require('../package.json').version,RUNTIME=process.versions.electr
 // loads (bootstrap.cjs), and Electron names the app in every request by the INSTALLED version: a
 // machine running 1.6.x said `e-app/1.0.70` for ever (Owen, 2026-12-24). The bundle names itself.
 app.setVersion(VERSION);
+// The app's own Media and Messages have an origin of their own (desktop/library.cjs).
+const {Library,SCHEME:LIBRARY_SCHEME,ORIGIN:LIBRARY_ORIGIN}=require('./library.cjs');
+protocol.registerSchemesAsPrivileged([{scheme:LIBRARY_SCHEME,privileges:{standard:true,secure:true,supportFetchAPI:true,stream:true}}]);
 app.userAgentFallback=app.userAgentFallback.replace(/\be-app\/[0-9][^ ]*/,'e-app/'+VERSION);
 // THE GPU PROCESS CANNOT READ THE HOST'S DRI DRIVERS INSIDE CHROMIUM'S GPU SANDBOX on this
 // Linux target (measured: MESA-LOADER failed to open /usr/lib/gbm/dri_gbm.so with permission
@@ -241,6 +244,7 @@ function endCompanySession(){
  const leaving=company?.authorized()?String(company.key()):'';
  if(leaving){if(accountsOrigin)instancesClient().forget();void keepList(leaving,null);void keepNodes(leaving,null).catch(()=>{});}
  dexter?.stop();
+ void library?.wipe();
  const origin=config.server,connected=activeSession;
  // THE CONNECTED WINDOW OUTLIVES A SIGN-OUT, but the shell attach does not: it is one-shot per
  // webContents so a server redirect can never reload the bar. Re-entering the same window after
@@ -270,6 +274,41 @@ function bindCompanySession(next){
  try{token=companyToken();}catch{return Promise.resolve({ok:false,error:'company_sign_in_required',status:0,detail:''});}
  const connected=activeSession;
  return bridge.bindSession({origin:config.server,token,next,send:(url,init)=>connected?connected.fetch(url,init):Promise.reject(Error('Connect to your e-server first.'))});
+}
+// ── THE APP'S OWN MEDIA AND MESSAGES, over every e-server of this account (desktop/library.cjs) ──
+let library=null;
+/** The Electron session one server is used in, by its window and by the library: the same PIN session. */
+function serverSession(origin){
+ return session.fromPartition((persistent()?'persist:':'')+'server-'+crypto.createHash('sha256').update(origin+'\0'+company.key()).digest('hex').slice(0,24));
+}
+/** Every e-server of the account, by its name: its own list first, then those added by address. */
+function libraryRows(){
+ const rows=new Map();
+ for(const row of state.instances.rows||[])if(row.origin&&row.role!=='pending')rows.set(row.origin,{origin:row.origin,name:row.displayName,manages:row.rank==='owner'||row.rank==='admin'});
+ for(const row of state.servers.rows||[])if(!rows.has(row.origin))rows.set(row.origin,{origin:row.origin,name:row.label});
+ if(win&&config.server&&!rows.has(config.server))rows.set(config.server,{origin:config.server,name:new URL(config.server).hostname.split('.')[0]});
+ return [...rows.values()];
+}
+function startLibrary(){
+ library=new Library({home:HOME,account:()=>company.key(),rows:libraryRows,whole:()=>['ready','empty'].includes(state.instances.state),sessionFor:serverSession,token:companyToken,wake:wakeServer,
+  bind:(origin,ses)=>bridge.bindSession({origin,token:companyToken(),next:'/',send:(url,init)=>ses.fetch(url,init)}),
+  seal:persistent()?{seal:value=>safeStorage.encryptString(value),open:data=>safeStorage.decryptString(data)}:null});
+ const own=session.fromPartition('setup');
+ own.protocol.handle(LIBRARY_SCHEME,request=>library.handle(request));
+ // A voice message is the only thing its pages may be allowed to record.
+ const ours=url=>{try{return new URL(String(url)).protocol===LIBRARY_SCHEME+':';}catch{return false;}};
+ let microphone=null;
+ own.setPermissionCheckHandler((contents,permission,origin,details)=>!ours(origin)||permission==='fullscreen'||permission==='clipboard-sanitized-write'||permission==='media'&&details?.mediaType==='audio'&&microphone===true);
+ own.setPermissionRequestHandler(async(contents,permission,answer,details)=>{
+  if(!ours(details.requestingUrl))return answer(true);
+  if(permission!=='media')return answer(permission==='fullscreen'||permission==='clipboard-sanitized-write');
+  if(details.mediaTypes?.length!==1||details.mediaTypes[0]!=='audio')return answer(false);
+  if(microphone===null){
+   const choice=await dialog.showMessageBox(setup||undefined,{type:'question',buttons:['Allow','Deny'],defaultId:1,cancelId:1,title:'Voice messages',message:'Allow e-app to use your microphone for voice messages?'});
+   microphone=choice.response===0;
+  }
+  answer(microphone);
+ });
 }
 // ── the build this window is showing (desktop/build-rev.cjs) ─────────────────────────────
 // A deploy replaces the server's client bundles. A window that is already open keeps the
@@ -681,6 +720,7 @@ async function unfinished(window){
 function leaveServer(){
  dexter?.leave();
  const current=win;
+ library?.stop();
  if(current){stopFeed('left this e-server');if(!current.isDestroyed())current.destroy();}
  win=null;windowAccount=null;activeSession=null;chooserHides=null;requests.clear();captureGranted=false;
 }
@@ -1231,6 +1271,7 @@ function setupWindow(){
  // reload, so the order of the window and the read no longer decides the screen.
  setup.webContents.on('did-finish-load',()=>publish({}));
  setup.webContents.on('will-navigate',(event,url)=>{if(url!==pathToFileURL(shellFile).href)event.preventDefault();});
+ setup.webContents.on('will-frame-navigate',event=>{if(!event.isMainFrame&&!event.url.startsWith(LIBRARY_ORIGIN+'/'))event.preventDefault();});
  // COMING BACK FROM STRIPE REFRESHES THE MENU. The payment page is the person's own browser,
  // so the app is unfocused while they pay; a focus that finds the setup window is the one moment
  // the list is certainly worth re-reading. Bounded, so alt-tabbing is not a request stream.
@@ -1255,6 +1296,7 @@ function persistent(){return safeStorage.isEncryptionAvailable()&&(!safeStorage.
 /** Drop this install's remembered PIN session for the current server. The next load is the gate. */
 async function forgetPin(){
  try{if(activeSession&&config.server)await activeSession.cookies.remove(config.server,'sec_session');}catch{}
+ library?.left(config.server);
 }
 async function connect(){
  // A server switch ends the old connection's engine before anything else happens: a llama-server
@@ -1263,8 +1305,7 @@ async function connect(){
  if(win){if(windowAccount===company.key()){await reenter();return;}const previous=win;win=null;previous.destroy();}
  if(!config.server){publish({phase:'setup',title:'Your e-server.',error:''});setupWindow();return;}
  const remembered=persistent();
- const partition=(remembered?'persist:':'')+'server-'+crypto.createHash('sha256').update(config.server+'\0'+company.key()).digest('hex').slice(0,24);
- activeSession=session.fromPartition(partition);
+ activeSession=serverSession(config.server);
  // A REMEMBERED ANSWER IS NOT A QUESTION. If this device has already answered for this instance
  // the person is never asked again; the camera simply stays as they chose. Only an instance this
  // device has no relationship with yet starts from "not asked".
@@ -1472,7 +1513,7 @@ async function connect(){
   await attachShell(current);
   // Dexter's link answers his model calls for this account; it needs the server session.
   const dexterCookie=await sessionCookie();
-  if(win===current&&dexterCookie&&company?.authorized()&&company.key()===windowAccount)dexter?.start(dexterCookie);
+  if(win===current&&dexterCookie&&company?.authorized()&&company.key()===windowAccount){dexter?.start(dexterCookie);library?.visited(config.server);}
   await startFeed(current);
  });
  current.webContents.on('did-start-navigation',(event,navigationURL,isInPlace,isMainFrame)=>{
@@ -1633,6 +1674,7 @@ async function start(){
  if(fixture)config.server=serverOrigin(fixture,{development:true});
  // The page's one filesystem capability, installed after `config` exists because every handler
  // checks the configured e-server origin. Tokens live in userData and survive a reboot.
+ startLibrary();
  new MediaBridge({app,dialog,getWindow:()=>win,getOrigin:()=>config.server,serverFrame}).install(ipcMain);
  // THE LAST ANSWER THE ACCOUNT GAVE, before any window exists: `ground()` reads it for the frame
  // colour Electron paints ahead of the document, and the shell's own blocking script reads it
@@ -1690,7 +1732,7 @@ ipcMain.handle('client:back-to-servers',async event=>{
  return {ok:true};
 });
  ipcMain.handle('client:view',(event,value)=>{
-  local(event);if(!['servers','add','create','delete','change-plan','nodes'].includes(value))throw Error('Unknown view.');
+  local(event);if(!['servers','add','create','delete','change-plan','nodes','media','messages'].includes(value))throw Error('Unknown view.');
   // The heading is the view's, and it is published from here so a second renderer (or a resume)
   // cannot show one view's title over another view's content.
   // Every sentence is here, so returning to the list never leaves another view's instruction
@@ -1700,6 +1742,8 @@ ipcMain.handle('client:back-to-servers',async event=>{
    add:['Add an e-server.','Type the HTTPS address of an e-server you can reach.'],
    create:['Buy Your E-Server.','Choose a plan. It is paid through Stripe.'],
    delete:['Delete your e-server.','Review what happens before confirming.'],
+   media:['Media.','TV & Movies and Music of all your e-servers.'],
+   messages:['Messages.','The conversations of all your e-servers.'],
    nodes:['This desktop.','The e-servers this desktop runs Dexter for.'],
    'change-plan':['Change plan.','Choose the plan this instance should use.']}[value];
   publish({view:value,title:copy[0],message:copy[1]});
@@ -1742,6 +1786,7 @@ ipcMain.handle('client:back-to-servers',async event=>{
  const rackAnswer=work=>async(...args)=>{try{return {ok:true,value:await work(...args)};}catch(error){return {ok:false,status:error?.status||0,error:sentence(error)};}};
  ipcMain.handle('client:instance-read',answered(rackAnswer((id,what)=>instancesClient().read(String(id||''),String(what||'')))));
  ipcMain.handle('client:instance-zone',answered(rackAnswer((id,zone)=>instancesClient().setZone(String(id||''),zone))));
+ ipcMain.handle('client:library',answered(rackAnswer(async(name,...args)=>name==='link'?openExternal(String(args[0]||'')):library.call(String(name),args))));
  ipcMain.handle('client:bill',answered(async value=>{
   const url=new URL(String(value||''));if(url.protocol!=='https:'||url.hostname!=='invoice.stripe.com')throw Error('This is not a bill.');
   return {ok:await openExternal(url.href)};

@@ -1,0 +1,326 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0"><meta name="theme-color" content="#0d1117"><title>Media — e-server</title><link rel="stylesheet" href="/static/system.css?v=14"><link rel="stylesheet" href="/dialog/assets/dialog.css"><link rel="stylesheet" href="/theme/assets/theme.css"><style>
+/* ONE MODAL BACKDROP FOR THE WHOLE HOUSEHOLD. These two properties are the only place a scrim
+   colour or a blur radius is written; every ::backdrop rule in this file and in
+   api/page_utils.py's menus reads them. Before this, three treatments were in the wild -
+   color-mix(surface 62%) at 5px here, color-mix(surface 72%) at 4px on the agent dialog, and a
+   raw #06131bc9 in the launcher's own sheets - so the settings modal darkened and blurred the
+   page differently from the account dialogs beside it (Owen, 2026-10-31: "the background darken &
+   blur effect behind the modal is most noticeable ... not DRY"). */
+/* The two properties themselves are declared HERE, once, because this markup is the one thing every
+   document on this host carries: page() includes it (api/page_utils.py, "THE PALETTE AND ITS HEAD
+   SCRIPT SHIP ON EVERY PAGE") and so do the documents page() does not build - this settings panel and
+   /desktop's download page (api/desktop_client.download_page). Declaring them in USER_MENU_CSS
+   instead was wrong for exactly that reason, and it cost real pixels: measured 2026-10-31 on the
+   served /desktop page, its install dialog painted NOTHING (`::backdrop` rgba(0,0,0,0), no blur)
+   where it had painted rgba(8,10,18,0.808) at 6px, because that document carries no USER_MENU_CSS.
+   A consumed property nobody declares is invisible, so the declaration lives where the carriers
+   are: here. */
+:root{--modal-scrim:var(--ec-scrim);--modal-blur:var(--ec-scrim-blur)}
+/* The tokens the panel takes. Five were already e-server's, so this is nearly the whole
+   of the adapter: a host palette change reaches the panel with no edit to it.
+
+   `--on-accent` IS THE SIXTH AND IT WAS NEVER DECLARED. Two rules below already asked for it
+   - `:385`, the switch knob, and the checked theme chip's ink - and an undeclared custom
+   property resolves to nothing, so the knob drew no background at all and the chip fell back
+   to white. White was survivable on the light violet and wrong on the dark palette's gold:
+   measured 2026-11-05 by tests/account_control_browser.mjs, which this deploy now runs:
+   white on `color-mix(in srgb,var(--accent) 85%,#000)` = rgb(186,158,103) is 2.57:1, under
+   the 4.5:1 floor. The theme already states the ink for each mood (`--ec-on-accent` =
+   #14262e dark, #ffffff light), so the panel reads it rather than assuming one. */
+:root{--surface:var(--card);--accent:var(--purple);--on-accent:var(--ec-on-accent)}
+/* NO SECOND LIGHT PALETTE. Every colour on this host, in both moods, is the household theme's,
+   which api/theme_assets/theme.css declares and every document links before its own sheets.
+   e-server used to restate a light ramp here (#f6f5f9 ground, #6240ad accent) beside the
+   theme's own: two palettes under one name (Owen, 2026-10-31: "one theme, one css, imported
+   and re-used on all projects"). What is left is the one thing CSS has to say that the theme
+   cannot - what a NATIVE control should look like in each mode. */
+html[data-theme="light"]{color-scheme:light}
+html[data-theme="dark"]{color-scheme:dark}
+</style><script src="/media-page-1.js"></script><style>.viewport-page{height:100dvh;min-height:0;overflow:hidden;}.viewport-page>.content{flex:1;min-height:0;min-width:0;max-width:none;margin:0;padding:0;display:flex;flex-direction:column;overflow:hidden;}</style>
+<style>
+body>.content:has(>[data-workspace-nav]:not([data-workspace-nav="storage"])){
+  max-width:none;width:100%;padding:0;margin:0;
+}
+[data-workspace-nav]:not([data-workspace-nav="storage"]){
+  display:grid;grid-template-columns:var(--workspace-list-width,var(--workspace-list-chosen,clamp(176px,22vw,270px))) minmax(0,1fr);
+  align-items:start;min-width:0;min-height:100dvh;margin:0;max-width:none;
+}
+[data-workspace-nav]>[data-workspace-list],
+[data-workspace-nav]>[data-workspace-controls],
+[data-workspace-drawers]>.workspace-rail-strip {
+  background:var(--ec-panel-soft);
+}
+[data-workspace-nav]:not([data-workspace-nav="storage"])>[data-workspace-list]{
+  display:flex;flex-direction:column;align-items:stretch;gap:4px;
+  position:sticky;top:0;grid-column:1;grid-row:1;height:100dvh;
+  overflow:auto;margin:0;padding:16px 10px;border:0;border-inline-end:1px solid var(--ec-line);
+}
+[data-workspace-nav]:not([data-workspace-nav="storage"])>[data-workspace-list] :is(a,[role="tab"],[aria-disabled="true"]){
+  display:flex;align-items:center;justify-content:flex-start;flex:none;
+  width:100%;min-height:42px;padding:8px 12px;text-align:start;
+  border:1px solid transparent;border-radius:8px;text-decoration:none;
+  color:var(--ec-muted);background:transparent;font:550 14px/1.4 var(--ec-font-body);
+}
+[data-workspace-nav]:not([data-workspace-nav="storage"])>[data-workspace-list] :is(a,[role="tab"]):hover{
+  color:var(--ec-ink);background:var(--ec-panel);
+}
+[data-workspace-nav]:not([data-workspace-nav="storage"])>[data-workspace-list] :is([aria-current="page"],[aria-selected="true"]){
+  color:var(--ec-ink);background:var(--ec-accent-wash);border-color:var(--ec-line);
+}
+[data-workspace-nav]:not([data-workspace-nav="storage"])>[data-workspace-detail]{
+  grid-column:2;grid-row:1;min-width:0;padding:24px clamp(14px,3vw,32px) 36px;
+}
+[data-workspace-nav]:not([data-workspace-nav="storage"])[data-workspace-view]{
+  display:block;
+}
+[data-workspace-nav]:not([data-workspace-nav="storage"])[data-workspace-view="list"]>[data-workspace-list]{
+  position:static;height:auto;min-height:100dvh;border:0;padding:12px 8px;
+}
+[data-workspace-nav]:not([data-workspace-nav="storage"])[data-workspace-view="list"]>[data-workspace-list] :is(a,[role="tab"],[aria-disabled="true"]){
+  min-height:48px;
+}
+[data-workspace-view="list"]>[data-workspace-detail],
+[data-workspace-view="detail"]>[data-workspace-list]{display:none!important}
+[data-workspace-nav] [data-workspace-controls][hidden]{display:none!important}
+[data-workspace-list]>.st-tablist,[data-workspace-list]>.view-nav{
+  display:flex;flex-direction:column;align-items:stretch;gap:4px;
+  margin:0;padding:0;border:0;
+}
+[data-workspace-list]>.view-nav>a{padding-inline-start:22px}
+/* Optional collapsible drawers, shared by Pages and Marketplace. */
+[data-workspace-drawers]>[data-workspace-controls] {
+  position:fixed;z-index:5;top:0;right:0;bottom:0;width:min(340px,100vw);
+  overflow:auto;padding:10px 18px 28px;
+  border-left:1px solid var(--ec-line);box-shadow:-18px 0 40px rgb(0 0 0 / .16);
+  display:grid;align-content:start;gap:22px;min-width:0;
+}
+.workspace-controls-head {display:flex;align-items:center;justify-content:space-between;gap:10px}
+.workspace-controls-head strong {font-size:15px}
+.workspace-panel,.workspace-info {
+  display:grid;place-items:center;flex:none;width:32px;height:32px;padding:0;border:1px solid transparent;
+  border-radius:9px;background:none;color:var(--ec-muted);cursor:pointer;
+}
+.workspace-info {width:34px;height:34px}
+.workspace-info svg {width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round}
+.workspace-panel:hover,.workspace-info:hover,.workspace-info[aria-expanded="true"] {
+  color:var(--ec-ink);background:var(--ec-panel);border-color:var(--ec-line)
+}
+.workspace-panel:focus-visible,.workspace-info:focus-visible {outline:2px solid var(--ec-accent-action);outline-offset:1px}
+.workspace-info:disabled {opacity:.4;cursor:default}
+/* Shared fields for drawer forms and workspace toolbars. */
+.workspace-field {
+  min-width:0;padding:8px 10px;border:1px solid var(--ec-line);border-radius:8px;
+  background:var(--ec-bg);color:var(--ec-ink);font:inherit;font-size:13.5px;
+}
+.workspace-field:focus {outline:2px solid var(--ec-accent-action);outline-offset:-1px}
+.workspace-field:disabled {opacity:.6}
+.workspace-drawer-head {display:flex;align-items:center;min-height:32px;margin:-6px 0 6px;padding:0 2px}
+.workspace-rail-strip {display:none}
+@media (min-width:600px) {
+  [data-workspace-drawers][data-workspace-nav] {
+    grid-template-columns:var(--workspace-list-width,var(--workspace-list-chosen,clamp(176px,22vw,270px))) minmax(0,1fr) var(--workspace-right-width,0px);
+    transition:grid-template-columns .18s ease
+  }
+  [data-workspace-drawers][data-list-collapsed] {--workspace-list-width:52px}
+  [data-workspace-drawers][data-list-collapsed]>[data-workspace-list] {padding-inline:10px}
+  [data-workspace-drawers][data-list-collapsed]>[data-workspace-list]>:not(.workspace-drawer-head) {display:none}
+}
+@media (min-width:961px) {
+  [data-workspace-drawers]:has(>[data-workspace-controls]:not([hidden])) {--workspace-right-width:var(--workspace-right-chosen,300px)}
+  [data-workspace-drawers]:has(>[data-workspace-controls][hidden]) {--workspace-right-width:40px}
+  [data-workspace-drawers]>[data-workspace-controls] {
+    position:sticky;grid-column:3;grid-row:1;height:100dvh;width:auto;box-shadow:none;z-index:auto;
+  }
+  [data-workspace-drawers]:has(>[data-workspace-controls][hidden])>.workspace-rail-strip {
+    display:flex;justify-content:center;grid-column:3;grid-row:1;position:sticky;top:0;height:100dvh;
+    padding-top:10px;border-left:1px solid var(--ec-line);
+  }
+  .workspace-controls-head .workspace-panel {position:fixed;top:10px;right:3px;z-index:6}
+  [data-workspace-drawers] .workspace-info {display:none}
+}
+@media (max-width:960px) {.workspace-controls-head .workspace-panel {margin-right:-8px}}
+@media (max-width:599px) {
+  .workspace-drawer-head {display:none}
+  [data-workspace-drawers]>[data-workspace-controls] {width:100vw;border-left:0;box-shadow:none}
+}
+@media (prefers-reduced-motion:reduce) {[data-workspace-drawers][data-workspace-nav] {transition:none}}
+/* Drag the drawers' edges, as in the agent harness and Messages (Owen, 2026-12-23): an 8px hit
+   strip on the column border, a pill on the right one. Placed by script on the border it serves. */
+.workspace-resize {
+  position:fixed;top:0;bottom:0;width:8px;margin-left:-4px;z-index:7;display:none;
+  cursor:col-resize;touch-action:none;background:none;border:0;padding:0;
+}
+.workspace-resize:hover,.workspace-resize:focus-visible,[data-workspace-dragging]>.workspace-resize {
+  background:linear-gradient(90deg,transparent 3px,var(--ec-accent-action) 3px 5px,transparent 5px);
+}
+.workspace-resize:focus-visible {outline:none}
+.workspace-resize[data-side="right"]::after {
+  content:"";position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:12px;height:32px;
+  border-radius:10px;border:1px solid var(--ec-line);background:var(--ec-panel);
+}
+@media (min-width:600px) {
+  [data-workspace-nav]:not([data-workspace-view])>.workspace-resize:not([hidden]) {display:block}
+}
+[data-workspace-dragging] {transition:none!important;user-select:none;cursor:col-resize}
+</style>
+<script src="/media-page-2.js"></script>
+<script type="module" src="/player/assets/media-player.js"></script><link rel="stylesheet" href="/media/assets/media.css"><link rel="stylesheet" href="/media/assets/downloads.css"><link rel="stylesheet" href="/media/assets/titles.css"><link rel="stylesheet" href="/library/media.css"><script type="module" src="/library/media.mjs"></script></head><body class="viewport-page" data-page="media"><div class="content">
+<main class="media-app" data-workspace-nav="media" data-workspace-drawers>
+  <nav id="media-libraries" data-workspace-list aria-label="Media libraries">
+    <div class="workspace-drawer-head">
+      <button type="button" class="workspace-panel" data-workspace-list-toggle data-workspace-list-label="Media libraries" aria-controls="media-libraries" aria-expanded="true" aria-label="Collapse Media libraries" title="Collapse Media libraries"><svg viewBox="0 0 16 16" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.2" aria-hidden="true"><rect x="1.6" y="2.6" width="12.8" height="10.8" rx="2"/><path d="M5.6 2.6v10.8"/></svg></button>
+    </div>
+    <a href="#music" data-library="music" data-accept="audio/*">Music</a><a href="#movies" data-library="movies" data-accept="video/*">TV &amp; Movies</a><a href="#photos" data-library="photos" data-accept="image/*,video/*">Images &amp; Videos</a><a href="#downloads" data-panel="downloads">Downloads</a><a href="#uploads" data-panel="uploads">Uploads</a>
+    <p>Shared with this instance’s members.</p>
+    <p id="media-usage"></p>
+  </nav>
+  <section data-workspace-detail>
+    <header class="media-header"><h2 id="library-title"></h2>
+      <div class="media-actions">
+      <div class="media-devices" id="media-devices-wrap" hidden>
+        <button id="media-devices" type="button" aria-haspopup="true" aria-expanded="false" aria-controls="media-devices-list" aria-label="Play here from another device" title="Play here from another device"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="4" width="13" height="10" rx="1.6"/><path d="M6 18h6M9 14v4"/><rect x="16" y="8" width="6" height="12" rx="1.5"/><path d="M18.5 17.5h1"/></svg></button>
+        <div id="media-devices-list" class="media-devices-list" role="menu" aria-label="Your devices playing" hidden></div>
+      </div>
+      <input id="media-search" type="search" aria-label="Search this library" autocomplete="off" placeholder="Search by name">
+      <button id="media-upload" hidden>Upload</button>
+      <button id="media-refresh" aria-label="Refresh" title="Refresh">↻</button>
+      <button id="music-info" class="media-info" type="button" popovertarget="music-info-text" aria-label="How Play all chooses" aria-describedby="music-info-text"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.6h.01"/></svg></button>
+      <div id="music-info-text" class="media-info-text" popover role="tooltip"><h3>How Play all chooses</h3>
+        <p>Every mix is different, and shaped by what you do here. Only you see your ratings.</p>
+        <ul><li><b>Love</b> usually plays early, and can come round twice in a long mix.</li>
+          <li><b>Like</b> tends to play earlier than most.</li>
+          <li><b>Dislike</b> is left out. Once in a while, after a month, one gets another chance.</li>
+          <li>Tracks you pick yourself play sooner.</li>
+          <li>Tracks that play a lot without being picked rest for a while. So do tracks you just heard.</li>
+          <li>Pressing Next in the first half minute moves a track back, unless you love it.</li>
+          <li>New tracks get a small boost, and songs by one artist are spread out.</li></ul></div>
+      <button id="titles-info" class="media-info" type="button" popovertarget="titles-info-text" aria-label="How TV &amp; Movies works" aria-describedby="titles-info-text"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.6h.01"/></svg></button>
+      <div id="titles-info-text" class="media-info-text" popover role="tooltip"><h3>How TV &amp; Movies works</h3>
+        <p>Films and shows added to this server are recognised by their file names, then given their posters, descriptions and cast.</p>
+        <ul><li><b>Currently Watching</b> keeps your place in each film or episode for 15 days. It comes off when you reach the credits, a show moves on to its next episode, and ✕ takes anything off. Only you see it.</li>
+          <li><b>Recently Added</b> shows the newest first, one card for each show.</li>
+          <li><b>TV Shows</b> and <b>Movies</b> list everything from A to Z. Open a show for its seasons and episodes.</li>
+          <li>The banner at the top features titles from this library, and sometimes suggests one it does not have yet, saying why.</li>
+          <li>Search finds titles, and people in the cast or crew.</li>
+          <li>A file nobody could name is marked <b>What is this?</b> The server’s owner or an admin can say which film or show it is.</li>
+          <li>Files a browser cannot play are converted on the server first; they show their progress until they are ready.</li>
+          <li>A film playing on another of your devices can be taken here, from the same moment, with the button beside Search.</li></ul></div></div>
+    </header>
+    <section id="downloads" hidden aria-labelledby="downloads-title">
+      <h2 id="downloads-title">Downloads</h2>
+      <p class="downloads-intro">Add a link or torrent file. Finished files appear in the shared Media libraries.</p>
+      <form id="downloads-form" novalidate>
+        <input id="downloads-link" name="link" type="text" inputmode="url" aria-label="Link to download" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Paste a video, song or torrent link">
+        <button id="downloads-file" type="button">Torrent file</button>
+        <button id="downloads-start" type="submit">Download</button>
+        <input id="downloads-files" type="file" accept=".torrent" multiple hidden>
+      </form>
+      <p id="downloads-error" role="alert" hidden></p>
+      <div id="downloads-empty" hidden>
+        <h3>No downloads yet</h3>
+        <p>Paste a link above or drop a torrent file on this page.</p>
+      </div>
+      <section id="downloads-now" hidden aria-labelledby="downloads-now-title"><h3 id="downloads-now-title">In progress</h3><ul></ul></section>
+      <section id="downloads-next" hidden aria-labelledby="downloads-next-title"><h3 id="downloads-next-title">Waiting</h3><ul></ul></section>
+      <section id="downloads-past" hidden aria-labelledby="downloads-past-title">
+        <header><h3 id="downloads-past-title">Recent</h3><button id="downloads-clear" type="button">Clear list</button></header><ul></ul></section>
+      <p id="downloads-drop" aria-hidden="true">Drop to download</p>
+    </section>
+    <section id="uploads" hidden aria-labelledby="uploads-title">
+      <h2 id="uploads-title">Uploads</h2>
+      <div id="uploads-form"><p>Music, films, shows, pictures and videos. Each goes to the right library for everyone on this server.</p>
+        <button id="uploads-choose" type="button" disabled>Choose files</button>
+        <input id="uploads-files" type="file" multiple hidden aria-label="Files to upload"></div>
+      <p id="uploads-error" role="alert" hidden></p>
+      <div id="uploads-empty" hidden>
+        <h3>Nothing uploaded yet</h3>
+        <p>Choose files, or drop them anywhere on this page. You can pause an upload, and one that is interrupted carries on where it stopped.</p>
+      </div>
+      <section id="uploads-now" hidden aria-label="Uploading now"><ul></ul></section>
+      <section id="uploads-held" hidden aria-labelledby="uploads-held-title"><h3 id="uploads-held-title">Stopped</h3><ul></ul></section>
+      <section id="uploads-next" hidden aria-labelledby="uploads-next-title"><h3 id="uploads-next-title">Waiting</h3><ul></ul></section>
+      <section id="uploads-past" hidden aria-labelledby="uploads-past-title">
+        <header><h3 id="uploads-past-title">Recent</h3><button id="uploads-clear" type="button">Clear list</button></header><ul></ul></section>
+      <p id="uploads-drop" aria-hidden="true">Drop to upload</p>
+    </section>
+    <input id="media-input" type="file" multiple hidden>
+    <p id="media-status" role="status" aria-live="polite"></p>
+    <p id="media-error" role="alert" hidden></p>
+    <div id="media-empty" hidden></div>
+    <div id="media-items" class="media-grid"></div>
+    <button id="media-more" hidden>Load more</button>
+    <article id="film" hidden aria-labelledby="film-title"></article>
+    <dialog id="copies-dialog" class="dialog" aria-labelledby="copies-title">
+      <form method="dialog"><h2 id="copies-title">Delete extra copies?</h2>
+        <p>One copy of each is kept unless you choose otherwise. Deleting removes a file for everyone on this server and cannot be undone.</p>
+        <div id="copies-list"></div>
+        <p id="copies-message" role="status"></p>
+        <div class="dialog-actions"><button value="cancel">Cancel</button><button id="copies-delete" type="button">Delete</button></div></form>
+    </dialog>
+    <dialog id="titles-dialog" class="dialog" aria-labelledby="titles-dialog-title">
+      <form id="titles-form"><h2 id="titles-dialog-title">What is this?</h2>
+        <p id="titles-file"></p>
+        <fieldset id="titles-kind"><legend class="sr-only">Kind</legend>
+          <label><input type="radio" name="kind" value="film" checked><span>Film</span></label>
+          <label><input type="radio" name="kind" value="show"><span>TV show</span></label></fieldset>
+        <div id="titles-place" hidden><label>Season <input id="titles-season" inputmode="numeric" maxlength="3" autocomplete="off"></label>
+          <label>Episode <input id="titles-episode" inputmode="numeric" maxlength="3" autocomplete="off"></label></div>
+        <div id="titles-search"><input id="titles-query" type="search" aria-label="Title" autocomplete="off" placeholder="Title">
+          <input id="titles-year" inputmode="numeric" maxlength="4" aria-label="Year, if you know it" autocomplete="off" placeholder="Year"><button type="submit">Search</button></div>
+        <p id="titles-message" role="status"></p>
+        <ul id="titles-results"></ul>
+        <div class="dialog-actions"><button id="titles-none" type="button">Neither</button><button id="titles-cancel" type="button">Cancel</button></div>
+      </form>
+    </dialog>
+    <dialog id="titles-delete-dialog" class="dialog" aria-labelledby="titles-delete-title">
+      <h2 id="titles-delete-title"></h2>
+      <p id="titles-delete-what"></p>
+      <ul id="titles-delete-files" aria-label="Files" tabindex="0"></ul>
+      <p id="titles-delete-message" role="status"></p>
+      <div class="dialog-actions"><button id="titles-delete-cancel" type="button">Cancel</button><button id="titles-delete" type="button">Delete</button></div>
+    </dialog>
+    <section id="media-viewer" hidden aria-label="Now viewing">
+      <header class="media-header"><h2 id="media-title"></h2>
+        <button id="media-close" aria-label="Close player">Close</button></header>
+      <div id="media-content"></div>
+      <div class="media-actions">
+        <button id="media-previous">Previous</button><button id="media-next">Next</button>
+        <label id="media-audio" hidden>Audio <select id="media-audio-menu"></select></label>
+        <label id="media-subtitles" hidden>Subtitles <select id="media-subtitles-menu"></select></label>
+        <button id="media-share" type="button">Share</button>
+        <a id="media-download">Download</a>
+        <button id="media-identify" type="button" hidden>This is a film or show</button>
+        <button id="media-track" type="button" hidden>Track details</button>
+        <button id="media-delete" hidden>Trash</button>
+        <button id="media-exit" type="button" hidden>Exit Player</button>
+      </div>
+      <p id="media-playback-error" role="alert" hidden></p>
+    </section>
+    <dialog id="track-dialog" class="dialog" aria-labelledby="track-title">
+      <h2 id="track-title">Track details</h2>
+      <p id="track-file"></p>
+      <p id="track-note" role="note" hidden></p>
+      <section id="track-matches" aria-labelledby="track-matches-title" hidden>
+        <h3 id="track-matches-title">Matches by sound</h3>
+        <ul id="track-match-list"></ul>
+      </section>
+      <form id="track-form">
+        <h3>Or enter the details</h3>
+        <label>Title <input id="track-name" name="title" maxlength="200" required autocomplete="off"></label>
+        <label>Artist <input id="track-artist" name="artist" maxlength="200" required autocomplete="off"></label>
+        <label>Album <input id="track-album" name="album" maxlength="200" autocomplete="off"></label>
+        <label>Year <input id="track-year" name="year" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" autocomplete="off"></label>
+        <p id="track-message" role="status"></p>
+        <div class="dialog-actions"><button id="track-cancel" type="button">Cancel</button><button id="track-save" type="submit">Save</button></div>
+      </form>
+    </dialog>
+    <dialog id="media-delete-dialog" class="dialog" aria-labelledby="media-delete-title">
+      <form method="dialog"><h2 id="media-delete-title">Trash this for everyone?</h2>
+        <p id="media-delete-message"></p>
+        <p>This removes it for everyone on this instance and cannot be undone.</p>
+        <div class="dialog-actions"><button value="cancel">Cancel</button><button value="delete">Trash</button></div>
+      </form>
+    </dialog>
+  </section>
+</main>
+</div></body></html>

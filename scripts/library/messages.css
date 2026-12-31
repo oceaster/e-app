@@ -1,0 +1,29 @@
+html, body, #root { height: 100%; margin: 0; }
+body { background: var(--ec-bg); color: var(--ec-ink); font-family: var(--ec-font-body, system-ui, sans-serif); }
+/* The app has no tabs. */
+a[target="_blank"][href^="/at/"] { display: none; }
+.app-messages { display: grid; grid-template-columns: minmax(230px, 290px) minmax(0, 1fr); height: 100%; }
+.app-messages[data-details] { grid-template-columns: minmax(230px, 290px) minmax(0, 1fr) minmax(250px, 320px); }
+.app-messages > div { min-width: 0; min-height: 0; }
+.app-messages-list { overflow: auto; border-inline-end: 1px solid var(--dsw-alias-border-l1, #8883); }
+.app-messages-list [data-shell-sidebar-collapse] { display: none; }
+.app-messages-chat { display: flex; flex-direction: column; }
+.app-messages-chat > section { flex: 1; min-height: 0; }
+.app-messages-chat > header { display: flex; align-items: center; gap: 8px; min-height: 48px; padding: 0 12px; border-block-end: 1px solid var(--dsw-alias-border-l1, #8883); }
+.app-messages-chat h1 { flex: 1; min-width: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; font-weight: 600; }
+.app-messages-chat > header button { width: 40px; height: 40px; border: 0; border-radius: 8px; background: none; color: inherit; cursor: pointer; }
+.app-messages-chat > header button:hover:not(:disabled) { background: var(--dsw-alias-bg-hover, #8882); }
+.app-messages-chat > header button:disabled { opacity: .45; cursor: not-allowed; }
+.app-messages-chat > header button:focus-visible { outline: 2px solid currentColor; outline-offset: -2px; }
+.app-messages-chat > header svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
+.app-messages-back { display: none; }
+.app-messages-details { overflow: auto; border-inline-start: 1px solid var(--dsw-alias-border-l1, #8883); }
+@media (max-width: 900px) {
+  .app-messages, .app-messages[data-details] { grid-template-columns: minmax(200px, 260px) minmax(0, 1fr); }
+  .app-messages-details { position: fixed; inset: 48px 0 0 auto; width: min(320px, 100%); z-index: 5; background: var(--dsw-alias-bg-base, Canvas); }
+}
+@media (max-width: 680px) {
+  .app-messages, .app-messages[data-details] { grid-template-columns: minmax(0, 1fr); }
+  .app-messages-back { display: block; }
+  .app-messages[data-view="list"] .app-messages-chat, .app-messages[data-view="chat"] .app-messages-list { display: none; }
+}

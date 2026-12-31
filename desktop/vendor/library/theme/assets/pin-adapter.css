@@ -1,0 +1,233 @@
+/* THE PIN SCREEN'S ACCOUNT OF A RENAMED ACCENT.
+ *
+ * api/theme_assets/pin.css is Diana's file, vendored byte for byte and held to her studio copy
+ * by scripts/check_vendored_theme.py. It reads the accent through the names the household theme
+ * used when she wrote it - --ec-gold, --ec-gold-action, --ec-gold-hover, --ec-on-gold.
+ *
+ * Owen then changed the palette (2026-10-31: gold in dark, the corporate violet in light), and
+ * theme.css v1.1 names that family for its ROLE instead of its colour (--ec-accent*), because a
+ * token called gold holding #6d4fd8 is a lie the next reader has to learn. Her sheet cannot be
+ * edited to follow - so this is the adapter, and it is the household's vendoring doctrine used
+ * the way it is meant to be: the copy stays the owner's bytes, every difference lives here.
+ *
+ * Load this AFTER theme.css and AFTER pin.css. Nothing else should consume these names: they
+ * exist for one file, and the gate that keeps that true is tests/test_pin_screen.py.
+ */
+:root{
+ --ec-gold:var(--ec-accent);
+ --ec-gold-action:var(--ec-accent-action);
+ --ec-gold-hover:var(--ec-accent-hover);
+ --ec-on-gold:var(--ec-on-accent);
+ --ec-gold-wash:var(--ec-accent-wash);
+}
+
+.pin-back{
+  display:inline-block;padding:8px 0;margin-bottom:4px;
+  color:var(--ec-muted);font-size:13px;text-decoration:underline;text-underline-offset:3px;
+}
+.pin-back:hover {color:var(--ec-ink)}
+.pin-back:focus-visible{outline:2px solid var(--ec-gold);outline-offset:2px}
+.pin-back[aria-disabled], #pin-reset-action[aria-disabled]{opacity:.55;cursor:wait}
+
+.pin-keypad {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin-block: 10px;
+}
+.pin-keypad[hidden] { display: none; }
+.pin-keypad button, .pin-unlock button[type="submit"], .pin-unlock input {
+  min-height: 44px;
+  border: 1px solid var(--ec-control-line, var(--sf-line));
+  border-radius: 8px;
+  background: var(--ec-panel, var(--sf-panel));
+  color: var(--ec-ink, var(--sf-ink));
+  font: inherit;
+}
+.pin-keypad button, .pin-unlock button { cursor: pointer; }
+.pin-keypad button[type="button"]:enabled:hover { background: var(--ec-accent-wash); }
+.pin-card .pin-keypad { margin-bottom: 0; }
+.pin-keypad svg {
+  display: block; margin: auto; width: 22px; height: 22px;
+  fill: none; stroke: currentColor; stroke-width: 1.8;
+  stroke-linecap: round; stroke-linejoin: round;
+}
+.pin-keypad button:disabled {
+  background: transparent;
+  opacity: .35;
+  cursor: not-allowed;
+}
+.pin-unlock { display: grid; gap: 8px; margin-block-start: 16px; }
+.pin-unlock input { text-align: center; letter-spacing: .4em; width: 100%; box-sizing: border-box; }
+.pin-display { position: relative; min-width: 0; }
+.pin-display input::placeholder { color: transparent; }
+.pin-display input:placeholder-shown { caret-color: transparent; }
+.pin-display input:not(:placeholder-shown) + .pin-banner { display: none; }
+.pin-banner {
+  position: absolute;
+  inset: 0 16px;
+  display: grid;
+  align-items: center;
+  overflow: hidden;
+  pointer-events: none;
+  container-type: inline-size;
+  color: var(--ec-muted, GrayText);
+  opacity: .52;
+}
+.pin-display input[placeholder="ACCESS DENIED"] + .pin-banner {
+  color: var(--ec-danger, currentColor);
+  opacity: 1;
+}
+.pin-banner svg {
+  display: block;
+  width: min(220px, 100cqw);
+  margin: auto;
+  stroke: currentColor;
+  stroke-width: .82;
+  stroke-linecap: round;
+}
+@media (prefers-reduced-motion: no-preference) {
+  @container (width < 220px) {
+    .pin-banner svg {
+      width: 220px;
+      animation: pin-scroll 3s ease-in-out infinite alternate;
+    }
+  }
+}
+@keyframes pin-scroll {
+  0%, 20% { transform: translateX(0); }
+  80%, 100% { transform: translateX(calc(100cqw - 100%)); }
+}
+.pin-keypad button[type="submit"]:enabled {
+  background: var(--ec-accent-action, var(--sf-accent));
+  color: var(--ec-on-accent);
+}
+.pin-keypad button[type="submit"] { min-height: 44px; padding: 0; }
+.pin-keypad button[type="submit"]:enabled:hover {
+  background: var(--ec-accent-hover, var(--sf-accent));
+}
+
+#pin-reset button, #pin-reset input {
+  box-sizing: border-box;
+  min-height: 44px;
+  width: 100%;
+  font: inherit;
+  border-radius: 8px;
+  border: 1px solid var(--ec-control-line, var(--sf-line));
+  color: inherit;
+  padding: 10px 14px;
+  background: transparent;
+}
+#pin-reset button { cursor: pointer; margin-block: 4px; }
+#pin-reset-action { color: inherit; text-decoration: underline; text-underline-offset: 2px; white-space: nowrap; }
+.pin-card .pin-feedback { margin: 0 0 16px; min-height: 0; }
+.pin-card .pin-feedback:empty { margin: 0; }
+.pin-unlock [role="status"]:empty { display: none; }
+#pin-reset {
+  box-sizing: border-box;
+  width: min(390px, 92vw);
+  padding: 24px;
+  border: 1px solid var(--ec-control-line, var(--sf-line));
+  border-radius: 16px;
+  background: var(--ec-panel, var(--sf-panel));
+  color: var(--ec-ink, var(--sf-ink));
+  font: inherit;
+}
+#pin-reset::backdrop { background: rgb(0 0 0 / .65); }
+#pin-reset h2 { margin: 0; font-size: 1.25rem; }
+#pin-reset p { line-height: 1.45; }
+#pin-reset input { margin-block: 8px; }
+#pin-reset button[type=submit] { background: var(--ec-accent-action, var(--sf-accent)); color: var(--ec-on-accent); }
+#pin-reset button:disabled { opacity: .55; cursor: wait; }
+
+/* A PHONE'S LOCK SCREEN (Owen, 2026-12-22): no card, the keypad straight on the page, keys sized and
+   spaced like a phone held upright, so the thumb that unlocks the phone unlocks the e-server the same
+   way. Measured from a phone's passcode screen at 390 px wide: 78 px round keys, 28 px between columns,
+   16 px between rows, the keypad's last row about a fifth of the screen above the bottom edge. Keys
+   shrink only when a short screen has no room. Every pad: the sign-in page, the lock over the app, and
+   the owner's PIN changes in Settings. */
+.pin-page { padding: 0; }
+.pin-page .pin-screen {
+  --key: min(78px, 21vw, 9.6svh);
+  --key-col: min(28px, 7vw);
+  --key-row: min(16px, 2svh);
+}
+.pin-page .pin-screen {
+  position: relative; width: 100%; max-width: none; margin: 0; min-height: 100svh;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  padding: calc(56px + env(safe-area-inset-top)) 16px calc(32px + env(safe-area-inset-bottom));
+}
+.pin-page .pin-back {
+  position: absolute; top: calc(12px + env(safe-area-inset-top)); left: calc(16px + env(safe-area-inset-left)); margin: 0;
+}
+.pin-page .pin-card {
+  width: calc(var(--key) * 3 + var(--key-col) * 2); max-width: 100%;
+  padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none;
+}
+.pin-page .pin-form { display: flex; flex-direction: column; align-items: stretch; margin: 0; }
+/* The entry line: no box, like the row of dots above a phone's keys. */
+.pin-page .pin-display input {
+  height: 56px; border: 0; border-radius: 0; background: none; box-shadow: none;
+  font-size: 28px; letter-spacing: .4em; outline: none;
+}
+.pin-page .pin-display input:disabled { background: none; }
+.pin-page .pin-keypad {
+  grid-template-columns: repeat(3, var(--key)); justify-content: center;
+  column-gap: var(--key-col); row-gap: var(--key-row); margin: min(40px, 5svh) 0 0;
+}
+.pin-page .pin-keypad button {
+  width: var(--key); height: var(--key); min-height: 0; padding: 0; border: 0; border-radius: 50%;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0;
+  background: color-mix(in srgb, var(--ec-ink, var(--sf-ink)) 9%, transparent);
+  color: var(--ec-ink, var(--sf-ink));
+  font: 400 calc(var(--key) * .44)/1 var(--ec-font-body, var(--sf-font)); -webkit-tap-highlight-color: transparent;
+  transition: background .25s;
+}
+.pin-page .pin-keypad button[type="button"]:enabled:hover { background: color-mix(in srgb, var(--ec-ink, var(--sf-ink)) 15%, transparent); }
+.pin-page .pin-keypad button[type="button"]:enabled:active { background: color-mix(in srgb, var(--ec-ink, var(--sf-ink)) 30%, transparent); transition: none; }
+.pin-page .pin-letters {
+  margin-top: calc(var(--key) * .03); font-size: calc(var(--key) * .13); font-weight: 600; letter-spacing: .14em; line-height: 1; min-height: 1em;
+}
+/* Delete has no circle, like a phone's own; Unlock is the accent. */
+.pin-page .pin-keypad button[aria-label="Delete last digit"] { background: none; }
+.pin-page .pin-keypad button[aria-label="Delete last digit"]:enabled:active { background: color-mix(in srgb, var(--ec-ink, var(--sf-ink)) 15%, transparent); }
+.pin-page .pin-keypad svg { width: calc(var(--key) * .34); height: calc(var(--key) * .34); }
+.pin-page .pin-keypad button:disabled { background: color-mix(in srgb, var(--ec-ink, var(--sf-ink)) 5%, transparent); opacity: .3; }
+.pin-page .pin-card .pin-feedback { margin: 0 0 12px; }
+.pin-page .pin-lockout { text-align: left; }
+/* Held upright, the keypad sits where a phone's does: low, its last row a fifth of the way up. */
+@media (orientation: portrait) and (max-width: 600px) {
+  .pin-page .pin-screen { justify-content: flex-end; padding-bottom: calc(19svh + env(safe-area-inset-bottom)); }
+}
+
+.pin-page .pin-keypad button[type="submit"]:enabled { background: var(--ec-accent-action, var(--sf-accent)); color: var(--ec-on-accent, #fff); }
+.pin-page .pin-keypad button[type="submit"]:enabled:hover { background: var(--ec-accent-hover, var(--sf-accent)); }
+
+/* The lock over the app: the sign-in screen itself (pin_screen_markup), over the whole window. */
+:is(#server-pin-lock, #server-pin-ask)[open] {
+  box-sizing: border-box; position: fixed; inset: 0; width: 100vw; height: 100dvh; max-width: none; max-height: none; margin: 0;
+  padding: 0; border: 0; border-radius: 0; box-shadow: none; overflow: auto;
+  background: var(--ec-bg, var(--sf-bg, Canvas)); color: var(--ec-ink, var(--sf-ink));
+}
+:is(#server-pin-lock, #server-pin-ask):not([open]) { display: none; }
+:is(#server-pin-lock, #server-pin-ask)::backdrop { background: var(--ec-bg, var(--sf-bg, Canvas)); }
+:is(#server-pin-lock, #server-pin-ask) .pin-screen { min-height: 100%; }
+#server-pin-lock #pin-music-controls { margin-top: 24px; }
+
+/* The server being unlocked: top centre, its picture left of its name, in the back link's
+   colour, size and type, not underlined. */
+.pin-page .pin-server {
+  position: absolute; top: calc(12px + env(safe-area-inset-top)); left: 50%; translate: -50% 0;
+  display: flex; align-items: center; gap: 8px; max-width: calc(100% - 2 * 150px); margin: 0; padding: 8px 0;
+  color: var(--ec-muted); font-size: 13px; line-height: 1.6; white-space: nowrap;
+}
+.pin-page .pin-server span { overflow: hidden; text-overflow: ellipsis; }
+.pin-page .pin-server img { flex: none; width: 20px; height: 20px; border-radius: 50%; object-fit: cover; }
+/* A phone: the back link has the left; the name moves under it, still centred. */
+@media (max-width: 480px) {
+  .pin-page .pin-server { top: calc(48px + env(safe-area-inset-top)); max-width: calc(100% - 32px); }
+}
+
+/* What the pad is asking for, when it is not simply to unlock. */
+.pin-asks { margin: 0; color: var(--ec-muted, var(--sf-muted)); text-align: center; }
+.pin-error + .pin-asks { margin-top: 10px; }

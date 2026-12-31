@@ -1,6 +1,6 @@
 {
   "name": "e-app",
-  "version": "1.6.45",
+  "version": "1.6.46",
   "description": "e-server Desktop Client",
   "main": "desktop/bootstrap.cjs",
   "type": "commonjs",
@@ -23,6 +23,7 @@
     "sync:account-ui": "node scripts/sync-account-ui.cjs",
     "test:asleep": "electron --no-sandbox tests/asleep-journey.cjs",
     "test:switch": "electron --no-sandbox tests/switch-journey.cjs",
+    "test:library": "electron --no-sandbox tests/library-journey.cjs",
     "test:payment": "electron --no-sandbox tests/payment-journey.cjs",
     "test:account-ui": "electron --no-sandbox tests/shell-bar-journey.cjs"
   },

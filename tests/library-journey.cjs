@@ -1,0 +1,153 @@
+'use strict';
+// THE APP'S OWN MEDIA AND MESSAGES, IN THE REAL APP, OVER THREE E-SERVERS (Owen, 2026-12-31).
+//   xvfb-run -a -s "-screen 0 1280x1000x24" npm run test:library      (EASTER_SHOTS=dir keeps pictures)
+const assert=require('node:assert/strict'),fs=require('node:fs'),http=require('node:http'),os=require('node:os'),path=require('node:path');
+const {app,BrowserWindow,dialog}=require('electron');
+const {TOKEN,household}=require('./library-servers.cjs');
+const home=fs.mkdtempSync(path.join(os.tmpdir(),'library-')),shots=process.env.EASTER_SHOTS;
+app.setPath('appData',home);app.setPath('userData',path.join(home,'profile'));
+app.commandLine.appendSwitch('autoplay-policy','no-user-gesture-required');app.commandLine.appendSwitch('mute-audio');
+const pause=ms=>new Promise(done=>setTimeout(done,ms));
+const fail=async error=>{console.error(error);if(shots)await shot('failed').catch(()=>{});app.exit(1);};
+process.on('unhandledRejection',fail);setTimeout(()=>fail('timed out'),170000);
+dialog.showMessageBox=async()=>({response:1});dialog.showErrorBox=(title,message)=>fail(title+': '+message);
+let shot=async()=>{};
+(async()=>{
+ const {home:house,cloud,open,all}=await household();
+ const rows=all.map(one=>({id:one.id,displayName:one.name,origin:one.origin,domain:'127.0.0.1',role:'owner',rank:'owner',state:'active'}));
+ const accounts=http.createServer((request,response)=>{
+  const {pathname}=new URL(request.url,'http://x');let body={},status=200;
+  if(pathname.endsWith('/password/login'))body={account:{id:1,username:'tester',displayName:'Tester',passwordRequired:false},session:{token:TOKEN,expiresAt:new Date(Date.now()+864e5).toISOString()}};
+  else if(pathname==='/v2/accounts/instances')body={instances:rows};
+  else if(pathname.endsWith('/wake')){for(const one of all)if(pathname.includes('/'+one.id+'/'))one.asleep=false;body={state:'ready'};}
+  else if(pathname==='/v2/accounts/connections')body={connections:[]};else status=404;
+  response.writeHead(status,{'Content-Type':'application/json'});response.end(JSON.stringify(body));
+ });
+ await new Promise(done=>accounts.listen(0,'127.0.0.1',done));
+ process.env.E_SERVER_ACCOUNTS_TEST_ORIGIN='http://127.0.0.1:'+accounts.address().port;
+ require('../desktop/main.cjs');
+ const list=()=>BrowserWindow.getAllWindows().find(window=>window.webContents.getURL().includes('shell.html'));
+ const frame=name=>list()?.webContents.mainFrame.framesInSubtree.find(one=>one.url.startsWith('easter-library:')&&one.url.includes(name));
+ const until=async(what,check)=>{let seen;for(let i=0;i<120;i++){try{seen=await check();if(seen)return seen;}catch(error){seen=error.message;}await pause(100);}await shot('stuck');throw Error(what+' did not happen: '+seen);};
+ const shell=code=>list().webContents.executeJavaScript(code,true);
+ const within=(name,code)=>frame(name).executeJavaScript(code,true);
+ const pad=code=>within('library/index',code);
+ const enter=async pin=>pad(`(async()=>{const d=document.getElementById('server-pin-ask');for(const n of '${pin}')[...d.querySelectorAll('.pin-keypad button')].find(b=>b.getAttribute('aria-label')===n).click();d.querySelector('#pin-submit').click();})()`);
+ const padOpen=()=>pad("document.getElementById('server-pin-ask').open&&document.querySelector('#server-pin-ask .pin-server').textContent");
+ shot=async name=>{if(!shots)return;fs.mkdirSync(shots,{recursive:true});await pause(500);fs.writeFileSync(path.join(shots,name+'.png'),(await list().webContents.capturePage()).toPNG());};
+ await until('the list',()=>list()&&!list().webContents.isLoading());
+ list().setSize(1240,900);
+ list().webContents.on('console-message',(...args)=>{const one=args[0]?.message??args[2];if(/error|refused/i.test(String(one)))console.log('page:',String(one).slice(0,300));});
+ await shell("eServerSetup.login('tester','not a real password').then(()=>0)");
+ await until('the rows',()=>shell("eServerSetup.state().then(s=>s.instances.rows.length===3)"));
+ await shell("document.getElementById('media-open').click()");
+ await until('the media page',()=>frame('media.html'));
+ // Only the server without a PIN has answered: the others wait to be connected.
+ await until('the open server’s song',()=>within('media.html',"document.querySelector('[data-library=music]').click(),document.body.innerText.includes('Open Door')"));
+ assert.equal(await within('media.html',"document.body.innerText.includes('Harbour Lights')"),false);
+ assert.equal(await within('media.html',"document.querySelector('[data-library=photos]').offsetParent"),null);
+ console.log('ok a server without a PIN is here at once, and the others are not');
+
+ // Choosing a server above asks for its PIN; a wrong one is refused in place.
+ await pad(`document.querySelector('[data-server="${house.origin}"]').click()`);
+ await until('the pad',async()=>(await padOpen())==='Home');await shot('pad');
+ await enter('0000');await until('the refusal',()=>pad("document.querySelector('#pin-feedback').textContent.includes('Wrong PIN')"));
+ await enter('1234');await until('Home’s song',()=>within('media.html',"document.body.innerText.includes('Harbour Lights')"));
+ await pad(`document.querySelector('[data-server="${cloud.origin}"]').click()`);await until('the second pad',async()=>(await padOpen())==='Cloud');
+ await enter('9999');await until('Cloud’s song',()=>within('media.html',"document.body.innerText.includes('Paper Boats')"));
+ assert.equal(await within('media.html',"document.body.innerText.includes('Secret holiday')"),false);
+ await shot('music');
+ await within('media.html',"document.querySelector('[data-library=movies]').click()");
+ await until('one show of two servers',()=>within('media.html',"document.body.innerText.includes('The Quiet Coast')&&document.body.innerText.includes('Night Ferry')"));
+ await shot('movies');
+ console.log('ok three servers are one library, without their pictures');
+
+ // Messages: a person met on two servers is one conversation, and a message goes back where it belongs.
+ await shell("document.getElementById('messages-open').click()");
+ await until('the conversations',()=>within('messages.html',"document.querySelectorAll('[data-testid^=ui-people-row-]').length===4"));
+ const names=await within('messages.html',"[...document.querySelectorAll('[data-testid^=ui-people-open-]')].map(b=>b.textContent)");
+ assert.equal(names.filter(name=>name.includes('Mira')).length,1);assert.ok(names.some(name=>name.includes('Studio')));
+ await within('messages.html',"document.querySelector('[data-testid=\"ui-people-open-person:2\"]').click()");
+ await until('both halves',()=>within('messages.html',"document.body.innerText.includes('Hello from Home')&&document.body.innerText.includes('Hello from Cloud')"));
+ await within('messages.html',"(async()=>{const box=document.querySelector('[data-testid=ui-people-composer] textarea');box.focus();document.execCommand('insertText',false,'On my way');await new Promise(r=>setTimeout(r,200));box.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',code:'Enter',keyCode:13,bubbles:true,cancelable:true}));})()");
+ await until('the message on Cloud',()=>cloud.sent.some(one=>one.body==='On my way'&&one.thread==='dm:1:2'));
+ assert.equal(house.sent.some(one=>one.body),false);
+ await until('the message on screen',()=>within('messages.html',"document.body.innerText.includes('On my way')"));await shot('messages');
+ console.log('ok conversations are merged by person, and a reply goes to the server of the last message');
+
+ // One server's own chat: its owner chooses how long messages stay, there alone, and keeps a picture.
+ await within('messages.html',"fetch('/v1/browser/messages/file?name=boat.png&thread='+encodeURIComponent('chat:"+cloud.origin+"'),{method:'POST',body:new Blob(['x'],{type:'image/png'})}).then(()=>0)");
+ await within('messages.html',"[...document.querySelectorAll('[data-testid^=ui-people-open-]')].find(b=>b.textContent.includes('Cloud')).click()");
+ await until('Save on the picture',()=>within('messages.html',"!!document.querySelector('[data-testid^=ui-people-save-]')"));
+ await within('messages.html',"document.querySelector('[data-testid^=ui-people-save-]').click()");
+ await until('Saved',()=>within('messages.html',"document.querySelector('[data-testid^=ui-people-save-]').dataset.saved==='true'"));
+ await within('messages.html',"document.querySelector('.app-messages-chat header button:last-child').click()");
+ await until('the setting',()=>within('messages.html',"document.querySelector('[data-testid=ui-people-expiry] select')?.disabled===false"));
+ await within('messages.html',"(()=>{const s=document.querySelector('[data-testid=ui-people-expiry] select');s.value='1w';s.dispatchEvent(new Event('change',{bubbles:true}));})()");
+ await until('its question',()=>within('messages.html',"!!document.querySelector('[data-testid=ui-people-expiry-confirm]')"));await shot('expiry');
+ await within('messages.html',"document.querySelector('[data-testid=ui-people-expiry-confirm]').click()");
+ await until('Cloud’s setting',()=>cloud.expiry==='1w');assert.equal(house.expiry,'3m');
+ await until('it on the page',()=>within('messages.html',"document.querySelector('[data-testid=ui-people-expiry] select').value==='1w'"));await shot('details');
+ await within('messages.html',"document.querySelector('.app-messages-chat header button:last-child').click()");
+ await within('messages.html',"document.querySelector('[data-testid=\"ui-people-open-person:2\"]').click()");
+ console.log('ok a chat’s own setting and Save go to its server alone');
+
+ // Locked again: Cloud plays without its PIN, as its owner allows; Home asks, and gives up on music.
+ for(const one of all)one.lock();
+ await shell("document.getElementById('media-open').click()");
+ await pad("for(const one of library.live())library.forget(one)");
+ const start=title=>within('media.html',`(()=>{document.querySelector('[data-library=music]').click();const row=[...document.querySelectorAll('#media-items button,#media-items [role=button],#media-items article')].find(one=>one.innerText.includes(${JSON.stringify(title)}));if(!row)throw Error('no '+${JSON.stringify(title)});row.click();return row.outerHTML.slice(0,200);})()`);
+ await until('the song’s row',()=>within('media.html',"document.querySelector('[data-library=music]').click(),document.body.innerText.includes('Paper Boats')"));
+ await start('Paper Boats');
+ await until('Cloud’s song playing',()=>within('media.html',"[...document.querySelectorAll('audio')].some(a=>a.currentTime>0)"));
+ assert.equal(Boolean(await padOpen()),false);
+ console.log('ok a server that allows it plays music without the PIN');
+ await start('Harbour Lights');
+ await until('the music pad',async()=>(await padOpen())==='Home');
+ await until('the clock',()=>pad("/Skips in \\d+ seconds/.test(document.querySelector('.pin-skips')?.textContent)"));await shot('music-pad');
+ await until('the pad going away',async()=>{for(let i=0;i<340&&await padOpen();i++)await pause(100);return !await padOpen();});
+ await until('the next song',()=>within('media.html',"[...document.querySelectorAll('audio')].some(a=>a.src.includes('Paper')||a.src.includes('Open'))"));
+ console.log('ok music does not wait for a PIN nobody enters');
+ // A touch stops the clock.
+ await start('Harbour Lights');await until('the pad again',async()=>(await padOpen())==='Home');
+ await pad("document.querySelector('#server-pin-ask .pin-card').dispatchEvent(new PointerEvent('pointerdown',{bubbles:true}))");
+ await until('no clock',()=>pad("!document.querySelector('.pin-skips')"));
+ await enter('1234');await until('Home’s song playing',()=>within('media.html',"[...document.querySelectorAll('audio')].some(a=>a.src.includes('Harbour')&&a.currentTime>0)"));
+ await shell("document.getElementById('messages-open').click()");await until('the bar',()=>pad("!document.getElementById('playing').hidden"));await shot('playing');
+ console.log('ok a touch stops the clock, and the music plays on under Messages');
+
+ // A film asks too, but waits: Cancel puts its player away, and the PIN plays it.
+ house.lock();await pad(`library.forget('${house.origin}')`);
+ await shell("document.getElementById('media-open').click()");
+ const film=()=>within('media.html',"document.querySelector('[data-library=movies]').click();[...document.querySelectorAll('button')].find(b=>/^\\W*Play$/.test(b.textContent.trim())&&b.offsetParent).click()");
+ await until('the film',()=>within('media.html',"document.querySelector('[data-library=movies]').click(),document.body.innerText.includes('The Quiet Coast')"));
+ await film();await until('the film’s pad',async()=>(await padOpen())==='Home');
+ assert.equal(await pad("Boolean(document.querySelector('.pin-skips'))"),false);
+ await pad("document.querySelector('#server-pin-ask .pin-back').click()");
+ await until('the player away',()=>within('media.html',"!document.querySelector('video')"));
+ await film();await until('the film’s pad again',async()=>(await padOpen())==='Home');await enter('1234');
+ await until('the film playing',()=>within('media.html',"[...document.querySelectorAll('video')].some(v=>v.currentTime>0)"));await shot('film');
+ await until('its place kept on its server',()=>house.log.includes('PUT /api/media/now-playing'));
+ await within('media.html',"document.getElementById('media-exit').click()");
+ console.log('ok a film waits for the PIN, and Cancel puts it away');
+
+ // Asleep: woken when somebody chooses it.
+ cloud.asleep=true;for(const one of all)one.lock();await pad("for(const one of library.servers())library.forget(one.server)");
+ await shell("document.getElementById('media-open').click()");await start('Paper Boats');
+ await until('the sleeping server woken',()=>!cloud.asleep);
+ await until('its song playing',()=>within('media.html',"[...document.querySelectorAll('audio')].some(a=>a.src.includes('Paper')&&a.currentTime>0)"));
+ console.log('ok a sleeping server is woken for something chosen');
+
+ // Narrow, as a phone or a small window has it.
+ for(const page of ['media','messages']){
+  list().setSize(380,760);await shell(`document.getElementById('${page}-open').click()`);await pause(700);await shot(page+'-narrow');
+  assert.ok(await shell('document.documentElement.scrollWidth<=innerWidth'),'the bar fits');
+  assert.ok(await within(page==='media'?'media.html':'messages.html','document.documentElement.scrollWidth<=innerWidth'),page+' fits');
+  if(page==='messages')assert.ok(await within('messages.html',"document.body.innerText.includes('On my way')"),'what was written stays');
+ }
+ // Kept on this computer, and gone after signing out.
+ const kept=()=>fs.readdirSync(path.join(home,'Easter Company','e-server-client'),{recursive:true}).filter(name=>name.startsWith('library'+path.sep));
+ assert.ok(kept().length>3);
+ console.log('ok it fits a narrow window and is kept on this computer');
+ fs.rmSync(home,{recursive:true,force:true});app.exit(0);
+})().catch(fail);

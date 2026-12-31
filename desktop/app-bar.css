@@ -148,9 +148,25 @@ body.account .account-skip:focus { inset-block-start: var(--app-header-bottom, 7
 .bar-page:disabled { opacity: .5; cursor: not-allowed; }
 .bar-page:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .bar-page svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
-@media (max-width: 640px) {
+/* Four pages, the wordmark and a name: the pages are icons before anything has to run off the bar. */
+@media (max-width: 900px) {
  .bar-page { width: 44px; justify-content: center; padding: 0; }
  .bar-page span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+}
+@media (max-width: 640px) {
  .wordmark { font-size: 0; gap: 0; }
  .wordmark img { width: 28px; height: 28px; }
 }
+/* A phone, with the longest name the account button shows: 20 + 28 + 152 + 140, and two gaps of 8. */
+@media (max-width: 480px) {
+ body.account .site-header { padding-inline: 10px; }
+ body.account .site-header .site-header-top { gap: 8px; }
+ body.account .site-header .site-header-tools { gap: 8px; }
+ .bar-pages { gap: 0; }
+ .bar-page { width: 38px; }
+}
+
+/* THE APP'S OWN MEDIA AND MESSAGES fill the window under the bar (desktop/library). */
+.library-view { display: none; }
+body.library-open .library-view { display: block; position: fixed; inset: 72px 0 0; z-index: 2; background: var(--bg); }
+.library-view iframe { display: block; width: 100%; height: 100%; border: 0; }
