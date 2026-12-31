@@ -7,6 +7,8 @@ var nav=document.getElementById("shell-home-apps");
 if(!nav)return;
 /* Key, name, address, one line, and the tile's own drawing in a 120x120 box. `h` is the part of
    the drawing painted in the accent. */
+/* Google Play's edition of the Android app sells nothing and names no billing (e-server core/app_edition.py). */
+var SYSTEM_LINE=/ EasterStore\/play\b/.test(navigator.userAgent)?"Status, Settings and Permissions":"Status, Settings, Permissions and Billing";
 var TILES=[
  ["agents","Agents","/agent/harness","Talk to your agents",
   '<path d="M60 8 112 104H8Z"/><path d="M60 34 90 90H30Z"/><g class="h"><path d="M60 8 112 104"/><circle cx="60" cy="72" r="9"/></g><path d="M60 8V-6M112 104l12 8M8 104l-12 8"/>'],
@@ -20,7 +22,7 @@ var TILES=[
   '<rect x="8" y="14" width="104" height="92" rx="12"/><path d="M8 34h104M20 24h.1M30 24h.1M40 24h.1"/><path d="M22 92V72M38 92V60"/><g class="h"><path d="M54 92V50M70 92V64M86 92V44"/><path d="M22 58 46 46l18 8 28-18"/></g>'],
  ["marketplace","Marketplace","/marketplace","Explore workflows and addons",
   '<path d="M13 42 23 13h74l10 29v62H13Z"/><path d="M13 42h94M38 42l6-29M82 42l-6-29M60 13v29"/><g class="h"><path d="M28 66h24v24H28ZM68 66h24v24H68Z"/><path d="M80 72v12M74 78h12"/></g>'],
- ["system","System","/system","Status, Settings, Permissions and Billing",
+ ["system","System","/system",SYSTEM_LINE,
   '<path d="M14 92a52 52 0 1 1 92 0"/><path d="M28 86a36 36 0 1 1 64 0"/><path class="h" d="M28 86a36 36 0 0 1 48-50M60 70l22-24"/><circle class="h" cx="60" cy="70" r="6"/>'],
  ["security","Security","/security/monitors","Real time security dashboard",
   '<path d="M8 32V18A10 10 0 0 1 18 8h14M88 8h14a10 10 0 0 1 10 10v14M112 88v14a10 10 0 0 1-10 10H88M32 112H18a10 10 0 0 1-10-10V88"/><circle cx="60" cy="60" r="32"/><g class="h"><circle cx="60" cy="60" r="16"/><path d="M60 52a8 8 0 0 1 8 8"/></g>'],
@@ -61,7 +63,7 @@ window.easterCloseNavigation=function(closed){
   link.hidden=closed.includes(link.dataset.homeDestination||link.dataset.menuDestination);
  });
  var system=nav.querySelector('[data-home-destination="system"] .home-tile-words span');
- system.textContent=closed.includes("system-settings")?"Status and hardware":"Status, Settings, Permissions and Billing";
+ system.textContent=closed.includes("system-settings")?"Status and hardware":SYSTEM_LINE;
 };
 if(nav.dataset.closed)window.easterCloseNavigation(nav.dataset.closed.split(" "));
 })();

@@ -1346,6 +1346,8 @@ function paintMarkName(node,label){
    With none of those, what the server is running out of (e-server core/server_health.py), in its own words.
    That one can be put away, and stays away until it is over or something else is wrong. */
 var noticeGoes=null,noticeKind=null,noticePutAway=null;
+/* Google Play's edition of the Android app has no Billing to open, and says nothing about paying. */
+var NO_BILLING=/ EasterStore\/play\b/.test(navigator.userAgent);
 function paintNotice(notice){
  /* Kept on the page for the screen that covers it once the server is away (asleep-screen.js): updating is not asleep. */
  var mark=document.documentElement.dataset;
@@ -1358,7 +1360,7 @@ function paintNotice(notice){
  if(!noticeKind)noticePutAway=null;
  if(health&&health.kind===noticePutAway)health=null;
  noticeGoes=null;
- if(text&&notice.owner===true)noticeGoes=["Billing","/system/billing","Open Billing"];
+ if(text&&notice.owner===true&&!NO_BILLING)noticeGoes=["Billing","/system/billing","Open Billing"];
  else if(health&&health.label&&/^\/system\/[a-z]+$/.test(health.path||""))noticeGoes=[health.label.replace(/^Open /,""),health.path,health.label];
  if(health)text=health.text;
  if(line.textContent!==text)line.textContent=text;
@@ -1376,8 +1378,8 @@ function noticeText(notice){
  }
  if(payment&&at(payment.deletesAt)){
   var off=payment.strike<2?" This server switches off on "+at(payment.switchesOffAt)+".":" This server is switching off.";
-  return "A payment failed."+off+" Everything on it is deleted for good on "+at(payment.deletesAt)+
-   (notice.owner===true?", unless you pay or change your payment method.":", unless its owner pays.");
+  return (NO_BILLING?"This server needs its owner.":"A payment failed.")+off+" Everything on it is deleted for good on "+at(payment.deletesAt)+
+   (NO_BILLING?". Its owner can stop this from their account.":notice.owner===true?", unless you pay or change your payment method.":", unless its owner pays.");
  }
  if(deletion&&at(deletion.scheduledFor))
   return "This server's plan was cancelled."+(at(deletion.switchesOffAt)?" It switches off on "+at(deletion.switchesOffAt)+".":"")+
