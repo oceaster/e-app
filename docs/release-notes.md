@@ -1,3 +1,1 @@
-- Choosing another server opens it straight away. The app no longer restarts and shows the list again.
-- A server you open is always shown. After an update in the tray, the app could hide it there.
-- Buying a server asks for its timezone, first in Advanced options.
+- The payment page always goes back to your server list, whether you save a card or not.

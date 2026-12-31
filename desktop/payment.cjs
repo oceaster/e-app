@@ -14,7 +14,7 @@ let opened=null,count=0;
 function outcome(value){
  let url;try{url=new URL(value);}catch{return '';}
  if(url.protocol!=='https:'||!/^(launcher\.|www\.)?easter\.company$/.test(url.hostname))return '';
- return /^#instance-ready\//.test(url.hash)||/^\/payment-method\/saved\/?$/.test(url.pathname)?'done':'cancelled';
+ return /^#(instance-ready\/|card-saved$)/.test(url.hash)||/^\/payment-method\/saved\/?$/.test(url.pathname)?'done':'cancelled';
 }
 /** Show a payment page over `window`. Resolves to `done`, `cancelled` or `closed`. */
 function openPayment(window,value){
@@ -43,8 +43,12 @@ function openPayment(window,value){
   contents.session.setPermissionRequestHandler((_,permission,done)=>done(false));
   contents.on('will-navigate',event=>guard(event,event.url));
   contents.on('will-redirect',event=>{if(event.isMainFrame)guard(event,event.url);});
+  // However else it got there, a page of our own never stays in this window.
+  contents.on('did-navigate',(_,url)=>{const answer=outcome(url);if(answer)finish(answer);});
   // A bank's check may open its own small window. It shares the page's private session.
   contents.setWindowOpenHandler(({url})=>{
+   const answer=outcome(url);
+   if(answer){setImmediate(finish,answer);return {action:'deny'};}
    try{if(url!=='about:blank')externalURL(url);}catch{return {action:'deny'};}
    return {action:'allow',overrideBrowserWindowOptions:{parent:window,width:520,height:720,autoHideMenuBar:true,webPreferences:preferences}};
   });

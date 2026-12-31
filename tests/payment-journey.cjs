@@ -40,6 +40,10 @@ app.whenReady().then(async()=>{
 
  ({answer,page}=open('/redirect'));assert.equal(await answer,'done','a redirect back counts');
  ({answer,page}=open('/'));await loaded(page);await page.executeJavaScript('location.href="https://launcher.easter.company/#instance-cancelled"').catch(()=>{});assert.equal(await answer,'cancelled');
+ for(const way of ['open("https://easter.company/payment-method/unchanged/");0','location.href="https://easter.company/account/servers/#card-unchanged";0']){
+  ({answer,page}=open('/'));await loaded(page);await page.executeJavaScript(way,true).catch(()=>{});assert.equal(await answer,'cancelled');
+ }
+ assert.equal(outcome('https://easter.company/account/servers/#card-saved'),'done');
  ({answer,page}=open('/'));await loaded(page);closePayment();assert.equal(await answer,'closed');
  ({answer}=open('/broken'));await assert.rejects(answer,/could not be opened/);
  ({answer,page}=open('/'));await loaded(page);window.destroy();assert.equal(await answer,'closed');
