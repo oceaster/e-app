@@ -23,6 +23,8 @@ const ADVERTS={
 };
 
 export function createShop({el,button,price}){
+  // A price tag in whole dollars: $24.99 reads $25. The checkout says the exact price before anybody pays (Owen, 2027-01-01).
+  const tag=plan=>price({...plan,monthlyPence:plan.monthlyPence+(plan.monthlyPence%100===99?1:0)}).replace(/\.00$/,'');
   const said=plan=>ADVERTS[plan.key]||['e-server',plan.name,''];
   // The service's own numbers, in an advert's few words. The disk is the server's own: Media is kept elsewhere and
   // has no size, so "storage" here would read as its limit. Anything not in the known shape is shown as it came.
@@ -39,7 +41,7 @@ export function createShop({el,button,price}){
     art.innerHTML='<svg viewBox="0 0 320 150" preserveAspectRatio="xMidYMax meet">'+(ART[plan.key]||'')+'</svg>';
     const ad=el('div',null,'ad'),info=el('div',null,'info'),head=el('div',null,'head'),cost=el('p',null,'cost'),facts=el('ul',null,'facts');
     ad.append(el('p',who,'who'),el('p',headline,'headline'));poster.append(ad,art);
-    cost.append(el('strong',price(plan)),' a month');
+    cost.append(el('strong',tag(plan)),' a month');
     head.append(el('h2',plan.name),cost);
     for(const line of sizes(plan))facts.append(el('li',line));
     info.append(head,el('p',text),facts);
@@ -54,7 +56,7 @@ export function createShop({el,button,price}){
       for(const {name,amount} of rows){const row=el('div');row.append(el('dt',name),el('dd',amount));list.append(row);}
       label.append(el('h3',title),list);
     };
-    cost.append(el('strong',price(plan)),' a month');band.append(el('h2',plan.name),cost);
+    cost.append(el('strong',tag(plan)),' a month');band.append(el('h2',plan.name),cost);
     part('In the price',plan.ingredients.inside);
     part('Only if you use it',plan.ingredients.extra);
     face.append(band,label);
@@ -78,7 +80,7 @@ export function createShop({el,button,price}){
       if(faces.length>1)actions.append(button(index?'Turn over':'What’s inside',event=>{event.stopPropagation();turn(!index,true);},'turn'));
       if(take){
         const go=button('Buy now',event=>{event.stopPropagation();take(plan,slot);},'take');
-        go.setAttribute('aria-label','Buy now: '+plan.name+', '+price(plan)+' a month');actions.append(go);
+        go.setAttribute('aria-label','Buy now: '+plan.name+', '+tag(plan)+' a month');actions.append(go);
       }
       face.append(actions);card.append(face);
     });

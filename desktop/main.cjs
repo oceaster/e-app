@@ -669,7 +669,7 @@ async function answers(origin,ms){
 async function safeToReload(){
  const current=win;
  if(!current||current.isDestroyed()||current.webContents.isLoading()||!current.webContents.getURL().startsWith(config.server+'/')||current.webContents.isCurrentlyAudible()||await unfinished(current))return false;
- const typed="[...document.querySelectorAll('textarea,input:not([type]),input[type=text],input[type=search],input[type=password],[contenteditable=true],[contenteditable=\"\"]')].some(e=>(e.isContentEditable?e.textContent:e.value!==e.defaultValue&&e.value).trim?.())||[...document.querySelectorAll('video,audio')].some(e=>!e.paused)";
+ const typed="[...document.querySelectorAll('textarea,input:not([type]),input[type=text],input[type=search],input[type=password],[contenteditable=true],[contenteditable=\"\"]')].some(e=>(e.isContentEditable?e.textContent:(e.value!==e.defaultValue||e===document.activeElement)&&e.value).trim?.())||[...document.querySelectorAll('video,audio')].some(e=>!e.paused)";
  const asked=current.webContents.mainFrame.framesInSubtree.map(frame=>frame.executeJavaScript(typed).catch(()=>false));
  return !(await Promise.race([Promise.all(asked),new Promise(done=>setTimeout(()=>done([true]),2000))])).includes(true);
 }

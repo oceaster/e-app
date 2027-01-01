@@ -284,11 +284,35 @@ export function createRack({el,button,request,setupBar,host={}}){
     }else location.href=link;
   }
 
+  /** Where this browser may open it. Through the internet it needs a pass, which the accounts service gives to somebody
+      on the server; without one the address shows the page every address shows (Owen, 2027-01-01). */
+  async function address(server,mine){
+    if(live.get(server.id)?.runtime?.browsers!=='internet')return server.tailnet||server.origin;
+    const {url}=await request(path(server,'browser','/v2/instances/'),mine,{});
+    if(!String(url).startsWith(server.origin+'/'))throw Error();
+    return url;
+  }
+  /** Somebody came from a server's own address (portal.mjs). It opens in this tab when it may; `tell` says why not. */
+  async function arrive(name,tell){
+    const mine=signal,one=units.find(({server})=>{try{return new URL(server.origin).hostname.split('.')[0]===name;}catch{return false;}});
+    for(const until=Date.now()+15000;one&&!live.has(one.server.id)&&Date.now()<until&&!mine.aborted;)await new Promise(done=>setTimeout(done,200));
+    if(mine.aborted)return;
+    if(!one||!one.web||one.web.disabled){tell(one?'“'+one.server.displayName+'” cannot be opened here. '+(one.web?.title||''):'None of your servers can be opened at that address.');return;}
+    tell('Opening “'+one.server.displayName+'”…');openWeb(shown(one),true);
+  }
   /** Awake, it opens in a new tab. Asleep, it is woken first, as in the apps, and then opens in this one: by then a
       browser no longer allows a new tab. */
-  async function openWeb(one){
+  async function openWeb(one,here=false){
     const {server,hint}=one,mine=signal,state=live.get(server.id),said=state?.runtime?.browsers==='tailnet'?TAILNET:'';
-    if(state?.derived?.status==='serving'){hint.textContent=said;window.open(server.origin,'_blank','noopener');return;}
+    if(state?.derived?.status==='serving'){
+      hint.textContent=said;
+      if(state.runtime.browsers!=='internet'&&!here){window.open(server.tailnet||server.origin,'_blank','noopener');return;}
+      // The tab is opened while the press still counts, and learns its address a moment later.
+      const tab=here?null:window.open('','_blank');if(tab)tab.opener=null;
+      try{const to=await address(server,mine);if(mine.aborted){tab?.close();return;}if(tab)tab.location.replace(to);else location.assign(to);}
+      catch(failure){tab?.close();if(!mine.aborted)hint.textContent=failure.status===409?'Web browsers are not allowed on this e-server.':'It did not open. Try again in a moment.';}
+      return;
+    }
     const tell=words=>{if(!mine.aborted)hint.textContent=words;};
     waking.add(server.id);browsable(one);tell('Waking it up. It opens here when it is ready, usually in under a minute.');
     try{
@@ -303,7 +327,7 @@ export function createRack({el,button,request,setupBar,host={}}){
         await new Promise(done=>setTimeout(done,3000));
         if(mine.aborted)return;
       }
-      tell(said);location.assign(server.origin);
+      const to=await address(server,mine);if(mine.aborted)return;tell(said);location.assign(to);
     }catch{tell('It did not wake up. Try again in a moment.');}
     finally{waking.delete(server.id);browsable(shown(one));}
   }
@@ -501,5 +525,5 @@ export function createRack({el,button,request,setupBar,host={}}){
   /** Stop asking: the rack is not on screen. What was open stays open. */
   function rest(){clearTimeout(timer);rounds++;units=[];summary=null;}
   document.addEventListener('visibilitychange',()=>{if(!document.hidden&&signal&&!signal.aborted&&units.length)round();});
-  return {show,frame,tally,rest,clear,stale};
+  return {show,frame,tally,rest,clear,stale,arrive};
 }
