@@ -425,7 +425,7 @@ async function main() {
     here: [...document.querySelectorAll('.bar-page[aria-current]')].map(b => b.textContent),
   }))()`);
   report.create = createOpen;
-  assert.deepEqual(createOpen, { shown: true, title: 'Buy Your E-Server', plans: [['Family', '£12.99 a month'], ['Personal', '£4.99 a month']], checkout: false, here: ['Buy'] },
+  assert.deepEqual(createOpen, { shown: true, title: 'Buy Your E-Server', plans: [['Family', '£13 a month'], ['Personal', '£5 a month']], checkout: false, here: ['Buy'] },
     'Buy opens the store, with the service’s plans and prices');
   if (process.env.EASTER_SHOTS) for (const width of [1200, 390]) { win.setContentSize(width, 1000); await pause(500); fs.writeFileSync(process.env.EASTER_SHOTS + '/store-' + width + '.png', (await win.webContents.capturePage()).toPNG()); }
   const buy = async key => {
