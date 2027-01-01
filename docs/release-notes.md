@@ -1,2 +1,1 @@
-- Music in Media keeps playing after a short loss of connection, and the lock screen can move through a song.
-- Media no longer searches the internet. Searching your own library works as before.
+- Server cards in My Servers fill the height of the window.
