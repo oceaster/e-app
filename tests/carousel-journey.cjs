@@ -63,5 +63,16 @@ app.whenReady().then(async()=>{
  // The one left in the middle is there next time.
  await push(7);await rest('Studio');
  console.log('ok a narrow window has one card at a time, and two go round as well');
+ // The cards take the height the window leaves, and a low window scrolls instead (Owen, 2027-01-01).
+ const room=()=>run("(()=>{const main=document.querySelector('.account-main'),card=document.querySelector('#server-list [aria-current]')||document.querySelector('#server-list .server-row'),bar=document.getElementById('carousel-bar'),end=bar.hidden?document.getElementById('server-list'):bar;return {high:card.offsetHeight,below:Math.round(main.getBoundingClientRect().bottom-end.getBoundingClientRect().bottom),scrolls:main.scrollHeight>main.clientHeight};})()");
+ for(const [w,h,count] of [[1600,900,7],[1600,900,3],[626,1016,3],[390,844,7]]){
+  await size(w,h);await push(count);await pause(300);const now=await room();
+  console.log(w+'x'+h+' with '+count+': '+JSON.stringify(now));
+  assert.ok(now.high>400&&!now.scrolls&&now.below>=0&&now.below<=70,w+'x'+h+' is filled');await shot('fill-'+w+'x'+h+'-'+count);
+ }
+ const tall=(await room()).high;await size(390,1000);await pause(200);assert.equal((await room()).high,tall+156,'it grows with the window');
+ await size(390,844);await pause(200);assert.equal((await room()).high,tall,'and shrinks with it');
+ await size(900,420);await pause(200);assert.equal((await room()).high,400);assert.ok((await room()).scrolls);
+ console.log('ok the cards fill the height that is left');
  app.exit(0);
 }).catch(error=>{console.error(error);app.exit(1);});

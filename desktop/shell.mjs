@@ -380,7 +380,7 @@ $('servers-refresh').onclick=()=>action(async()=>{
  button.setAttribute('aria-busy','true');rack.stale();drawn=null;
  try{await bridge.instances();}finally{button.removeAttribute('aria-busy');}
 });
-const carousel=createCarousel({list:$('server-list'),bar:$('carousel-bar'),said:$('carousel-said')});
+const carousel=createCarousel({list:$('server-list'),bar:$('carousel-bar'),said:$('carousel-said'),fill:true});
 function drawList(rows,layout){
  const list=layout==='list',shown=rows.filter(row=>row.instance.role!=='pending'),servers=shown.map(row=>row.instance);
  if(list){carousel.rest();$('server-list').replaceChildren(...rows.filter(row=>row.instance.role==='pending').map(rowNode));}

@@ -338,7 +338,7 @@ html[data-easter-theme=light] :is(#server-rack,#server-shop,#checkout-card,#chec
 .client-servers .server-list.carousel { grid-template-columns: minmax(0,1fr); gap: 0; padding: 10px 0 18px; overflow: clip; touch-action: pan-y; user-select: none; cursor: grab; -webkit-mask: linear-gradient(90deg,transparent,#000 9%,#000 91%,transparent); mask: linear-gradient(90deg,transparent,#000 9%,#000 91%,transparent); }
 .client-servers .server-list.carousel[data-wide="false"] { -webkit-mask: none; mask: none; }
 .client-servers .server-list.carousel[data-held] { cursor: grabbing; }
-.client-servers .carousel > .server-row { grid-area: 1 / 1; justify-self: center; width: var(--card,300px); min-height: 400px; border-radius: 22px; will-change: transform; cursor: default; }
+.client-servers .carousel > .server-row { grid-area: 1 / 1; justify-self: center; width: var(--card,300px); min-height: max(400px,var(--high,0px)); border-radius: 22px; will-change: transform; cursor: default; }
 .client-servers .carousel > .server-row[aria-current] { border-color: color-mix(in srgb,var(--ec-accent-action) 60%,var(--ec-line)); box-shadow: 0 14px 34px -18px var(--ec-shadow-color,#0008); }
 .client-servers .carousel .server-info { align-items: center; padding: 30px 20px 18px; text-align: center; }
 .client-servers .carousel .server-top { flex-direction: column-reverse; align-items: center; gap: 16px; width: 100%; }

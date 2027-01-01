@@ -1,10 +1,11 @@
 // YOUR SERVERS AS CARDS TO SWIPE THROUGH (Owen, 2026-12-31): the apps' own; the website keeps its grid.
 // A phone has one card with its neighbours showing at the edges. A wide window has a row of three, and
 // from the fourth server on the next one each way fades into the background. The list goes round.
-// Every card sits in the same grid cell and is only moved, so the row is as high as its highest card.
+// Every card sits in the same grid cell and is only moved, so the row is as high as its highest card, or with
+// `fill`, as in the apps, as high as the window leaves room for (Owen, 2027-01-01).
 const CARD=300,GAP=20;
 const wrap=(value,n)=>((value%n)+n)%n;
-export function createCarousel({list,bar,said}){
+export function createCarousel({list,bar,said,fill=false}){
  const still=matchMedia('(prefers-reduced-motion: reduce)');
  let cards=[],twins=[],ids=[],at=0,to=0,speed=0,frame=0,last=0,wide=false,step=CARD+GAP,held=null,pressed=0,told='';
  let chosen='';try{chosen=localStorage.getItem('e-server-centre')||'';}catch{/* Only for this visit. */}
@@ -23,7 +24,18 @@ export function createCarousel({list,bar,said}){
   const was=wide;wide=room>=3*CARD+2*GAP;
   const card=wide?CARD:Math.min(340,Math.round(room*.8));
   step=card+(wide?GAP:12);list.style.setProperty('--card',card+'px');list.dataset.wide=String(wide);
+  if(fill)list.style.setProperty('--high',Math.max(0,Math.floor(height(page)))+'px');
   if(was!==wide){pair();seat();}else place();
+ }
+ /** What the window leaves for a card, between what is above the row and what is below it. */
+ function height(page){
+  const px=(node,...names)=>{const style=getComputedStyle(node);return names.reduce((sum,name)=>sum+(parseFloat(style[name])||0),0);};
+  const top=page===document.documentElement?-window.scrollY:page.getBoundingClientRect().top+page.clientTop-page.scrollTop;
+  let left=page.clientHeight-(list.getBoundingClientRect().top-top)-px(list,'paddingTop','paddingBottom');
+  for(let next=list.nextElementSibling;next;next=next.nextElementSibling)
+   if(next.offsetHeight&&getComputedStyle(next).position!=='absolute')left-=next.offsetHeight+px(next,'marginTop','marginBottom');
+  for(let node=list.parentElement;node;node=node.parentElement){left-=px(node,'paddingBottom');if(node===page)break;left-=px(node,'marginBottom','borderBottomWidth');}
+  return left;
  }
  /** Two on a phone, or four in a row of five places: each is needed on both sides at once. The second one
   *  is for the eye alone. */
