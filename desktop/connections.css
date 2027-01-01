@@ -138,6 +138,7 @@ body.server-workspace > .account-main {
 .usage-options summary small { margin-inline-start: auto; font-weight: 400; font-size: 13px; color: var(--ec-muted); }
 .usage-list { display: grid; padding: 0 14px; }
 .usage-option { display: grid; gap: 8px; padding: 16px 0; border-top: 1px solid var(--ec-line); }
+.outside-pick { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; font-size: 15px; }
 .usage-option p { margin: 0; font-size: 13px; line-height: 1.6; color: var(--ec-muted); }
 .usage-option small { font-size: 12px; color: var(--ec-muted); }
 .client-servers .usage-option .usage-head { display: flex; align-items: center; gap: 10px; min-height: 28px; font-size: 15px; cursor: pointer; }

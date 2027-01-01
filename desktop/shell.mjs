@@ -622,6 +622,18 @@ function drawCreate(state){
 // sends the words, the prices and the defaults (e-cloud api/purchase_usage.py) and saves the choice on
 // the new server, where its settings page has the same switches.
 let usageRows=[];
+// WHO MAY CONNECT TO IT BESIDES THE APPS (Owen, 2027-01-01), among the same options. The service sends the
+// choices and the default (e-cloud api/outside_choice.py); its owner can change it later in its settings.
+let outside=null;
+const outsidePick=document.createElement('select'),outsideWords=document.createElement('p');outsidePick.id='create-outside';
+outsidePick.onchange=()=>drawUsage();
+function outsideRow(){
+ if(!outside)return [];
+ const row=document.createElement('section'),label=document.createElement('label'),name=document.createElement('strong');
+ row.className='usage-option';name.textContent='Outside connections';label.className='outside-pick';
+ outsidePick.replaceChildren(...outside.choices.map(one=>{const option=new Option(one.name,one.key);option.disabled=!one.available;return option;}));
+ outsidePick.value=outside.default;label.append(name,outsidePick);row.append(label,outsideWords);return [row];
+}
 // Its timezone is needed, and already answered (Owen, 2026-12-31): this device's own, or UTC when it has none.
 const ownZone=Intl.DateTimeFormat().resolvedOptions().timeZone;
 const hereZone=ownZone&&ownZone!=='Etc/Unknown'?ownZone:'UTC';
@@ -638,11 +650,11 @@ function drawZone(){
 }
 buildZones();
 function buildUsage(plans){
- const options=plans.usage||[],key=JSON.stringify(options);
- $('usage-options').hidden=!options.length;
+ const options=plans.usage||[],key=JSON.stringify([options,plans.outside]);
+ $('usage-options').hidden=!options.length&&!plans.outside;
  $('usage-note').hidden=!plans.usageNote;$('usage-note').textContent=plans.usageNote||'';
  if($('usage-list').dataset.key===key)return drawUsage();
- $('usage-list').dataset.key=key;
+ $('usage-list').dataset.key=key;outside=plans.outside||null;
  usageRows=options.map(option=>{
   const row=document.createElement('section'),head=document.createElement('label'),on=document.createElement('input');
   const name=document.createElement('strong'),words=document.createElement('p'),limit=document.createElement('label');
@@ -656,7 +668,7 @@ function buildUsage(plans){
   on.onchange=cap.oninput=()=>{$('create-problem').textContent='';drawUsage();};
   return {option,row,on,cap,said};
  });
- $('usage-list').replaceChildren(...usageRows.map(one=>one.row));
+ $('usage-list').replaceChildren(...outsideRow(),...usageRows.map(one=>one.row));
  drawUsage();
 }
 function drawUsage(){
@@ -672,6 +684,9 @@ function drawUsage(){
  }
  $('usage-said').textContent=!on.length?'Extra usage is off'
   :unlimited.length?'No spending limit on '+unlimited.join(' and '):'Extra usage up to $'+(cents/100).toFixed(2)+' a month';
+ const picked=outside?.choices.find(one=>one.key===outsidePick.value);
+ outsideWords.textContent=picked?picked.description+' You can change it later.':'';
+ if(picked&&picked.key!==outside.default)$('usage-said').textContent+=' · '+picked.name;
 }
 /** The choice as the service takes it, or the first box that needs an answer. */
 function usageChoice(){
@@ -680,7 +695,7 @@ function usageChoice(){
   if(!cap.disabled&&(cap.value.trim()===''||!cap.checkValidity()))return {wrong:cap,name:option.name};
   spending[option.key]={enabled:on.checked,capCents:Math.max(0,Math.round(Number(cap.checkValidity()?cap.value:0)*100))||0};
  }
- return usageRows.length?{spending}:{};
+ return {...(usageRows.length?{spending}:{}),...(outside?{outsideAccess:outsidePick.value}:{})};
 }
 // ── the change-plan page ─────────────────────────────────────────────────────────────────
 let planChanging=null, chosenChangePlan='';
@@ -823,7 +838,7 @@ $('create-instance').onsubmit=async event=>{
  bridge.createInstance({displayName,plan:chosenPlan,timezone:$('create-zone').value,...(code?{coupon:code}:{}),...usage}).then(answer=>{
   form.dataset.busy='false';submit.disabled=false;$('create-wait').hidden=true;
   if(answer&&answer.ok&&answer.payment==='done'){
-   $('create-name').value='';$('create-zone').value=hereZone;coupon.clear();chosenPlan='';
+   $('create-name').value='';$('create-zone').value=hereZone;if(outside)outsidePick.value=outside.default;coupon.clear();chosenPlan='';
    void Promise.resolve(bridge.view('servers')).then(()=>setTimeout(()=>
     document.querySelector(':is(.server-row[data-instance="'+CSS.escape(answer.instance.id)+'"],.unit[data-server="'+CSS.escape(answer.instance.id)+'"])')?.scrollIntoView({block:'center'}),100));
    say(answer.instance.displayName+' is paid for and is being created now.'+(answer.warning?' '+answer.warning:''));

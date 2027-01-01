@@ -434,7 +434,7 @@ async function refreshPlans(){
  try{
   const answer=await bounded(instancesClient().plans(),SERVER_LIST_WATCHDOG_MS,'The instance plans');
   servePlans({loaded:true,configured:answer.configured,mode:answer.mode,error:'',
-   usage:answer.usage||[],usageNote:answer.usageNote||'',
+   usage:answer.usage||[],usageNote:answer.usageNote||'',outside:answer.outside||null,
    rows:(answer.plans||[]).map(row=>({...row,price:priceLabel(row.monthlyPence,row.currency)}))});
   return {ok:true};
  }catch(error){
@@ -456,10 +456,10 @@ async function pay(address){
  try{return await openPayment(window,address);}
  finally{publish({paying:false});await refreshInstances();}
 }
-async function createInstance({displayName,plan,spending,timezone,coupon}={}){
+async function createInstance({displayName,plan,spending,timezone,coupon,outsideAccess}={}){
  // NOTHING EXISTS UNTIL IT IS PAID (Owen, 2026-12-29). The payment creates the server, on the service:
  // from here on it is only watched, and leaving changes nothing.
- const answer=await instancesClient().create({displayName,plan,spending,timezone,coupon});
+ const answer=await instancesClient().create({displayName,plan,spending,timezone,coupon,outsideAccess});
  const payment=answer.checkout?await pay(answer.checkout):'';
  if(payment==='done'){instancesClient().bought(answer.instance);await refreshInstances();}
  // Closed by hand, perhaps just after paying: look again shortly.

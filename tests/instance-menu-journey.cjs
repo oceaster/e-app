@@ -78,6 +78,7 @@ const PLANS = {
     { key: 'paidStorage', name: 'Unlimited cloud storage', description: 'Photos, films and music in Media are kept in cloud storage: $0.035 per GB for the most you store in a month.', enabled: true, capCents: 500, includedIn: [] },
     { key: 'fullSpeed', name: 'Overclock CPU', description: 'Quick work always runs at full speed. On, long work does too, at $0.07 per active compute hour.', enabled: true, capCents: 100, includedIn: ['family'] },
   ],
+  outside: { default: 'all', choices: [['disallow', 'Disallow All'], ['plugins', 'Plugins Only'], ['browsers', 'Browsers Only'], ['all-tailnet', 'Tailscale Network Only'], ['all', 'Allow All']].map(([key, name]) => ({ key, name, description: 'About ' + name + '.', available: key !== 'all-tailnet' })) },
   usageNote: 'Paying also authorises Easter Company to charge extra usage to the same card.',
   rows: [
     { key: 'family', name: 'Family', monthlyPence: 1299, currency: 'GBP', includedTokensBillions: 0, description: 'Metered usage', price: '£12.99 / month' },
@@ -466,6 +467,12 @@ async function main() {
   assert.equal((await usage()).said, 'No spending limit on Overclock CPU');
   await push({ ...BASE, view: 'create', plans: PLANS });
   assert.equal((await usage()).rows[0][3], '25', 'a redraw keeps what was typed');
+  // Who may connect besides the apps: everybody unless it is changed here (Owen, 2027-01-01).
+  const outside = () => run(`(() => { const pick = document.getElementById('create-outside'); return [pick.value, [...pick.options].filter(o => o.disabled).map(o => o.text), pick.closest('section').querySelector('p').textContent, document.getElementById('usage-said').textContent]; })()`);
+  assert.deepEqual(await outside(), ['all', ['Tailscale Network Only'], 'About Allow All. You can change it later.', 'No spending limit on Overclock CPU']);
+  await run(`(() => { const pick = document.getElementById('create-outside'); pick.value = 'plugins'; pick.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+  await push({ ...BASE, view: 'create', plans: PLANS });
+  assert.deepEqual((await outside()).slice(2), ['About Plugins Only. You can change it later.', 'No spending limit on Overclock CPU · Plugins Only'], 'and a redraw keeps it');
   // An optional discount code, below the advanced options: a wrong one stops the order, a right one shows both prices.
   const code = text => run(`(() => { const box = document.querySelector('#checkout-coupon input'); box.value = '${text}'; box.dispatchEvent(new Event('input', { bubbles: true })); })()`);
   const price = () => run(`[document.getElementById('checkout-price').textContent, document.getElementById('checkout-then').textContent, document.querySelector('#checkout-coupon p').textContent]`);
@@ -488,7 +495,7 @@ async function main() {
   const afterCreate = await calls();
   assert.deepEqual(afterCreate.find(call => call[0] === 'createInstance'),
     ['createInstance', { displayName: 'Studio', plan: 'personal', timezone: Intl.DateTimeFormat().resolvedOptions().timeZone, coupon: 'SPRING', spending: {
-      paidAi: { enabled: true, capCents: 2500 }, paidStorage: { enabled: false, capCents: 500 }, fullSpeed: { enabled: true, capCents: 0 } } }],
+      paidAi: { enabled: true, capCents: 2500 }, paidStorage: { enabled: false, capCents: 500 }, fullSpeed: { enabled: true, capCents: 0 } }, outsideAccess: 'plugins' }],
     `the create request carries the display name, the chosen plan and the choice of extra usage, calls=${JSON.stringify(afterCreate)}`);
   const afterCreateSentence = await run(`document.getElementById('servers-status').textContent`);
   assert.match(afterCreateSentence, /is paid for and is being created now/i, `the page says the payment is finished, measured "${afterCreateSentence}"`);

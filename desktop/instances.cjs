@@ -151,6 +151,12 @@ function plan(row){
 function amounts(rows){return Array.isArray(rows)?rows.map(row=>({name:text(row?.name),amount:text(row?.amount)})).filter(row=>row.name):[];}
 
 /** One kind of extra usage a buyer may switch or limit before paying, in the service's own words. */
+/** Who may connect to a new server besides the apps, as the service offers it. */
+function outsideChoice(value){
+ const choices=(Array.isArray(value&&value.choices)?value.choices:[]).filter(one=>one&&typeof one.key==='string'&&typeof one.name==='string')
+  .map(one=>({key:one.key,name:text(one.name),description:text(one.description),available:one.available===true}));
+ return choices.some(one=>one.available&&one.key===value.default)?{default:value.default,choices}:null;
+}
 function usageOption(row){
  if(!row||!text(row.key)||!text(row.name))return null;
  return {key:row.key,name:row.name,description:text(row.description),enabled:row.enabled===true,capCents:number(row.capCents)||0,
@@ -257,17 +263,18 @@ class Instances{
    mode:document&&(document.mode==='test'||document.mode==='production')?document.mode:null,
    plans:rows.map(plan),
    usage:document&&Array.isArray(document.usage)?document.usage.map(usageOption).filter(Boolean):[],
-   usageNote:text(document&&document.usageNote)
+   usageNote:text(document&&document.usageNote),
+   outside:outsideChoice(document&&document.outside)
   };
  }
 
  /** Create one. The service derives the instance id, records the plan and returns the Stripe
   *  Checkout URL. Nothing exists until that page is paid: paying is what creates the server. */
- async create({displayName,plan:planKey,spending,timezone,coupon}={}){
+ async create({displayName,plan:planKey,spending,timezone,coupon,outsideAccess}={}){
   const name=String(displayName||'').trim();
   if(!name||name.length>MAX_DISPLAY_NAME)throw new InstanceError('invalid_display_name',MESSAGES.invalid_display_name);
   const document=await this.call(INSTANCES_PATH,{method:'POST',timeout:WRITE_TIMEOUT_MS,
-   body:{displayName:name,plan:String(planKey||''),...(spending?{spending}:{}),...(timezone?{timezone}:{}),...(coupon?{coupon:String(coupon)}:{})}});
+   body:{displayName:name,plan:String(planKey||''),...(spending?{spending}:{}),...(timezone?{timezone}:{}),...(coupon?{coupon:String(coupon)}:{}),...(outsideAccess?{outsideAccess:String(outsideAccess)}:{})}});
   return {
    instance:instance(document&&document.instance),
    checkout:document&&document.checkout&&typeof document.checkout.url==='string'?document.checkout.url:null,
