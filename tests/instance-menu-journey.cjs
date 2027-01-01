@@ -434,7 +434,7 @@ async function main() {
   };
   await buy('personal');
   assert.deepEqual(await run(`[document.getElementById('checkout-heading').textContent, document.getElementById('checkout-price').textContent, document.getElementById('create-submit').disabled, document.getElementById('server-shop').hidden]`),
-    ['Checkout: Personal', '£4.99 a month', false, true]);
+    ['Checkout: Personal', '£5 a month', false, true]);
   await run(`(() => { const name = document.getElementById('create-name'); name.value = 'Studio'; name.dispatchEvent(new Event('input', { bubbles: true })); })()`);
   // Extra usage: the service's words and defaults, and the buyer's own limits before they pay.
   // The timezone is asked for under the name, already answered, and not among the advanced options.
@@ -480,14 +480,14 @@ async function main() {
   await code('nope');
   await run(`document.getElementById('create-instance').requestSubmit()`);
   await until('the refusal', `document.querySelector('#checkout-coupon .wrong')`);
-  assert.deepEqual([await price(), await run(`document.getElementById('create-submit').disabled`)], [['£4.99 a month', 'before tax and extra usage', 'That discount code is not valid.'], false]);
+  assert.deepEqual([await price(), await run(`document.getElementById('create-submit').disabled`)], [['£5 a month', 'before tax and extra usage', 'That discount code is not valid.'], false]);
   assert.ok(!(await calls()).some(call => call[0] === 'createInstance'), 'nothing was ordered');
   await code('spring');
   await run(`document.querySelector('#checkout-coupon button').click()`);
   await until('the discount', `/first month/.test(document.getElementById('checkout-price').textContent)`);
-  assert.deepEqual(await price(), ['£3.99 for the first month', 'then £4.99 a month, before tax and extra usage', '20% off the first month.']);
+  assert.deepEqual(await price(), ['£4 for the first month', 'then £5 a month, before tax and extra usage', '20% off the first month.']);
   await push({ ...BASE, view: 'create', plans: PLANS });
-  assert.equal((await price())[0], '£3.99 for the first month', 'a redraw keeps the discount');
+  assert.equal((await price())[0], '£4 for the first month', 'a redraw keeps the discount');
   if (process.env.EASTER_SHOTS) for (const width of [1100, 390]) { win.setContentSize(width, 1000); await new Promise(r => setTimeout(r, 500)); await run(`document.getElementById('usage-options').scrollIntoView()`); await new Promise(r => setTimeout(r, 300)); require('node:fs').writeFileSync(process.env.EASTER_SHOTS + '/usage' + width + '.png', (await win.webContents.capturePage()).toPNG()); }
   await run(`document.getElementById('create-instance').requestSubmit()`);
 

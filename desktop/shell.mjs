@@ -586,8 +586,8 @@ const coupon=createCoupon({el:make,button:press,ask:async code=>{
 $('checkout-coupon').append(coupon.root);
 /** What it costs: with a code, now and afterwards. */
 function drawPrice(plan){
- const after=plan?shopPrice(plan)+' a month':'',[now,until]=plan&&coupon.price(plan.monthlyPence)||[];
- $('checkout-price').textContent=until?shopPrice({...plan,monthlyPence:now})+' '+until:after;
+ const after=plan?shop.tag(plan)+' a month':'',[now,until]=plan&&coupon.price(plan.monthlyPence)||[];
+ $('checkout-price').textContent=until?shop.tag({...plan,monthlyPence:now})+' '+until:after;
  $('checkout-then').textContent=(until&&until!=='a month'?'then '+after+', ':'')+'before tax and extra usage';
 }
 /** Take a plan to the checkout, or put it back. */

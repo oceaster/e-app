@@ -23,7 +23,8 @@ const ADVERTS={
 };
 
 export function createShop({el,button,price}){
-  // A price tag in whole dollars: $24.99 reads $25. The checkout says the exact price before anybody pays (Owen, 2027-01-01).
+  // A price tag in whole dollars: $24.99 reads $25, on the cards and in our checkout. Stripe says
+  // the exact price before anybody pays (Owen, 2027-01-01).
   const tag=plan=>price({...plan,monthlyPence:plan.monthlyPence+(plan.monthlyPence%100===99?1:0)}).replace(/\.00$/,'');
   const said=plan=>ADVERTS[plan.key]||['e-server',plan.name,''];
   // The service's own numbers, in an advert's few words. The disk is the server's own: Media is kept elsewhere and
@@ -180,5 +181,5 @@ export function createShop({el,button,price}){
     if(card)card.style.viewTransitionName='taken-card';
     document.startViewTransition(change).finished.finally(()=>{if(card)card.style.viewTransitionName='';});
   }
-  return {head,promises,products,carry,card:plan=>fill(plan)};
+  return {tag,head,promises,products,carry,card:plan=>fill(plan)};
 }

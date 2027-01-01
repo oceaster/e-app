@@ -1,1 +1,3 @@
-- Each server's picture is at the top of its card in My Servers, or its first letter when it has none.
+- On the same Tailscale network as an e-server, the app uses its address there, by itself.
+- Choose who may connect to a new e-server besides the apps, before paying.
+- Plan prices are shown in whole dollars.
