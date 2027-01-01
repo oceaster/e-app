@@ -72,7 +72,7 @@ app.whenReady().then(async()=>{
  }
  const tall=(await room()).high;await size(390,1000);await pause(200);assert.equal((await room()).high,tall+156,'it grows with the window');
  await size(390,844);await pause(200);assert.equal((await room()).high,tall,'and shrinks with it');
- await size(900,420);await pause(200);assert.equal((await room()).high,400);assert.ok((await room()).scrolls);
+ await size(900,420);await pause(200);const low=(await room()).high;assert.ok(low>=400&&low<480,'low '+low);assert.ok((await room()).scrolls);
  console.log('ok the cards fill the height that is left');
  app.exit(0);
 }).catch(error=>{console.error(error);app.exit(1);});

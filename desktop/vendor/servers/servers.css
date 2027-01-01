@@ -317,6 +317,9 @@ html[data-easter-theme=light] :is(#server-rack,#server-shop,#checkout-card,#chec
 .client-servers .servers-tools button:disabled { opacity: .5; cursor: not-allowed; }
 .client-servers .servers-tools svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
 @media (prefers-reduced-motion: no-preference) { .client-servers .servers-tools [aria-busy=true] svg { animation: servers-turn .8s linear infinite; } @keyframes servers-turn { to { transform: rotate(1turn); } } }
+/* Its picture, a row of its own above everything else on the card. */
+.client-servers .server-face { display: grid; place-items: center; flex: none; align-self: center; width: 88px; height: 88px; margin-bottom: 10px; overflow: hidden; border-radius: 50%; background: var(--ec-accent-wash); color: var(--ec-accent-action); font: 650 32px/1 var(--ec-font-body); }
+.client-servers .server-face img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .client-servers .server-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; width: 100%; }
 .client-servers .server-top .marks { flex: none; display: flex; align-items: center; gap: 10px; height: 24px; }
 .client-servers .server-top .flag { width: 30px; height: 20px; border-radius: 2px; overflow: hidden; box-shadow: 0 0 0 1px #0004; }

@@ -1,11 +1,20 @@
 /** One server as a card, on the website and in the apps (e-app scripts/sync-servers.cjs copies this): the same facts
     in the same order, its actions, and the way in as the last row (Owen, 2026-12-31). `more(info)` adds what this page
     knows besides: a first start, a payment that failed, or that it is being woken. */
+/** The server's own picture in a circle, or its first letter, as an agent's is on its Info tab (Owen, 2027-01-01).
+    The name below says whose it is. */
+export function face(el,server){
+  const root=el('div',null,'server-face');root.setAttribute('aria-hidden','true');
+  if(/^data:image\/png;base64,/.test(server.picture||'')){const image=el('img');image.alt='';image.draggable=false;image.src=server.picture;root.append(image);}
+  else root.textContent=([...(server.displayName||'').trim()][0]||'?').toUpperCase();
+  return root;
+}
 export const owned=server=>server.owned??server.role==='owner';
 export function card({el,marks,server,more=()=>{},actions=[],connect=null,web=null,hint=null}){
   const root=el('li',null,'server-row'),info=el('div',null,'server-info'),badges=el('div',null,'server-badges');
   const pending=server.role==='pending',mine=owned(server);
   root.dataset.instance=server.id;root.dataset.origin=server.origin||'';
+  info.append(face(el,server));
   if(pending){info.append(el('h2',server.displayName,'server-name'));badges.append(el('span','Invitation pending','server-role'));}
   else{
     const top=el('div',null,'server-top'),address=el('p',server.domain||'No address yet','server-origin');

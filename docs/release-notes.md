@@ -1,1 +1,1 @@
-- Server cards in My Servers fill the height of the window.
+- Each server's picture is at the top of its card in My Servers, or its first letter when it has none.

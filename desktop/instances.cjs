@@ -112,6 +112,8 @@ function instance(row){
   ownerName:text(row.ownerName),
   rank:role==='owner'?'owner':row.rank==='admin'?'admin':'user',
   development:row.development===true,
+  // Its own picture, small, as a data address; the card shows its first letter without one.
+  picture:/^data:image\/png;base64,[A-Za-z0-9+/=]{1,90000}$/.test(text(row.picture))?row.picture:'',
   badge:typeof row.badge==='string'?row.badge.slice(0,60):'',
   inviteId:text(row.inviteId),
   usage:row.usage||{},
