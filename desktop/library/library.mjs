@@ -105,9 +105,8 @@ function paintServers(){
   button.append(name,state);button.onclick=()=>{openSources(false);void library.ensure(one.server,{full:true});};item.append(button);return item;
  }));
  if(held)$('sources-list').querySelector('[data-server="'+CSS.escape(held)+'"]:not(:disabled)')?.focus();
- const bare=list.length&&!library.docs().length;
- $('empty').hidden=Boolean(library.docs().length)||!loaded;
- $('empty').textContent=bare?'Nothing is kept on this device yet. Choose one under Servers above, or connect to it from Servers, and what is on it appears here.':'You do not have an e-server yet.';
+ $('empty').hidden=some(current)||!loaded;
+ $('empty').textContent=!list.length?'You do not have an e-server yet.':library.docs().length?'No conversations are kept on this device yet. Choose a server under Servers above, and its conversations appear here.':'Nothing is kept on this device yet. Choose one under Servers above, or connect to it from Servers, and what is on it appears here.';
 }
 /** The servers are behind one button at the end of the row (Owen, 2026-12-31). A press anywhere else closes them,
  *  also in the pages below, which take the focus from this one. */
@@ -118,15 +117,16 @@ document.addEventListener('pointerdown',event=>{if(sourcesOpen()&&!$('sources').
 document.addEventListener('keydown',event=>{if(event.key==='Escape'&&sourcesOpen()){openSources(false);$('sources-open').focus();}});
 window.addEventListener('blur',()=>openSources(false));
 let loaded=false,current=null;
+/** Whether there is something to show on this page. A computer without a keyring keeps no conversations. */
+function some(page){return library.docs().some(doc=>page!=='messages'||doc.messages);}
 library.on(what=>{paintServers();if(what==='content')place();});
 library.ready=library.start().catch(()=>notice('Your e-servers could not be read. Try again in a moment.')).finally(()=>{loaded=true;paintServers();place();});
 setInterval(()=>{paintServers();if(current&&document.visibilityState==='visible')void library.look();},60000);
 
 // ── the two pages ──
 function place(){
- const some=library.docs().length>0;
  for(const page of ['media','messages']){
-  const frame=$(page),here=current===page&&some;
+  const frame=$(page),here=current===page&&some(page);
   if(here&&!frame.src)frame.src=page==='media'?'/media.html?shell=1&route=media&nav=library&tok=library#movies':'/library/messages.html';
   if(page==='media')$('libraries').hidden=!here;
   if(frame.hidden===here){frame.hidden=!here;if(here)frame.contentDocument?.dispatchEvent(new Event('easter:shown'));}
@@ -134,7 +134,7 @@ function place(){
 }
 function show(page,theme){
  if(theme){try{localStorage.setItem('easter.settings.theme',theme);}catch{/* The device's own. */}paintTheme(theme);}
- const first=current===null&&page;current=page;place();
+ const first=current===null&&page;current=page;place();paintServers();
  if(page&&!first&&loaded)void library.refresh();
 }
 function paintTheme(preference){
