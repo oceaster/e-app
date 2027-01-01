@@ -2,7 +2,7 @@
     in the same order, its actions, and the way in as the last row (Owen, 2026-12-31). `more(info)` adds what this page
     knows besides: a first start, a payment that failed, or that it is being woken. */
 export const owned=server=>server.owned??server.role==='owner';
-export function card({el,marks,server,more=()=>{},actions=[],connect=null,hint=null}){
+export function card({el,marks,server,more=()=>{},actions=[],connect=null,web=null,hint=null}){
   const root=el('li',null,'server-row'),info=el('div',null,'server-info'),badges=el('div',null,'server-badges');
   const pending=server.role==='pending',mine=owned(server);
   root.dataset.instance=server.id;root.dataset.origin=server.origin||'';
@@ -23,6 +23,7 @@ export function card({el,marks,server,more=()=>{},actions=[],connect=null,hint=n
   root.append(info);
   if(actions.length){const row=el('div',null,'server-actions');row.append(...actions);root.append(row);}
   if(connect){connect.classList.add('server-connect');root.append(connect);}
+  if(web){web.classList.add('server-connect','server-web');root.append(web);}
   if(hint)root.append(hint);
   return root;
 }

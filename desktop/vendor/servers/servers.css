@@ -279,6 +279,9 @@ html[data-easter-theme=light] :is(#server-rack,#server-shop,#checkout-card,#chec
 .client-servers .server-row .server-connect:disabled { cursor: default; opacity: 1; color: var(--ec-muted-panel); border-color: var(--ec-line); background: transparent; }
 /* No row of actions above it (a server nobody here owns or can leave): its own padding is enough. */
 .client-servers .server-row .server-info + .server-connect { margin-top: 0; }
+/* The second way in, on the website: the same button, quieter, close below the first. */
+.client-servers .server-row .server-web { margin-top: -10px; }
+.client-servers .server-row .server-web:not(:disabled) { border-color: var(--ec-control-line); background: transparent; color: var(--ec-ink); }
 /* What is about to be lost, and the way to keep it, are the two things to see on this card. */
 .client-servers .server-billing[data-going] { color: var(--ec-danger); font-weight: 600; }
 .client-servers .server-actions .server-undo { color: var(--ec-ink); font-weight: 700; border: 1px solid var(--ec-accent-action); }

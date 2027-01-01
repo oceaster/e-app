@@ -1,3 +1,2 @@
-- Media and Messages show everything, also from servers that are asleep or locked. Films, songs, posters and details are kept on this device, and each picture says when its server is sleeping.
-- Choose a film, a song or a conversation on a sleeping server and the app wakes it, shows that it is waiting, then plays it or loads the messages.
-- My Servers is now the same page here and on the website. A long server address stays on one line.
+- Music in Media keeps playing after a short loss of connection, and the lock screen can move through a song.
+- Media no longer searches the internet. Searching your own library works as before.

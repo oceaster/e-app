@@ -13,6 +13,7 @@ const EXTRAS=[['paidAi','Extra AI'],['paidStorage','Cloud storage'],['fullSpeed'
 // TWO LAYOUTS (Owen, 2026-12-31): the grid of cards the app shows, first, and this rack for the detail. The browser
 // remembers which one was left on.
 const LAYOUT='e-server-layout';
+const TAILNET='This e-server opens only on its owner’s tailnet. If nothing loads, connect this device to it.';
 const ICONS={grid:'<path d="M4 4h6.500v6.500H4zM13.500 4H20v6.500h-6.500zM4 13.500h6.500V20H4zM13.500 13.500H20V20h-6.500z"/>',
   list:'<path d="M4 4h16v4H4zM4 10h16v4H4zM4 16h16v4H4zM7 6h.01M7 12h.01M7 18h.01"/>'};
 function savedLayout(){try{return localStorage.getItem(LAYOUT)==='list'?'list':'grid';}catch{return 'grid';}}
@@ -85,13 +86,13 @@ export const layoutIcon=name=>'<svg viewBox="0 0 24 24" aria-hidden="true">'+ICO
     `enter(server)` the button that connects, on the front of the unit; `below(server)` more about it, or null;
     `costs: false` where nothing about money is shown; `openBill(url)` where a page cannot open one itself. */
 export function createRack({el,button,request,setupBar,host={}}){
-  const open=new Set(),live=new Map(),asked=new Map(),detail=new Map(),hints=new Map();
+  const open=new Set(),live=new Map(),asked=new Map(),detail=new Map(),hints=new Map(),waking=new Set();
   let units=[],timer=0,rounds=0,signal=null,pick=true,summary=null,asking=null,layout=savedLayout();
   const runs=server=>!server.setup&&!over(server);
   const manages=server=>!server.setup&&!server.development&&(server.role==='owner'||server.rank==='admin');
   const path=(server,what,root='/v2/accounts/instances/')=>root+encodeURIComponent(server.id)+'/'+what;
 
-  function clear(){clearTimeout(timer);asking?.close();units=[];open.clear();live.clear();asked.clear();detail.clear();hints.clear();pick=true;}
+  function clear(){clearTimeout(timer);asking?.close();units=[];open.clear();live.clear();asked.clear();detail.clear();hints.clear();waking.clear();pick=true;}
   /** Ask again for what it costs and its hours: something was changed, or the person asked. */
   function stale(){detail.clear();asked.clear();}
 
@@ -122,7 +123,20 @@ export function createRack({el,button,request,setupBar,host={}}){
     one.hint.setAttribute('role','status');
     one.app.setAttribute('aria-label','Open '+server.displayName+' in the app');
     one.app.disabled=!server.origin||!!server.setup||over(server);
+    one.web=button('Open in Browser',()=>openWeb(one));
+    one.web.setAttribute('aria-label','Open '+server.displayName+' in the browser');
+    browsable(one);
     return one;
+  }
+  /** Its owner decides who may open it in a browser, in its System > Settings, and the server says so: nobody, only
+      devices on their tailnet, or anyone who may sign in to it (Owen, 2026-12-31). */
+  function browsable({server,web}){
+    const state=live.get(server.id),from=state?.runtime?.browsers;
+    const why=!runs(server)||!server.origin?'Not available right now.':state===undefined?'Checking…'
+      :!from?'Could not be checked. Refresh to try again.'
+      :from==='none'?'Web browsers are not allowed on this e-server. '+(owned(server)?'You':'Its owner')+' can allow them in its System > Settings.':'';
+    web.disabled=!!why||waking.has(server.id);
+    web.title=why||(from==='tailnet'?TAILNET:'');
   }
   function unit(server,actions){
     const [size,count]=SIZES[server.plan?.key]||[1,4],root=el('article',null,'unit'),face=el('div',null,'face');
@@ -151,9 +165,6 @@ export function createRack({el,button,request,setupBar,host={}}){
     const one={server,root,toggle,said,drawer,inside,actions};
     if(!enter){
       openable(one);
-      one.web=button('Open in Browser',()=>{});
-      one.web.setAttribute('aria-label','Open '+server.displayName+' in the browser');
-      one.web.disabled=true;one.web.title='Not available yet';
     }
     if(manages(server)){
       one.zone=button('Change Timezone',()=>changeZone(one));
@@ -273,6 +284,30 @@ export function createRack({el,button,request,setupBar,host={}}){
     }else location.href=link;
   }
 
+  /** Awake, it opens in a new tab. Asleep, it is woken first, as in the apps, and then opens in this one: by then a
+      browser no longer allows a new tab. */
+  async function openWeb(one){
+    const {server,hint}=one,mine=signal,state=live.get(server.id),said=state?.runtime?.browsers==='tailnet'?TAILNET:'';
+    if(state?.derived?.status==='serving'){hint.textContent=said;window.open(server.origin,'_blank','noopener');return;}
+    const tell=words=>{if(!mine.aborted)hint.textContent=words;};
+    waking.add(server.id);browsable(one);tell('Waking it up. It opens here when it is ready, usually in under a minute.');
+    try{
+      for(const until=Date.now()+3e5;;){
+        let answer;
+        // 409: not one of ours to start, so there is nothing to wait for.
+        try{answer=await request(path(server,'wake','/v2/instances/'),mine,{});}
+        catch(failure){if(failure.status!==409)throw failure;answer={state:'ready'};}
+        if(mine.aborted)return;
+        if(answer.state==='ready')break;
+        if(Date.now()>until)throw Error();
+        await new Promise(done=>setTimeout(done,3000));
+        if(mine.aborted)return;
+      }
+      tell(said);location.assign(server.origin);
+    }catch{tell('It did not wake up. Try again in a moment.');}
+    finally{waking.delete(server.id);browsable(shown(one));}
+  }
+
   /** The time zone its sleep and work hours are kept in. The hours themselves stay as they read. */
   function changeZone(one){
     const {server}=one,mine=signal,held=detail.get(server.id),was=held.schedule.zone;
@@ -311,6 +346,7 @@ export function createRack({el,button,request,setupBar,host={}}){
     const {server,root,toggle,said,drawer,inside}=one,out=open.has(server.id)&&!server.setup;
     const [lamp,words]=condition(server,live.get(server.id));
     root.dataset.lamp=lamp;
+    if(one.web)browsable(one);
     if(!drawer)return; // a card
     said.textContent=words;
     toggle.disabled=!!server.setup;
@@ -384,7 +420,7 @@ export function createRack({el,button,request,setupBar,host={}}){
     one.app.className='';
     one.app.textContent=server.setup?(server.setup.stage==='failed'?'Not available':'Setting up…'):over(server)?'Switched off':!server.origin?'Address unavailable':'Open in App';
     if(one.app.disabled)one.app.removeAttribute('aria-label');
-    one.root=card({el,marks,server,actions:one.actions,connect:one.app,hint:one.hint,more:info=>{
+    one.root=card({el,marks,server,actions:one.actions,connect:one.app,web:one.web,hint:one.hint,more:info=>{
       if(server.setup)setupBar(info,server);
       const words=notice(server);
       if(words){const line=el('p',words,'server-billing');if(server.payment||server.deletion?.scheduledFor)line.dataset.going='';info.append(line);}
