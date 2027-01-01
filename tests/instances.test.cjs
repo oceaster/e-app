@@ -50,7 +50,7 @@ test('the list is read from the account route, in the shape the menu renders',as
  assert.equal(calls[0].method,'GET');
  assert.equal(calls[0].headers.Authorization,'Bearer '+TOKEN);
  assert.deepEqual(answer.instances[0],{
-  id:'cy',displayName:'Cy',domain:'cy.instance.easter.company',origin:'https://cy.instance.easter.company',
+  id:'cy',displayName:'Cy',domain:'cy.instance.easter.company',origin:'https://cy.instance.easter.company',tailnet:'',
   role:'owner',owned:true,ownerName:'',rank:'owner',development:false,picture:'',badge:'',inviteId:'',usage:{},state:'active',
   plan:{key:'family',name:'Family',includedTokensBillions:0},
   pendingPlan:null,

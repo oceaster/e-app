@@ -95,7 +95,7 @@ test('the servers flow asks a server, not the updater, whether an e-server answe
  // The two names this defect involved, pinned by name so a future rename cannot quietly
  // reintroduce the collision: the updater owns `probe`, the add flow owns `probeServer`.
  const main=fs.readFileSync(path.join(ROOT,'desktop','main.cjs'),'utf8');
- assert.match(main,/function probeServer\(origin\)/);
+ assert.match(main,/function probeServer\(origin[,)]/);
  assert.match(main,/const answer=await probeServer\(normalized\)/);
  assert.equal((main.match(/^function probe\(/gm)||[]).length,1,'exactly one probe(): the updater\'s');
 });

@@ -107,6 +107,8 @@ function instance(row){
   displayName:text(row.displayName).trim()||domain.split('.')[0]||id,
   domain,
   origin,
+  // Its address on the Tailscale network it joined, for a device on the same one (desktop/road.cjs).
+  tailnet:/^(https:\/\/[a-z0-9-]+(\.[a-z0-9-]+)+\.ts\.net|http:\/\/127\.0\.0\.1:\d+)$/.test(text(row.tailnet))?row.tailnet:'',
   role,
   owned:role==='owner',
   ownerName:text(row.ownerName),

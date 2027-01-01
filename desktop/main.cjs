@@ -1,6 +1,6 @@
 'use strict';
 const {app,BrowserWindow,Menu,Tray,ipcMain,shell,dialog,session,protocol,safeStorage,desktopCapturer,nativeTheme,nativeImage,powerMonitor,systemPreferences}=require('electron');
-const fs=require('node:fs/promises'),path=require('node:path'),crypto=require('node:crypto'),https=require('node:https'),os=require('node:os');
+const fs=require('node:fs/promises'),path=require('node:path'),crypto=require('node:crypto'),http=require('node:http'),https=require('node:https'),os=require('node:os');
 const {pathToFileURL}=require('node:url');
 const {HEADER,CLIENT,socketHeaders,serverRequest,serverOrigin,externalURL,connectionLink,trusted,localFrame,voiceFrame,updateLevel,relaunchOptions}=require('./security.cjs');
 const updater=require('./updater.cjs');
@@ -202,7 +202,7 @@ function showingPermission(){return showingFile(win,permissionFile);}
 // so — a tray-resident client can therefore stay on an old build for days and look unchanged, which is
 // exactly what he saw. `stagedUpdate` is the same verified question the apply step asks.
 function stagedUpdate(){try{return updater.staged(UPDATES,{current:VERSION,runtime:RUNTIME})?'ready':'';}catch{return '';}}
-function publish(next){state={...state,...next,...company?.view(),version:VERSION,theme:themePreference,update:stagedUpdate(),server:company?.authorized()?config.server||'':'',autoJoin:autoJoinOrigin(),layout:config.layout==='list'?'list':'grid'};if(setup&&!setup.isDestroyed())setup.webContents.send('client:state',state);if(win&&!win.isDestroyed()&&(showingPermission()||shellAttach.isShell(win.webContents.getURL(),config.server)))win.webContents.send('client:state',state);}
+function publish(next){state={...state,...next,...company?.view(),version:VERSION,theme:themePreference,update:stagedUpdate(),server:company?.authorized()?home():'',autoJoin:autoJoinOrigin(),layout:config.layout==='list'?'list':'grid'};if(setup&&!setup.isDestroyed())setup.webContents.send('client:state',state);if(win&&!win.isDestroyed()&&(showingPermission()||shellAttach.isShell(win.webContents.getURL(),config.server)))win.webContents.send('client:state',state);}
 // AUTO JOIN (Owen, 2026-12-11): one server per account, on this device, chosen on the list.
 function autoJoinOrigin(){return company?.authorized()?config.autoJoin?.[company.key()]||'':'';}
 async function setAutoJoin(value){
@@ -279,14 +279,14 @@ function bindCompanySession(next){
 let library=null;
 /** The Electron session one server is used in, by its window and by the library: the same PIN session. */
 function serverSession(origin){
- return session.fromPartition((persistent()?'persist:':'')+'server-'+crypto.createHash('sha256').update(origin+'\0'+company.key()).digest('hex').slice(0,24));
+ return session.fromPartition((persistent()?'persist:':'')+'server-'+crypto.createHash('sha256').update(roads.homeOf(state.instances.rows,origin===config.server?home():origin)+'\0'+company.key()).digest('hex').slice(0,24));
 }
 /** Every e-server of the account, by its name: its own list first, then those added by address. */
 function libraryRows(){
  const rows=new Map();
  for(const row of state.instances.rows||[])if(row.origin&&row.role!=='pending')rows.set(row.origin,{origin:row.origin,name:row.displayName,manages:row.rank==='owner'||row.rank==='admin'});
  for(const row of state.servers.rows||[])if(!rows.has(row.origin))rows.set(row.origin,{origin:row.origin,name:row.label});
- if(win&&config.server&&!rows.has(config.server))rows.set(config.server,{origin:config.server,name:new URL(config.server).hostname.split('.')[0]});
+ if(win&&home()&&!rows.has(home()))rows.set(home(),{origin:home(),name:new URL(home()).hostname.split('.')[0]});
  return [...rows.values()];
 }
 function startLibrary(){
@@ -593,7 +593,7 @@ function bounded(promise,ms,what){
  });
 }
 async function refreshServers(){
- const fallback=config.server||'';
+ const fallback=home();
  serve({state:'loading',error:'',fallback});
  try{
   let answer=await bounded(connectionsClient().list(),SERVER_LIST_WATCHDOG_MS,'The e-servers list');
@@ -642,11 +642,11 @@ async function openServers(){
  * `addServer` came to compare a server's health against "1.0.10". tests/main-shape.test.cjs now
  * fails on any duplicated top-level name.
  */
-function probeServer(origin){
+function probeServer(origin,timeout=8000){
  return new Promise(resolve=>{
   let url;try{url=new URL('/healthz',origin);}catch{return resolve(null);}
   const lib=url.protocol==='http:'?http:https;
-  const request=lib.get(url,{timeout:8000,headers:{[HEADER]:CLIENT}},response=>{
+  const request=lib.get(url,{timeout,headers:{[HEADER]:CLIENT}},response=>{
    let body='';response.setEncoding('utf8');
    response.on('data',chunk=>{if(body.length<64)body+=chunk;});
    response.on('end',()=>resolve({status:response.statusCode,body:body.trim()}));
@@ -655,6 +655,41 @@ function probeServer(origin){
   request.on('timeout',()=>{request.destroy();resolve(null);});
  });
 }
+const roads=require('./road.cjs');
+/** The open server's public address, which is what it is called everywhere; `config.server` is the road to it. */
+function home(){return config.home||config.server||'';}
+/** Whether an e-server answers there in time. The timeout of a request does not cover a name that never resolves. */
+async function answers(origin,ms){
+ let url;try{url=serverOrigin(origin,{development});}catch{return false;}
+ let timer;const late=new Promise(done=>{timer=setTimeout(()=>done(null),ms);});
+ const answer=await Promise.race([probeServer(url,ms),late]);clearTimeout(timer);
+ return answer?.status===200&&/^ok/i.test(answer.body);
+}
+/** Nothing in the open page would be lost by loading it again: no work, no sound, nothing typed and not sent. */
+async function safeToReload(){
+ const current=win;
+ if(!current||current.isDestroyed()||current.webContents.isLoading()||!current.webContents.getURL().startsWith(config.server+'/')||current.webContents.isCurrentlyAudible()||await unfinished(current))return false;
+ const typed="[...document.querySelectorAll('textarea,input:not([type]),input[type=text],input[type=search],input[type=password],[contenteditable=true],[contenteditable=\"\"]')].some(e=>(e.isContentEditable?e.textContent:e.value!==e.defaultValue&&e.value).trim?.())||[...document.querySelectorAll('video,audio')].some(e=>!e.paused)";
+ const asked=current.webContents.mainFrame.framesInSubtree.map(frame=>frame.executeJavaScript(typed).catch(()=>false));
+ return !(await Promise.race([Promise.all(asked),new Promise(done=>setTimeout(()=>done([true]),2000))])).includes(true);
+}
+/** The open window goes on over the other address: the same session, so no PIN, and the same place in the app. */
+async function takeRoad(to){
+ const current=win,from=config.server,session=activeSession;
+ if(!current||current.isDestroyed()||!session||to===from)return;
+ const [held]=await session.cookies.get({name:'sec_session',url:from}).catch(()=>[]);
+ if(held)await session.cookies.set({url:to,name:'sec_session',value:held.value,httpOnly:true,secure:to.startsWith('https:'),sameSite:'lax',
+  ...(held.expirationDate?{expirationDate:held.expirationDate}:{})});
+ const inShell=shellAttach.isShell(current.webContents.getURL(),from);
+ const inside=inShell?await current.webContents.executeJavaScript("new URL([...document.querySelectorAll('iframe')].find(e=>!e.hidden&&e.getClientRects().length)?.src||'about:blank').searchParams.get('route')||''").catch(()=>''):'';
+ if(win!==current||current.isDestroyed()||config.server!==from)return;
+ config.server=to;
+ startBuildWatch(current,session,to);
+ const address=held&&inShell?shellAttach.shellURL(to)+(/^[a-z][a-z-]{0,40}$/.test(inside)?'&route='+inside:''):to+'/';
+ await loadServerPage(current,address).catch(()=>{}); // did-fail-load says why
+}
+const roadWatch=new roads.RoadWatch({rows:()=>state.instances.rows,home:()=>win&&company?.authorized()?home():'',road:()=>config.server,answers,
+ quiet:()=>!!win&&!win.isDestroyed()&&(!win.isFocused()||Date.now()-activity>roads.QUIET_MS),safe:safeToReload,take:takeRoad});
 async function addServer({origin,label}={}){
  const normalized=serverOrigin(origin,{development});
  const answer=await probeServer(normalized);
@@ -692,11 +727,11 @@ async function wakeServer(origin){
 /** The server behind the open window went to sleep and the person is back (desktop/asleep.cjs).
  *  Everything happens in that window: it is woken, and true means it answers. */
 async function wakeOpenServer(){
- const origin=config.server;
+ const origin=home();
  if(!(state.instances.rows||[]).some(row=>row.origin===origin))await refreshInstances();
  if(!await wakeServer(origin))return false;
  for(let i=0;i<20;i++){ // the address follows the server by a moment
-  if((await probeServer(origin))?.status===200)return true;
+  if((await probeServer(origin))?.status===200){if(config.server!==origin&&!await answers(config.server,4000))await takeRoad(origin);return true;}
   await new Promise(done=>setTimeout(done,1500));
  }
  return false;
@@ -718,6 +753,7 @@ async function unfinished(window){
 }
 /** End the open server's connection and window. The app goes on: the list, or the next server, is shown after it. */
 function leaveServer(){
+ roadWatch.stop();
  dexter?.leave();
  const current=win;
  library?.stop();
@@ -729,6 +765,8 @@ function leaveServer(){
 async function reenter(){
  const current=win;
  await forgetPin();
+ config.server=await roads.choose(state.instances.rows,home(),answers);
+ if(win!==current||current.isDestroyed())return false;
  try{await loadServerPage(current,config.server.replace(/\/+$/,'')+'/?entry='+Date.now());}
  catch{return false;} // did-fail-load has said why, on the list
  if(win===current)showWindow(current);
@@ -742,7 +780,7 @@ async function connectTo(value,{chosen=false}={}){
  // CHOOSING A SERVER IS A NEW ENTRY, NOT A WINDOW TO UNHIDE. A remembered PIN session used to
  // make this branch show the cached dashboard: measured 2026-11-12, the window had a valid
  // session and no PIN was asked. Forget it and reload through the server's gate.
- if(win&&origin===config.server){dexter?.leave();return {ok:await reenter(),same:true,reentered:true};}
+ if(win&&origin===home()){dexter?.leave();return {ok:await reenter(),same:true,reentered:true};}
  // ANOTHER SERVER OPENS IN THIS RUN OF THE APP. It used to restart the app, which then opened the list again and left
  // the person to choose a second time (Owen, 2026-12-31).
  if(win&&await unfinished(win)){
@@ -752,7 +790,7 @@ async function connectTo(value,{chosen=false}={}){
  switching=true;
  try{
   if(win)leaveServer();
-  config.server=origin;await save();
+  config.home=config.server=origin;await save();
   if(row)void connectionsClient().touch(row.id).catch(()=>{});
   await connect();
  }finally{switching=false;}
@@ -978,7 +1016,7 @@ async function finishPermission(value){
  // WHAT THE DEVICE ACTUALLY SAID, not what was clicked: an Allow answered by an operating system
  // refusal is a refusal, and it is that answer the relationship remembers.
  const answered=allow&&states&&states.camera==='granted';
- await rememberMediaDecision(config.server,answered?'granted':'denied');
+ await rememberMediaDecision(home(),answered?'granted':'denied');
  if(!answered)mediaGrant={camera:false,microphone:false};
  permissionState={state:answered?'allowed':'denied',blurred:false};
  publish({permission:permissionState});
@@ -986,7 +1024,7 @@ async function finishPermission(value){
 }
 /** True when this document must give way to the permission screen (and it has been shown). */
 async function permissionScreenNeeded(current){
- if(!config.server||mediaDecision(config.server))return false;
+ if(!config.server||mediaDecision(home()))return false;
  // ALREADY ASKING IS THE ANSWER, NOT ANOTHER LOAD. `loadFile` below finishes with
  // `did-finish-load`, whose handler calls this function again; without this line the screen
  // reloaded itself as fast as it could load (measured 2026-11-06 20:54: ~125 loads a second,
@@ -1295,8 +1333,8 @@ function setupWindow(){
 function persistent(){return safeStorage.isEncryptionAvailable()&&(!safeStorage.getSelectedStorageBackend||safeStorage.getSelectedStorageBackend()!=='basic_text');}
 /** Drop this install's remembered PIN session for the current server. The next load is the gate. */
 async function forgetPin(){
- try{if(activeSession&&config.server)await activeSession.cookies.remove(config.server,'sec_session');}catch{}
- library?.left(config.server);
+ for(const origin of new Set([config.server,home()]))try{if(activeSession&&origin)await activeSession.cookies.remove(origin,'sec_session');}catch{}
+ library?.left(home());
 }
 async function connect(){
  // A server switch ends the old connection's engine before anything else happens: a llama-server
@@ -1305,21 +1343,22 @@ async function connect(){
  if(win){if(windowAccount===company.key()){await reenter();return;}const previous=win;win=null;previous.destroy();}
  if(!config.server){publish({phase:'setup',title:'Your e-server.',error:''});setupWindow();return;}
  const remembered=persistent();
+ config.server=await roads.choose(state.instances.rows,home(),answers);
  activeSession=serverSession(config.server);
  // A REMEMBERED ANSWER IS NOT A QUESTION. If this device has already answered for this instance
  // the person is never asked again; the camera simply stays as they chose. Only an instance this
  // device has no relationship with yet starts from "not asked".
- const decided=mediaDecision(config.server);
+ const decided=mediaDecision(home());
  mediaGrant=decided?{camera:decided==='granted',microphone:decided==='granted'}:{camera:null,microphone:null};
  permissionState={state:'',blurred:false};
  // A PIN session is not a login that survives the client. Every launch and every server
  // selection starts at the server's gate; the session cookie is minted by that gate and lives
  // only for this connection.
  await forgetPin();
- const oldVersion=config.serverVersions?.[config.server];
+ const oldVersion=config.serverVersions?.[home()];
  if(oldVersion&&updateLevel(oldVersion,VERSION)!=='patch')await activeSession.clearCache();
  if(oldVersion&&updateLevel(oldVersion,VERSION)==='major')await activeSession.clearStorageData();
- config.serverVersions={...config.serverVersions,[config.server]:VERSION};await save();
+ config.serverVersions={...config.serverVersions,[home()]:VERSION};await save();
  activeSession.webRequest.onBeforeSendHeaders((details,callback)=>{
   const headers={...details.requestHeaders};delete headers[HEADER];delete headers[HEADER.toLowerCase()];
   // The harness uses another TLS port on the same server. This UI hint carries no credentials.
@@ -1422,6 +1461,7 @@ async function connect(){
  win.on('show',()=>onlyOneVisible(win));
  const current=win;
  startBuildWatch(current,activeSession,config.server);
+ roadWatch.start();
  current.webContents.setWindowOpenHandler(({url})=>{void openExternal(url);return {action:'deny'};});
  current.webContents.on('will-attach-webview',event=>event.preventDefault());
  // The connected shell keeps navigation inside its frame. A 401 at the shell URL is the
@@ -1449,7 +1489,7 @@ async function connect(){
   shellFallbackTried.add(current);
   void loadServerPage(current,config.server+'/').catch(()=>{});
  });
- current.webContents.on('did-fail-load',(_,code,message,url,mainFrame)=>{if(mainFrame&&code!==-3){publish({phase:'offline',...connectionFailure(code,config.server),error:message});setupWindow();current.hide();}});
+ current.webContents.on('did-fail-load',(_,code,message,url,mainFrame)=>{if(mainFrame&&code!==-3){if(config.server!==home()){void takeRoad(home());return;}publish({phase:'offline',...connectionFailure(code,config.server),error:message});setupWindow();current.hide();}});
  current.webContents.on('render-process-gone',()=>{if(win===current)dexter?.leave();stopFeed('the renderer went away');publish({phase:'offline',title:'Your e-server view stopped',message:'Reconnect to restore the server view.',error:''});setupWindow();current.hide();});
  current.once('closed',()=>{if(win===current)dexter?.leave();});
  current.once('ready-to-show',()=>{boot('ready-to-show');if(!company.authorized()||win!==current)return;
@@ -1513,7 +1553,7 @@ async function connect(){
   await attachShell(current);
   // Dexter's link answers his model calls for this account; it needs the server session.
   const dexterCookie=await sessionCookie();
-  if(win===current&&dexterCookie&&company?.authorized()&&company.key()===windowAccount){dexter?.start(dexterCookie);library?.visited(config.server);}
+  if(win===current&&dexterCookie&&company?.authorized()&&company.key()===windowAccount){dexter?.start(dexterCookie);library?.visited(home());}
   await startFeed(current);
  });
  current.webContents.on('did-start-navigation',(event,navigationURL,isInPlace,isMainFrame)=>{
@@ -1575,7 +1615,7 @@ async function applyStaged(manual=false,forced=false){
  // AN UPDATE PUTS E-APP BACK AS IT WAS (Owen, 2026-12-21: updates install in place, without the
  // window popping up focused): the same server, and the window hidden, minimised or behind others.
  if(!manual&&win&&company?.authorized()&&config.server)
-  config.resumeAfterUpdate={account:company.key(),server:config.server,at:Date.now(),
+  config.resumeAfterUpdate={account:company.key(),server:home(),at:Date.now(),
    shown:!win.isVisible()?'hidden':win.isMinimized()?'minimized':'behind',workspace:await i3Workspace(win)};
  else delete config.resumeAfterUpdate;
  await save();
@@ -1670,8 +1710,8 @@ function trayTemplate(){
 async function start(){
  await fs.mkdir(HOME,{recursive:true,mode:0o700});
  if(process.platform!=='win32')await fs.chmod(HOME,0o700);
- try{config=JSON.parse(await fs.readFile(path.join(HOME,'settings.json'),'utf8'));if(config.server)config.server=serverOrigin(config.server,{development});}catch{config={};}
- if(fixture)config.server=serverOrigin(fixture,{development:true});
+ try{config=JSON.parse(await fs.readFile(path.join(HOME,'settings.json'),'utf8'));if(config.server)config.home=config.server=serverOrigin(config.home||config.server,{development});}catch{config={};}
+ if(fixture)config.home=config.server=serverOrigin(fixture,{development:true});
  // The page's one filesystem capability, installed after `config` exists because every handler
  // checks the configured e-server origin. Tokens live in userData and survive a reboot.
  startLibrary();
@@ -1874,7 +1914,7 @@ ipcMain.handle('client:back-to-servers',async event=>{
  ipcMain.handle('client:media-help',event=>{
   if(!chromeFrame(event))throw Error('This action is only available in e-server.');
   const os=kind=>{try{return systemPreferences.getMediaAccessStatus?systemPreferences.getMediaAccessStatus(kind):'unknown';}catch{return 'unknown';}};
-  return {platform:process.platform,microphone:os('microphone'),camera:os('camera'),saved:mediaDecision(config.server)||''};
+  return {platform:process.platform,microphone:os('microphone'),camera:os('camera'),saved:mediaDecision(home())||''};
  });
  ipcMain.handle('client:media-settings',(event,kind)=>{
   if(!chromeFrame(event))throw Error('This action is only available in e-server.');
@@ -1887,10 +1927,10 @@ ipcMain.handle('client:back-to-servers',async event=>{
  ipcMain.handle('client:media-retry',async event=>{
   if(!chromeFrame(event))throw Error('This action is only available in e-server.');
   if(process.platform==='darwin'){for(const kind of ['microphone','camera'])await systemPreferences.askForMediaAccess(kind).catch(()=>false);}
-  if(mediaDecision(config.server)!=='granted'||mediaGrant.microphone!==true){
+  if(mediaDecision(home())!=='granted'||mediaGrant.microphone!==true){
    mediaGrant={camera:null,microphone:null};
    const answer=await askMedia();
-   await rememberMediaDecision(config.server,answer.camera?'granted':'denied');
+   await rememberMediaDecision(home(),answer.camera?'granted':'denied');
   }
   return {...mediaGrant};
  });
@@ -2042,7 +2082,7 @@ ipcMain.handle('client:back-to-servers',async event=>{
   // Dexter's failures are reported as the engine's: its error lines name a stage and an
   // error's NAME only (desktop/dexter.cjs), never a prompt or an answer.
   log:{...console,error:(...parts)=>{console.error(...parts);diagnostics.capture('failure','DexterEngine',parts.map(String).join(' '),[],{surface:'dexter-engine'});}},
-  engine:localAI,models:qwenEngines,artifacts,server:()=>config.server,
+  engine:localAI,models:qwenEngines,artifacts,server:home,
   onCatalogMismatch:()=>updateSoon(),
   deviceId:(await device()).id,
   deviceName:label(),
