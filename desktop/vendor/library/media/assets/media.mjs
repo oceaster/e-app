@@ -9,7 +9,6 @@ import {createSubtitles} from './subtitles.mjs';
 import {createSounds} from './sounds.mjs';
 import {createChoices} from './choices.mjs';
 import {createShare} from './share.mjs';
-import {createSearch} from './search.mjs';
 
 const $=id=>document.getElementById(id);
 const libraries=[...document.querySelectorAll('[data-library]')];
@@ -1117,7 +1116,6 @@ function quitSession(shown){
   syncMusicPlayer();
 }
 const share=createShare({send,node});
-createSearch({api,node});  // its button and dialog are in the page (api/media_app.py)
 /** The Share panel for one item: its own address on this server, its name and its picture. */
 function shareItem(object){
   const library=libraryOf(object),music=library==='music',film=library==='movies'&&films.about(object);
@@ -1160,6 +1158,113 @@ imageViewer.addEventListener('keydown',event=>{
   imageAt=(imageAt+(event.key==='ArrowRight'?1:-1)+imageList.length)%imageList.length;paintImage();
   imageViewer.querySelector(event.key==='ArrowRight'?'.media-image-next':'.media-image-previous')?.focus();
 });
+// ── A LOST CONNECTION IS NOT THE END OF THE SONG ──────────────────────────────────────────────
+// doc/REVIEW_MUSIC_STREAMING_PLAYER.md, defects 1-3. Owen, 2026-12-31: the player "should work when
+// phones have unstable connection or are screen turned off". A plain `<audio src>` that has errored
+// cannot be revived: measured in Chromium, `play()` reports playing while currentTime stands still,
+// and a seek in place fetches nothing either. Only a fresh resource recovers — and the browser then
+// asks for the bytes from where the song was (`Range: bytes=<n>-`, api/media_device_routes.py:517),
+// which the route answers 206 from, so a resume is one request from the position and never the whole
+// file again: measured, `bytes=229376-` for a song that had reached 9.82 s, audio back in 252 ms.
+// The route's own `offset` parameter would say the same thing, but a 206 to a request that asked
+// for no range puts the timestamp mapping in the browser's hands; a seek after load() is the path
+// the review already measured working on a slow link (1503 ms to 200 s).
+const LOST='Connection lost. Trying to reconnect…';
+//: The pauses between tries for one stalled track: quick at first, then slow, and the last one is
+//: kept for as long as the song is still the one on screen. It cannot stop after a fixed count:
+//: a server that stops answering (or a cell that holds its address and answers nothing) is not
+//: something the browser's own `online` event ever mentions, and giving up there leaves the last
+//: track of the day dead until somebody presses something that, on an errored element, does
+//: nothing at all (measured). Four requests a minute is not spinning.
+const RECOVERY_PAUSES=[800,2000,4000,8000,15000];
+/** Whether this is the element the page is still playing: the front player, or the music put away
+    in the island. A replaced or closed player answers false and its retries stop. */
+function stillPlaying(el,turn){return Boolean(el)&&el.isConnected&&el.turn===turn;}
+/** Say what happened to the person, in words that are true: a link that went is not a bad file.
+    `el.error.code === 2` is MEDIA_ERR_NETWORK; a file this browser cannot play keeps its own words. */
+function playbackWords(el,object){
+  if(el?.error?.code===2||(el&&el.error&&navigator.onLine===false))return LOST;
+  return films.unplayable(object)||'This item could not be played here. Try Download to open it on your device.';
+}
+function sayPlayback(words){const line=$('media-playback-error');line.textContent=words;line.hidden=!words;}
+/** Reload the resource and go back to where the song was (`el.lostAt`), then play on. */
+function retryPlayback(el,object,turn){
+  if(!stillPlaying(el,turn))return;
+  el.recoveryTries=(el.recoveryTries||0)+1;
+  el.load();
+  // The position is set BEFORE the resource has metadata: the element keeps it as its default
+  // playback start, so even the first request is `Range: bytes=<n>-` and never the file again
+  // (measured: three retries under a dead link, each `bytes=229376-`, no `bytes=0-` at all).
+  const at=el.lostAt||0;
+  if(at)el.currentTime=at;
+  const back=()=>{
+    if(!stillPlaying(el,turn)||el.error)return;
+    if(at&&Math.abs(el.currentTime-at)>0.25)el.currentTime=at;
+    void el.play()?.catch(()=>{});
+  };
+  // A browser that resets the position when the metadata lands is put back by these two.
+  el.addEventListener('loadedmetadata',back,{once:true});
+  el.addEventListener('canplay',back,{once:true});
+}
+/** The link went while a song was playing. Remember the place, say so, and try again — paced. */
+function lostConnection(el,object,turn){
+  if(!stillPlaying(el,turn))return;
+  if(!el.lostAt)el.lostAt=el.currentTime||0;  // load() puts the element back at zero
+  sayPlayback(LOST);
+  if(el.recoveryTimer)return;                 // one attempt is already on its way
+  const waitOnline=()=>{
+    if(el.waitingOnline)return;
+    el.waitingOnline=true;
+    window.addEventListener('online',()=>{el.waitingOnline=false;el.recoveryTries=0;retryPlayback(el,object,turn);},{once:true});
+  };
+  if(navigator.onLine===false){waitOnline();return;}  // the device says it is offline: nothing to try
+  const tries=el.recoveryTries||0;
+  const go=()=>{el.recoveryTimer=null;window.removeEventListener('online',go);retryPlayback(el,object,turn);};
+  el.recoveryTimer=setTimeout(go,RECOVERY_PAUSES[Math.min(tries,RECOVERY_PAUSES.length-1)]);
+  window.addEventListener('online',go,{once:true});
+}
+/** Whether our own stream route answers at all. A browser refuses a file it cannot play with
+    code 3 or 4, and refuses a link that answers 503 with the same codes (measured), so on those
+    two the route is asked for one byte before the person is told their file is unplayable. */
+async function linkIsDown(object){
+  try{
+    const answer=await fetch(stream(object),{headers:{Range:'bytes=0-0'},cache:'no-store',credentials:'same-origin'});
+    return answer.status===0||answer.status>=500||answer.status===429;
+  }catch{return true;}   // no answer at all is the link, not the file
+}
+/** A press of play on a failed element is a person asking for another try, now. */
+function playPressed(el,object,turn){
+  if(!stillPlaying(el,turn)||!el.error)return;
+  if(el.recoveryTimer){clearTimeout(el.recoveryTimer);el.recoveryTimer=null;}
+  retryPlayback(el,object,turn);
+}
+/** What the system's media controls show as the song's place: the scrubber on a locked screen. */
+let positionToldAt=0;
+function tellPosition(el,now=false){
+  const session=navigator.mediaSession;
+  if(!session||typeof session.setPositionState!=='function'||!el)return;
+  const clock=Date.now();
+  if(!now&&clock-positionToldAt<1000)return;  // timeupdate is four times a second; a second is plenty
+  positionToldAt=clock;
+  const duration=Number.isFinite(el.duration)&&el.duration>0?el.duration:0;
+  try{
+    if(!duration){session.setPositionState();return;}  // nothing to say yet: clear what was there
+    session.setPositionState({duration,playbackRate:el.playbackRate||1,
+      position:Math.min(Math.max(0,el.currentTime||0),duration)});
+  }catch{/* the browser does not take a position from this document */}
+}
+/** The element a lock-screen seek is about: the front player, or the music kept in the island. */
+const soundElement=()=>playing()||elementOf('music');
+function seekTo(el,at,fast=false){
+  if(!el||!Number.isFinite(at))return;
+  const end=Number.isFinite(el.duration)&&el.duration>0?Math.max(0,Math.min(at,el.duration-0.1)):Math.max(0,at);
+  if(fast&&typeof el.fastSeek==='function')el.fastSeek(end);else el.currentTime=end;
+  tellPosition(el,true);
+}
+function seekBy(delta){
+  const el=soundElement();
+  if(el)seekTo(el,(el.currentTime||0)+delta);
+}
 function open(object,queue=visible(),place,source=null){
   if(images.test(name(object)))return showImage(object,queue);
   const slot=slotOf(object),focused=document.activeElement;
@@ -1180,7 +1285,48 @@ function open(object,queue=visible(),place,source=null){
   const kept=kind==='video'?content.querySelector('media-player[cinema]'):null;
   if(kept)kept.querySelector('video')?.remove();else content.replaceChildren();
   const el=node(kind);el.src=kind==='video'?sounds.source(object):stream(object);
-  el.onerror=()=>{$('media-playback-error').textContent=films.unplayable(object)||'This item could not be played here. Try Download to open it on your device.';$('media-playback-error').hidden=false;};
+  // A new resource on this element (a parked player is used again) ends any recovery under way.
+  el.turn=(el.turn||0)+1;el.lostAt=0;el.recoveryTries=0;el.waitingOnline=false;
+  if(el.recoveryTimer){clearTimeout(el.recoveryTimer);el.recoveryTimer=null;}
+  clearTimeout(el.settled);
+  const turn=el.turn;
+  // A seek the person makes while the track is dead is what the recovery comes back to.
+  el.addEventListener('seeking',()=>{
+    if(el.lostAt&&!el.error)return;             // our own seek back to the place that was lost
+    if(el.lostAt&&Math.abs(el.currentTime-el.lostAt)>0.5)el.lostAt=el.currentTime;
+  });
+  el.onerror=()=>{
+    clearTimeout(el.settled);
+    // A link that went, or a server that could not answer, is recoverable. So is any failure on a
+    // file this element has ALREADY played: Chromium reports a 503 on a resumed resource as
+    // "not supported" once it has no bytes in hand (measured), and that is the link, not the file.
+    // A file that has never played and is refused keeps its own words and is not retried.
+    const played=Boolean(el.played&&el.played.length);
+    if(el.error?.code===2||navigator.onLine===false||played||(el.recoveryTries||0)>0){
+      lostConnection(el,object,turn);return;
+    }
+    // A file this browser cannot play keeps its own words — unless the route itself is not
+    // answering, which is the link again.
+    void linkIsDown(object).then(down=>{
+      if(el.turn!==turn)return;
+      if(down)lostConnection(el,object,turn);else sayPlayback(playbackWords(el,object));
+    });
+  };
+  // Sound that lasts is the recovery: a failed try can play a moment from the bytes still in hand
+  // before it needs new ones (measured: 0.1 s), so the note goes and the tries restart only once
+  // it has played on for half a second. An error inside that keeps the note and the count.
+  el.addEventListener('playing',()=>{
+    tellPosition(el,true);
+    clearTimeout(el.settled);
+    el.settled=setTimeout(()=>{
+      if(el.error||el.paused)return;
+      el.lostAt=0;el.recoveryTries=0;sayPlayback('');
+    },500);
+  });
+  el.addEventListener('play',()=>playPressed(el,object,turn));
+  for(const event of ['loadedmetadata','durationchange','seeked','ratechange','pause'])
+    el.addEventListener(event,()=>tellPosition(el,event!=='durationchange'));
+  el.addEventListener('timeupdate',()=>tellPosition(el));
   let made=null;
   {
     el.controls=true;el.preload='metadata';el.setAttribute('playsinline','');
@@ -1263,9 +1409,14 @@ function described(object){
     art:cover?'/api/media/covers/500/'+cover:poster?'/api/media/art/w342/'+poster:null,size:cover?'500x500':'342x513'};
 }
 if(navigator.mediaSession){
+  // A locked screen can also move through the song, not only start and stop it (defect 4 of the
+  // review: the system's controls had no position and no seek at all).
   const media=navigator.mediaSession,each=[
-    ['play',()=>void playing()?.play().catch(()=>{})],['pause',()=>playing()?.pause()],
-    ['previoustrack',()=>step(-1)],['nexttrack',()=>step(1)]];
+    ['play',()=>void soundElement()?.play().catch(()=>{})],['pause',()=>soundElement()?.pause()],
+    ['previoustrack',()=>step(-1)],['nexttrack',()=>step(1)],
+    ['seekto',details=>{if(details&&Number.isFinite(details.seekTime))seekTo(soundElement(),details.seekTime,Boolean(details.fastSeek));}],
+    ['seekbackward',details=>seekBy(-((details&&details.seekOffset)||10))],
+    ['seekforward',details=>seekBy((details&&details.seekOffset)||10)]];
   for(const [action,handler] of each){try{media.setActionHandler(action,handler);}catch{/* not offered here */}}
 }
 function step(delta){
