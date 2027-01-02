@@ -782,7 +782,8 @@ async function connectTo(value,{chosen=false}={}){
  const origin=serverOrigin(value,{development});
  if(chosen){startHidden=false;resumeShow=null;resumeWorkspace=null;}
  if(!await wakeServer(origin))return {ok:false,cancelled:true};
- const row=(state.servers.rows||[]).find(item=>item.origin===origin);
+ const row=(state.servers.rows||[]).find(item=>item.origin===origin),own=(state.instances.rows||[]).find(item=>item.origin===origin);
+ if(own)void instancesClient().opened(own.id);
  // CHOOSING A SERVER IS A NEW ENTRY, NOT A WINDOW TO UNHIDE. A remembered PIN session used to
  // make this branch show the cached dashboard: measured 2026-11-12, the window had a valid
  // session and no PIN was asked. Forget it and reload through the server's gate.

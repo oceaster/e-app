@@ -167,6 +167,13 @@ test('rename sends one display name to one instance',async()=>{
  assert.equal(answer.displayName,'Cyan');
 });
 
+test('opening a server is noted on that server, and a refusal never stops it',async()=>{
+ const {instances,calls}=client([{body:{opened:true}},{status:404,body:{error:'instance_not_found'}}]);
+ assert.equal(await instances.opened('cy'),true);
+ assert.deepEqual([calls[0].url,calls[0].method,calls[0].body],[ORIGIN+'/v2/accounts/instances/cy','PATCH',{opened:true}]);
+ assert.equal(await instances.opened('gone'),false);
+});
+
 test('delete answers the deadline rather than claiming the instance is gone',async()=>{
  const {instances,calls}=client([{body:{instance:{...ROW,billing:{...ROW.billing,status:'canceling',cancelAtPeriodEnd:true}},
   deletion:{scheduledFor:'2026-12-01T00:00:00Z'}}}]);

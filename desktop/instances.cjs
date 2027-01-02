@@ -303,6 +303,12 @@ class Instances{
   return instance(document&&document.instance);
  }
 
+ /** This person has just opened it: the website's homepage shows the server opened last. Best effort. */
+ async opened(id){
+  try{await this.call(INSTANCES_PATH+'/'+encodeURIComponent(String(id)),{method:'PATCH',body:{opened:true},timeout:WRITE_TIMEOUT_MS});return true;}
+  catch{return false;}
+ }
+
  /** Change an owned instance's plan. Upgrade is prorated by the service; downgrade takes
   *  the lower price now. The service owns Stripe and the proration policy. */
  async changePlan(id,planKey){

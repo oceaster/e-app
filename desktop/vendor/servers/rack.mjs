@@ -190,7 +190,7 @@ export function createRack({el,button,request,setupBar,host={}}){
   }
   const answer=(value,read)=>value===undefined?'Loading…':value===null?'Could not be loaded':read(value);
   /** An address is one line, however long; the whole of it is in its title. */
-  function address(name){
+  function oneLine(name){
     if(!name)return null;
     const root=el('span',name,'address');root.title=name;
     return root;
@@ -203,7 +203,7 @@ export function createRack({el,button,request,setupBar,host={}}){
       ['Agents working',awake?String(row.active_turns??0):null],
       ['Last heard from',!awake&&row.runtime_at?new Date(row.runtime_at).toLocaleString(undefined,{dateStyle:'medium',timeStyle:'short'}):null],
       ['Owner',server.role==='owner'?null:server.ownerName],
-      ['Address',address(server.domain)],
+      ['Address',oneLine(server.domain)],
     ]);
   }
   function upkeep(one){
@@ -269,7 +269,10 @@ export function createRack({el,button,request,setupBar,host={}}){
 
   /** Both apps answer this link and ask before connecting. A page is never told whether an app took it, so when the
       person is still looking at this one a moment later, it says how to get the app. */
+  /** Opening one is remembered, so the homepage shows the server this person opened last. Nothing waits for it. */
+  const opened=server=>{Promise.resolve(request(path(server,'').slice(0,-1),undefined,{opened:true},'PATCH')).catch(()=>{});};
   function openApp(one){
+    opened(one.server);
     const link='e-server://connect?server='+encodeURIComponent(one.server.origin);
     let gone=false;const away=()=>{gone=true;};
     addEventListener('blur',away,{once:true});document.addEventListener('visibilitychange',away,{once:true});
@@ -287,7 +290,7 @@ export function createRack({el,button,request,setupBar,host={}}){
   /** Where this browser may open it. Through the internet it needs a pass, which the accounts service gives to somebody
       on the server; without one the address shows the page every address shows (Owen, 2027-01-01). */
   async function address(server,mine){
-    if(live.get(server.id)?.runtime?.browsers!=='internet')return server.tailnet||server.origin;
+    if(live.get(server.id)?.runtime?.browsers!=='internet'){opened(server);return server.tailnet||server.origin;}
     const {url}=await request(path(server,'browser','/v2/instances/'),mine,{});
     if(!String(url).startsWith(server.origin+'/'))throw Error();
     return url;
@@ -306,7 +309,7 @@ export function createRack({el,button,request,setupBar,host={}}){
     const {server,hint}=one,mine=signal,state=live.get(server.id),said=state?.runtime?.browsers==='tailnet'?TAILNET:'';
     if(state?.derived?.status==='serving'){
       hint.textContent=said;
-      if(state.runtime.browsers!=='internet'&&!here){window.open(server.tailnet||server.origin,'_blank','noopener');return;}
+      if(state.runtime.browsers!=='internet'&&!here){opened(server);window.open(server.tailnet||server.origin,'_blank','noopener');return;}
       // The tab is opened while the press still counts, and learns its address a moment later.
       const tab=here?null:window.open('','_blank');if(tab)tab.opener=null;
       try{const to=await address(server,mine);if(mine.aborted){tab?.close();return;}if(tab)tab.location.replace(to);else location.assign(to);}
