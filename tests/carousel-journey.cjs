@@ -22,9 +22,18 @@ app.whenReady().then(async()=>{
  const drag=async(by,{steps=8,wait=8,up=0}={})=>{const {x,y}=await where(),send=(type,dx)=>win.webContents.sendInputEvent({type,x:x+Math.round(dx),y,button:'left',clickCount:1,modifiers:['leftButtonDown']});
   send('mouseDown',0);for(let i=1;i<=steps;i++){send('mouseMove',by*i/steps);await pause(wait);}if(up)await pause(up);send('mouseUp',by);};
 
- // Three or fewer stand still in the middle.
- for(const count of [1,2,3]){await push(count);await pause(80);const now=await seen();assert.equal(now.length,count);assert.ok(Math.abs(now[0].dx+now.at(-1).dx)<=1,'centred');assert.ok(now.every(one=>one.o===1&&!one.inert));assert.ok(await run("document.getElementById('carousel-bar').hidden"));if(count===3)await shot('wide-3');}
- console.log('ok up to three servers are a still row in the middle');
+ // One or two stand still in the middle.
+ for(const count of [1,2]){await push(count);await pause(80);const now=await seen();assert.equal(now.length,count);assert.ok(Math.abs(now[0].dx+now.at(-1).dx)<=1,'centred');assert.ok(now.every(one=>one.o===1&&!one.inert));assert.ok(await run("document.getElementById('carousel-bar').hidden"));}
+ console.log('ok one or two servers are a still row in the middle');
+ // THREE ARE SHOWN AS ON THE WEBSITE AT EVERY WIDTH (Owen, 2027-01-02): one in the middle, the others faint beside it.
+ for(const width of [1500,942]){
+  await size(width,900);await push(3);await rest('Home');const now=(await seen()).filter(one=>one.o>.01);
+  assert.equal(now.length,3);assert.deepEqual(now.map(one=>one.inert),[true,false,true]);assert.ok(Math.abs(now[1].dx)<=1&&now[0].o<=.5&&now[2].o<=.5);await shot('three-'+width);
+  await run("document.querySelector('#carousel-bar button:last-child').click()");await pause(900);assert.notEqual(await centre(),'Home');
+  await run("document.querySelector('#carousel-bar button').click()");await pause(900);assert.equal(await centre(),'Home');
+ }
+ await size(1600,900);
+ console.log('ok three go round one at a time, in a wide window too');
 
  // Four: the fourth is faint on both sides. Five and more: one each side, and the list goes round.
  await push(4);await rest('Home');let now=await seen();assert.equal(now.length,5);assert.equal(now[0].name,now[4].name);assert.ok(now[0].o<.5&&now[0].inert&&now[4].inert);await shot('wide-4');

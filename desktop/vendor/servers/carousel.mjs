@@ -1,6 +1,7 @@
 // YOUR SERVERS AS CARDS TO SWIPE THROUGH (Owen, 2026-12-31): the apps' own; the website keeps its grid.
-// A phone has one card with its neighbours showing at the edges. A wide window has a row of three, and
-// from the fourth server on the next one each way fades into the background. The list goes round.
+// A phone has one card with its neighbours showing at the edges, and three servers are shown that way at every width:
+// one in the middle, the others faint beside it (Owen, 2027-01-02). From the fourth server on a wide window has a row of
+// three, and the next one each way fades into the background. The list goes round.
 // Every card sits in the same grid cell and is only moved, so the row is as high as its highest card, or with
 // `fill`, as in the apps, as high as the window leaves room for (Owen, 2027-01-01).
 const CARD=300,GAP=20;
@@ -21,7 +22,7 @@ export function createCarousel({list,bar,said,fill=false}){
   list.style.width=room+'px';list.style.marginInlineStart=left-column.left+'px';
   // Taken back at the end as well, or the column would grow to hold it.
   list.style.marginInlineEnd=column.right-left-room+'px';
-  const was=wide;wide=room>=3*CARD+2*GAP;
+  const was=wide;wide=room>=3*CARD+2*GAP&&cards.length!==3;
   const card=wide?CARD:Math.min(340,Math.round(room*.8));
   step=card+(wide?GAP:12);list.style.setProperty('--card',card+'px');list.dataset.wide=String(wide);
   if(fill)list.style.setProperty('--high',Math.max(0,Math.floor(height(page)))+'px');
@@ -37,11 +38,11 @@ export function createCarousel({list,bar,said,fill=false}){
   for(let node=list.parentElement;node;node=node.parentElement){left-=px(node,'paddingBottom');if(node===page)break;left-=px(node,'marginBottom','borderBottomWidth');}
   return left;
  }
- /** Two on a phone, or four in a row of five places: each is needed on both sides at once. The second one
+ /** Two or three about the middle one, or four in a row of five places: each is needed on both sides at once. The second one
   *  is for the eye alone. */
  function pair(){
   for(const twin of twins)twin.remove();
-  twins=cards.length!==(wide?4:2)?[]:cards.map(card=>{
+  twins=!(wide?[4]:[2,3]).includes(cards.length)?[]:cards.map(card=>{
    const twin=card.cloneNode(true);twin.classList.add('twin');twin.setAttribute('aria-hidden','true');
    for(const one of [twin,...twin.querySelectorAll('*')])for(const name of ['id','data-instance','data-origin','aria-current'])one.removeAttribute(name);
    return twin;
