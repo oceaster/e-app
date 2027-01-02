@@ -17,16 +17,21 @@ const wanted=new Map();let pressed='',drawing=0;
 document.addEventListener('click',event=>{pressed=event.target.closest?.('[data-key],[data-lead]')?.dataset?.key||event.target.closest?.('[data-lead]')?.dataset.lead||'';},true);
 function mark(){
  drawing=0;
+ // Every picture is measured before any is changed. In turn, each measure laid the whole page out again: seconds, on a phone.
+ const due=[];
  for(const card of document.querySelectorAll('[data-key],[data-lead]')){
   const art=card.querySelector('.media-art');if(!art)continue;
   const key=card.dataset.key||card.dataset.lead,busy=wanted.has(key),off=library.awayOf(key),held=art.querySelector(':scope>.away');
   const now=busy?'busy':off?off.kind:'';
   if((card.dataset.away||'')===now&&(!off||held?.lastChild.textContent===off.words))continue;
+  due.push({card,art,off,held,now,small:art.offsetWidth<90});
+ }
+ for(const {card,art,off,held,now,small} of due){
   held?.remove();
-  if(!now||busy&&!off){delete card.dataset.away;continue;}
+  if(!off){delete card.dataset.away;continue;}
   card.dataset.away=now;
   const chip=document.createElement('i'),icon=document.createElementNS('http://www.w3.org/2000/svg','svg'),words=document.createElement('b');
-  chip.className=art.offsetWidth<90?'away small':'away';if(!off.busy)chip.title=off.words;icon.setAttribute('viewBox','0 0 16 16');words.textContent=off.words;
+  chip.className=small?'away small':'away';if(!off.busy)chip.title=off.words;icon.setAttribute('viewBox','0 0 16 16');words.textContent=off.words;
   if(!off.busy)icon.innerHTML=ICONS[off.kind]||ICONS.other;else icon.setAttribute('class','turns');
   if(off.busy)icon.innerHTML='<circle cx="8" cy="8" r="5.500"/>';
   chip.append(icon,words);art.append(chip);
