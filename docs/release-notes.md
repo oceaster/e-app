@@ -1,3 +1,7 @@
-- On the same Tailscale network as an e-server, the app uses its address there, by itself.
-- Choose who may connect to a new e-server besides the apps, before paying.
-- Plan prices are shown in whole dollars.
+- What you play goes on when you open an e-server, and what you play on an e-server goes on when you go back to your list.
+- The Music player is a bar along the bottom of the page, the full width of it.
+- Media > Downloads shows what is on its way on all your e-servers and on this computer.
+- This computer can fetch a link or a video itself, then keep it or add it to an e-server.
+- Three servers are shown one in the middle with the others beside it, as on the website.
+- A right-click in a text box shows Cut, Copy and Paste.
+- Messages says when no conversations are kept on this computer yet.
