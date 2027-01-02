@@ -14,7 +14,7 @@ const PIXEL=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
 /** @param options {id, name, pin, free, files:[path], titles, chats} */
 async function eServer({id,name,pin='',free=false,files=[],titles={},shows={},tracks={},people=[],group=[],seconds=2}){
  const key=file=>`instances/${id}/media/${file}`,sessions=new Map(),log=[];
- const known={asleep:false,sent:[],expiry:'3m',watching:[],tastes:[]};
+ const known={asleep:false,sent:[],expiry:'3m',watching:[],tastes:[],downloads:[],others:[],uploads:[],orders:[]};
  let next=1000;
  const messages={'server-chat':group,...Object.fromEntries(people.map(one=>[`dm:1:${one.account_id}`,one.messages]))};
  const row=(thread,kind,title,more={})=>({id:thread,kind,title,last:messages[thread].at(-1)||null,...more});
@@ -70,6 +70,25 @@ async function eServer({id,name,pin='',free=false,files=[],titles={},shows={},tr
    messages[url.searchParams.get('thread')].push(message);known.sent.push({file:message.file.name,size:raw.length});return json({message});}
   if(/^\/v1\/browser\/messages\/file\/\d+$/.test(where)){response.writeHead(messages[url.searchParams.get('thread')]?200:404,{'Content-Type':'image/png'});return response.end(PIXEL);}
   if(/^\/v1\/browser\/messages\/(read|react|delete)$/.test(where)){known.sent.push({[where.split('/').pop()]:body});return json({ok:true,deleted:true,reactions:[]});}
+  // What is on its way, as api/media_download_routes.py and api/media_device_routes.py answer it.
+  const now=Date.now()/1000,order=/^\/api\/media\/(downloads|uploads)\/([\w-]+)(?:\/([\w-]+))?$/.exec(where);
+  if(where==='/api/media/downloads'){
+   if(request.method==='GET')return json({ok:true,downloads:known.downloads});
+   const job={id:'j'+(++next),kind:'http',source:body.url,label:'From the server',library:'movies',state:'running',phase:'Downloading.',progress:20,bytes:2e6,total:1e7,files:[],items:[],mine:true,manage:true,created:now,updated:now};
+   known.downloads.unshift(job);return json({ok:true,download:job},202);
+  }
+  if(where==='/api/media/uploads'){
+   if(request.method==='GET')return json({ok:true,uploads:known.uploads.filter(one=>!one.key),done:known.uploads.filter(one=>one.key),others:known.others});
+   const one={id:'u'+(++next),path:body.path,size:body.size,partSize:100000,partCount:Math.ceil(body.size/100000),parts:[],created:now,updated:now,key:null,held:'',quiet:0};
+   known.uploads.push(one);return json({ok:true,...one});
+  }
+  if(order&&order[1]==='uploads'&&request.method==='PUT'){const one=known.uploads.find(up=>up.id===order[2]),number=Number(url.searchParams.get('partNumber'));one.parts.push(number);(one.bytes||={})[number]=raw;return json({ok:true,partNumber:number});}
+  if(order&&order[3]==='complete'){const one=known.uploads.find(up=>up.id===order[2]);one.key=key(one.path);files.push(one.path);return json({ok:true,key:one.key});}
+  if(order&&where!=='/api/media/downloads/settings'){
+   known.orders.push(request.method+' '+order.slice(1).filter(Boolean).join(' '));
+   for(const one of [...known.downloads,...known.others])if(one.id===order[2]&&order[3]){if('held' in one)one.held=order[3]==='pause'?'Tester':'';else one.state={pause:'paused',resume:'running',cancel:'cancelled'}[order[3]];}
+   return json({ok:true});
+  }
   if(where.startsWith('/api/media/'))return json({ok:true});
   response.writeHead(200,{'Content-Type':'text/html'});response.end(`<!doctype html><title>${name}</title><h1>${name}</h1>`);
  });

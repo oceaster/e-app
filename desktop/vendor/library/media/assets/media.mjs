@@ -92,7 +92,7 @@ async function readTracks(){
 const title=o=>libraryOf(o)==='music'?musicName(o):films.label(o)||name(o).replace(/\.[^.]+$/,'').replaceAll('_',' ');
 const app=document.querySelector('.media-app');
 // Earlier addresses for this page still open it.
-const panelAt=target=>['downloads','download','torrents'].includes(target)?'downloads':['uploads','upload'].includes(target)?'uploads':null;
+const panelAt=target=>['downloads','download','torrents','uploads','upload'].includes(target)?'downloads':null;
 let indexedObjects,musicMatches;
 function trackMatches(name,key){
   if(indexedObjects!==state.objects){
@@ -111,9 +111,10 @@ function trackMatches(name,key){
 const downloads=createDownloads({api,bytes,node,away,fragment,artwork,stream,link:panelLinks[0],
   possibleTrackDuplicate:trackMatches,
   saved(){state.stale=true;void usage();}});
-const uploads=createUploads({api,bytes,node,away,fragment,artwork,link:panelLinks[1],shelf:o=>libraryOf(o),
+const uploads=createUploads({fail:downloads.fail,changed:()=>downloads.render(),api,bytes,node,away,fragment,artwork,shelf:o=>libraryOf(o),
   kind:file=>audio.test(file)?'music':images.test(file)?'photos':videos.test(file)?'movies':null,
   saved(fresh=true){if(fresh)state.stale=true;void usage();if(fresh&&!state.panel)void freshen();if(fresh)void films.refresh();}});
+downloads.join(uploads);
 const films=createTitles({api,node,away,fragment,play:(object,queue)=>playFrom(object,queue),
   async remove(objects,progress){
     try{
@@ -160,7 +161,7 @@ function closeFilm(){
   state.film=null;delete app.dataset.film;films.hide();
   if(!state.panel)history.replaceState(null,'',fragment(state.library));
 }
-const panels={downloads,uploads};
+const panels={downloads};
 function selectPanel(name){
   closeFilm();leavePlayer();
   state.panel=name;app.dataset.section=name;
@@ -1646,7 +1647,7 @@ window.addEventListener('message',event=>{
   if(event.origin!==location.origin||!event.source)return;
   if(data?.type==='media:uploads-offer')event.source.postMessage({type:'media:uploads-ready',id:data.id},location.origin);
   else if(data?.type==='media:uploads'&&Array.isArray(data.files)){
-    panelLinks.find(link=>link.dataset.panel==='uploads').click();
+    panelLinks.find(link=>link.dataset.panel==='downloads').click();
     uploads.add(data.files.filter(file=>file instanceof File),null,true);
   }
 });
@@ -1755,7 +1756,7 @@ async function eraseFile(object){
 }
 $('media-input').onchange=event=>{
   const files=[...event.target.files],library=state.library;event.target.value='';if(!files.length)return;
-  selectPanel('uploads');history.replaceState(null,'','#uploads');uploads.add(files,library);
+  selectPanel('downloads');history.replaceState(null,'','#downloads');uploads.add(files,library);
 };
 document.addEventListener('fullscreenchange',()=>{
   if(!document.fullscreenElement&&app.classList.contains('expanded')){

@@ -53,6 +53,7 @@ const VERSION=require('../package.json').version,RUNTIME=process.versions.electr
 app.setVersion(VERSION);
 // The app's own Media and Messages have an origin of their own (desktop/library.cjs).
 const {Library,SCHEME:LIBRARY_SCHEME,ORIGIN:LIBRARY_ORIGIN}=require('./library.cjs');
+const {Downloads}=require('./downloads.cjs');
 protocol.registerSchemesAsPrivileged([{scheme:LIBRARY_SCHEME,privileges:{standard:true,secure:true,supportFetchAPI:true,stream:true}}]);
 app.userAgentFallback=app.userAgentFallback.replace(/\be-app\/[0-9][^ ]*/,'e-app/'+VERSION);
 // THE GPU PROCESS CANNOT READ THE HOST'S DRI DRIVERS INSIDE CHROMIUM'S GPU SANDBOX on this
@@ -293,6 +294,10 @@ function startLibrary(){
  library=new Library({home:HOME,account:()=>company.key(),rows:libraryRows,whole:()=>['ready','empty'].includes(state.instances.state),sessionFor:serverSession,token:companyToken,wake:wakeServer,
   bind:(origin,ses)=>bridge.bindSession({origin,token:companyToken(),next:'/',send:(url,init)=>ses.fetch(url,init)}),
   seal:persistent()?{seal:value=>safeStorage.encryptString(value),open:data=>safeStorage.decryptString(data)}:null});
+ // Links are fetched with nobody's cookies: not a server's, and not this account's.
+ library.downloads=new Downloads({home:HOME,account:()=>company.key(),library,folder:()=>app.getPath('downloads'),fetch:(url,init)=>session.fromPartition('downloads').fetch(url,{credentials:'omit',cache:'no-store',...init})});
+ // What was begun before the app last closed carries on, whatever page is open.
+ setInterval(()=>{if(company?.authorized())void library.downloads.load().catch(()=>{});},20000).unref();
  const own=session.fromPartition('setup');
  own.protocol.handle(LIBRARY_SCHEME,request=>library.handle(request));
  // A voice message is the only thing its pages may be allowed to record.
@@ -1603,7 +1608,7 @@ async function microsoft(){
 async function cancelSignIn(){auth?.abort();externalAuth=false;await ask('/desktop/auth/cancel',{method:'POST',body:{}}).catch(()=>{});await ask('/profiles/providers/cancel',{method:'POST',body:{}}).catch(()=>{});if(win)win.loadURL(config.server+'/account');}
 function probe(){return new Promise((resolve,reject)=>{const request=https.get(installer,{timeout:15000},response=>{response.resume();const prefix='https://github.com/oceaster/e-app/releases/tag/client-v';if(response.statusCode!==302||!response.headers.location?.startsWith(prefix))return reject(Error('Update service did not return a release.'));const version=response.headers.location.slice(prefix.length);try{updater.version(version);resolve(version);}catch(error){reject(error);}});request.on('error',reject);request.on('timeout',()=>request.destroy(Error('Update check timed out.')));});}
 async function mayRestart(){
- if(!win||dexter?.answering()||setup?.isVisible()||win.isFocused()||win.webContents.isCurrentlyAudible()||captureGranted||Date.now()-activity<60000||auth||externalAuth||company?.busy||downloads||requests.size)return false;
+ if(!win||dexter?.answering()||setup?.isVisible()||win.isFocused()||win.webContents.isCurrentlyAudible()||captureGranted||Date.now()-activity<60000||auth||externalAuth||company?.busy||downloads||library?.downloads?.busy()||requests.size)return false;
  try{return await win.webContents.executeJavaScript("(()=>{const e=new Event('beforeunload',{cancelable:true});window.dispatchEvent(e);return !e.defaultPrevented;})()");}catch{return false;}
 }
 async function applyStaged(manual=false,forced=false){
@@ -2152,7 +2157,7 @@ ipcMain.handle('client:back-to-servers',async event=>{
  boot('first-window-requested');
  schedule();wakes();
 }
-app.on('before-quit',()=>{quitting=true;clearTimeout(pollTimer);instancePoller.stop();auth?.abort();company?.cancel();
+app.on('before-quit',()=>{quitting=true;library?.downloads?.stop();clearTimeout(pollTimer);instancePoller.stop();auth?.abort();company?.cancel();
  // the camera window is `show:false` and would otherwise keep the app's window count above zero
  try{if(captureWindow&&!captureWindow.isDestroyed())captureWindow.destroy();}catch{}
  captureWindow=null;captureReady=null;stopFeed('the app is quitting');});

@@ -67,7 +67,7 @@ async function askPin({name,timed,take}){
  return ended;
 }
 
-const library=createLibrary({call,askPin,notice});
+const library=createLibrary({call,askPin,notice,here:/Android/.test(navigator.userAgent)?'this phone':'this computer'});
 // Said for as long as it is so. Awake, its address follows by a moment; then ensure() has the last word.
 let wakingNow='';
 function wakes(server){
@@ -118,7 +118,9 @@ document.addEventListener('keydown',event=>{if(event.key==='Escape'&&sourcesOpen
 window.addEventListener('blur',()=>openSources(false));
 let loaded=false,current=null;
 /** Whether there is something to show on this page. A computer without a keyring keeps no conversations. */
-function some(page){return library.docs().some(doc=>page!=='messages'||doc.messages);}
+function some(page){return library.docs().some(doc=>page!=='messages'||doc.messages)||page==='media'&&fetching&&library.servers().length>0;}
+/** Downloads was asked for: that page is there before anything is kept. */
+let fetching=false;
 library.on(what=>{paintServers();if(what==='content')place();});
 library.ready=library.start().catch(()=>notice('Your e-servers could not be read. Try again in a moment.')).finally(()=>{loaded=true;paintServers();place();});
 setInterval(()=>{paintServers();if(current&&document.visibilityState==='visible')void library.look();},60000);
@@ -127,8 +129,8 @@ setInterval(()=>{paintServers();if(current&&document.visibilityState==='visible'
 function place(){
  for(const page of ['media','messages']){
   const frame=$(page),here=current===page&&some(page);
-  if(here&&!frame.src)frame.src=page==='media'?'/media.html?shell=1&route=media&nav=library&tok=library#movies':'/library/messages.html';
-  if(page==='media')$('libraries').hidden=!here;
+  if(here&&!frame.src)frame.src=page==='media'?'/media.html?shell=1&route=media&nav=library&tok=library#'+(fetching?'downloads':'movies'):'/library/messages.html';
+  if(page==='media')$('libraries').hidden=current!==page||!library.servers().length;
   if(frame.hidden===here){frame.hidden=!here;if(here)frame.contentDocument?.dispatchEvent(new Event('easter:shown'));}
  }
 }
@@ -149,8 +151,10 @@ matchMedia('(prefers-color-scheme: light)').addEventListener('change',()=>paintT
 paintTheme(preferred());
 
 // Its two libraries are chosen up here; the page says which it is showing.
-window.showing=library=>{for(const button of $('libraries').children)if(button.dataset.library===library)button.setAttribute('aria-current','page');else button.removeAttribute('aria-current');};
-$('libraries').addEventListener('click',event=>{const button=event.target.closest('button');if(button)$('media').contentDocument?.querySelector('#media-libraries [data-library='+button.dataset.library+']')?.click();});
+window.showing=(library,count='')=>{for(const button of $('libraries').children){if(button.dataset.library==='downloads')button.dataset.count=count;if(button.dataset.library===library)button.setAttribute('aria-current','page');else button.removeAttribute('aria-current');}};
+$('libraries').addEventListener('click',event=>{const button=event.target.closest('button');if(!button)return;
+ fetching=button.dataset.library==='downloads';place();paintServers();if(!library.docs().length)window.showing(button.dataset.library);
+ $('media').contentDocument?.querySelector(button.dataset.library==='downloads'?'[data-panel=downloads]':'#media-libraries [data-library='+button.dataset.library+']')?.click();});
 
 // ── what plays: told to the app, whose island has it on every page (desktop/island.mjs) ──
 const say=message=>parent.postMessage(message,'*');

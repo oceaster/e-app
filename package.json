@@ -25,6 +25,7 @@
     "test:asleep": "electron --no-sandbox tests/asleep-journey.cjs",
     "test:switch": "electron --no-sandbox tests/switch-journey.cjs",
     "test:library": "electron --no-sandbox tests/library-journey.cjs",
+    "test:downloads": "electron --no-sandbox tests/downloads-journey.cjs",
     "test:payment": "electron --no-sandbox tests/payment-journey.cjs",
     "test:account-ui": "electron --no-sandbox tests/shell-bar-journey.cjs"
   },

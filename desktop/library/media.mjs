@@ -101,10 +101,51 @@ const save=document.getElementById('media-download');
 save.setAttribute('aria-disabled','true');save.title='Open the e-server it is on to download it.';
 save.addEventListener('click',event=>event.preventDefault());
 if(navigator.clipboard){const write=navigator.clipboard.writeText.bind(navigator.clipboard);navigator.clipboard.writeText=text=>write(library.linked(text));}
+// DOWNLOADS & UPLOADS of every server, and of this device (Owen, 2027-01-02). The page is e-server's. What it
+// lacks is which device fetches a link, and where the file goes: both are chosen under its box.
+const form=document.getElementById('downloads-form'),remembered=JSON.parse(localStorage.getItem('library.downloads')||'{}');
+const ways=document.createElement('div');ways.className='library-ways';
+ways.innerHTML='<label>Download on <select id="library-with"></select></label><label>Then add to <select id="library-to"></select></label>';
+form.after(ways);
+document.querySelector('#downloads .downloads-head p').textContent='Everything on its way to your servers, and to '+library.here+'.';
+const withOf=ways.querySelector('#library-with'),toOf=ways.querySelector('#library-to'),option=(value,text)=>new Option(text,value);
+const capital=text=>text[0].toUpperCase()+text.slice(1);
+function paintWays(){
+ const servers=library.servers(),shape=JSON.stringify([servers.map(one=>[one.server,one.name]),library.canDownload]);
+ if(ways.dataset.shape===shape)return;ways.dataset.shape=shape;
+ withOf.replaceChildren(option('here',capital(library.here)),option('server','The server'));withOf.options[0].disabled=!library.canDownload;
+ toOf.replaceChildren(...servers.map(one=>option(one.server,one.name)),option('','Nowhere, keep it on '+library.here));
+ withOf.value=remembered.with==='server'||!library.canDownload?'server':'here';
+ toOf.value=servers.some(one=>one.server===remembered.to)||remembered.to===''?remembered.to:servers[0]?.server??'';
+ chooseWays();
+}
+function chooseWays(){
+ // Only this device can keep a file to itself.
+ toOf.options[toOf.options.length-1].disabled=withOf.value==='server';
+ if(withOf.value==='server'&&!toOf.value&&toOf.options.length>1)toOf.selectedIndex=0;
+ library.way={here:withOf.value==='here',to:toOf.value};
+}
+ways.onchange=()=>{chooseWays();Object.assign(remembered,{with:withOf.value,to:toOf.value});localStorage.setItem('library.downloads',JSON.stringify(remembered));};
+await library.ready;paintWays();library.on(paintWays);
+const settings=document.getElementById('downloads-settings');settings.disabled=true;settings.title='Each server has its own. Open the server to change them.';
+// Parts of a file go the same way as everything else the page asks, which is by fetch.
+window.XMLHttpRequest=class{
+ upload={};status=0;responseText='';type='';
+ open(method,url){this.method=method;this.url=url;}
+ setRequestHeader(name,value){this.type=value;}
+ abort(){this.gone=true;this.onabort?.();}
+ async send(body){
+  try{
+   const answer=await fetch(this.url,{method:this.method,body,headers:{'content-type':this.type}}),text=await answer.text();
+   if(this.gone)return;this.status=answer.status;this.responseText=text;this.upload.onprogress?.({loaded:body.size});this.onload?.();
+  }catch{if(!this.gone)this.onerror?.();}
+ }
+};
 await import('/media/assets/media.mjs');
 new MutationObserver(remark).observe(document.querySelector('.media-app'),{subtree:true,childList:true});remark();
-const shown=()=>parent.showing(document.querySelector('#media-libraries [data-library][aria-current]')?.dataset.library||new URLSearchParams(location.hash.slice(1)).get('library')||location.hash.slice(1));
-new MutationObserver(shown).observe(document.getElementById('media-libraries'),{subtree:true,attributes:true,attributeFilter:['aria-current']});shown();
+const list=document.querySelector('[data-panel=downloads]');
+const shown=()=>parent.showing(list.hasAttribute('aria-current')?'downloads':document.querySelector('#media-libraries [data-library][aria-current]')?.dataset.library||new URLSearchParams(location.hash.slice(1)).get('library')||location.hash.slice(1),list.dataset.count||'');
+new MutationObserver(shown).observe(document.getElementById('media-libraries'),{subtree:true,attributes:true,attributeFilter:['aria-current']});new MutationObserver(shown).observe(list,{attributes:true,attributeFilter:['aria-current','data-count']});shown();
 library.on(what=>{if(what==='content')document.dispatchEvent(new Event('easter:library'));});
 // A narrow page of e-server's opens on its list of libraries, which here is above it.
 const app=document.querySelector('.media-app'),inside=()=>{if(app.dataset.workspaceView==='list')app.dataset.workspaceView='detail';};

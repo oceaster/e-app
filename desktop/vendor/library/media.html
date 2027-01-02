@@ -1,4 +1,4 @@
-<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0"><meta name="theme-color" content="#0d1117"><title>Media — e-server</title><link rel="stylesheet" href="/static/system.css?v=14"><link rel="stylesheet" href="/dialog/assets/dialog.css"><link rel="stylesheet" href="/theme/assets/theme.css"><style>
+<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0"><title>Media — Easter Company</title><meta name="application-name" content="Easter Company"><meta name="apple-mobile-web-app-title" content="Easter Company"><meta name="description" content="Easter Company, a private server by Easter Company"><meta name="theme-color" content="#0d1117"><link rel="stylesheet" href="/static/system.css?v=14"><link rel="stylesheet" href="/dialog/assets/dialog.css"><link rel="stylesheet" href="/theme/assets/theme.css"><style>
 /* ONE MODAL BACKDROP FOR THE WHOLE HOUSEHOLD. These two properties are the only place a scrim
    colour or a blur radius is written; every ::backdrop rule in this file and in
    api/page_utils.py's menus reads them. Before this, three treatments were in the wild -
@@ -170,7 +170,7 @@ body>.content:has(>[data-workspace-nav]:not([data-workspace-nav="storage"])){
     <div class="workspace-drawer-head">
       <button type="button" class="workspace-panel" data-workspace-list-toggle data-workspace-list-label="Media libraries" aria-controls="media-libraries" aria-expanded="true" aria-label="Collapse Media libraries" title="Collapse Media libraries"><svg viewBox="0 0 16 16" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.2" aria-hidden="true"><rect x="1.6" y="2.6" width="12.8" height="10.8" rx="2"/><path d="M5.6 2.6v10.8"/></svg></button>
     </div>
-    <a href="#music" data-library="music" data-accept="audio/*">Music</a><a href="#movies" data-library="movies" data-accept="video/*">TV &amp; Movies</a><a href="#photos" data-library="photos" data-accept="image/*,video/*">Images &amp; Videos</a><a href="#downloads" data-panel="downloads">Downloads</a><a href="#uploads" data-panel="uploads">Uploads</a>
+    <a href="#music" data-library="music" data-accept="audio/*">Music</a><a href="#movies" data-library="movies" data-accept="video/*">TV &amp; Movies</a><a href="#photos" data-library="photos" data-accept="image/*,video/*">Images &amp; Videos</a><a href="#downloads" data-panel="downloads">Downloads &amp; Uploads</a>
     <p>Shared with this instance’s members.</p>
     <p id="media-usage"></p>
   </nav>
@@ -207,41 +207,49 @@ body>.content:has(>[data-workspace-nav]:not([data-workspace-nav="storage"])){
           <li>A film playing on another of your devices can be taken here, from the same moment, with the button beside Search.</li></ul></div></div>
     </header>
     <section id="downloads" hidden aria-labelledby="downloads-title">
-      <h2 id="downloads-title">Downloads</h2>
-      <p class="downloads-intro">Add a link or torrent file. Finished files appear in the shared Media libraries.</p>
+      <header class="downloads-head"><div><h2 id="downloads-title">Downloads &amp; Uploads</h2>
+        <p class="downloads-intro">Everything on its way into this server’s Media, whoever added it.</p></div>
+        <button id="downloads-settings" type="button" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg>Settings</button></header>
       <form id="downloads-form" novalidate>
         <input id="downloads-link" name="link" type="text" inputmode="url" aria-label="Link to download" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Paste a video, song or torrent link">
-        <button id="downloads-file" type="button">Torrent file</button>
         <button id="downloads-start" type="submit">Download</button>
-        <input id="downloads-files" type="file" accept=".torrent" multiple hidden>
+        <button id="downloads-file" type="button">Add files</button>
+        <input id="downloads-files" type="file" multiple hidden aria-label="Files to add">
       </form>
+      <p class="downloads-hint">Or drop anything here: a link, a torrent file, or your own music, films and pictures.</p>
       <p id="downloads-error" role="alert" hidden></p>
+      <fieldset id="downloads-show" hidden aria-label="Show">
+        <label><input type="radio" name="show" value="all" checked><span>Everything</span></label>
+        <label><input type="radio" name="show" value="mine"><span>Mine</span></label>
+        <label><input type="radio" name="show" value="down"><span>Downloads</span></label>
+        <label><input type="radio" name="show" value="up"><span>Uploads</span></label></fieldset>
       <div id="downloads-empty" hidden>
-        <h3>No downloads yet</h3>
-        <p>Paste a link above or drop a torrent file on this page.</p>
+        <h3>Nothing here yet</h3>
+        <p>Downloads go straight to this server, so you can close this page while it works. Uploads come from this device: you can pause one, and if it is interrupted it carries on where it stopped.</p>
       </div>
       <section id="downloads-now" hidden aria-labelledby="downloads-now-title"><h3 id="downloads-now-title">In progress</h3><ul></ul></section>
+      <section id="downloads-held" hidden aria-labelledby="downloads-held-title"><h3 id="downloads-held-title">Paused</h3><ul></ul></section>
       <section id="downloads-next" hidden aria-labelledby="downloads-next-title"><h3 id="downloads-next-title">Waiting</h3><ul></ul></section>
       <section id="downloads-past" hidden aria-labelledby="downloads-past-title">
         <header><h3 id="downloads-past-title">Recent</h3><button id="downloads-clear" type="button">Clear list</button></header><ul></ul></section>
-      <p id="downloads-drop" aria-hidden="true">Drop to download</p>
-    </section>
-    <section id="uploads" hidden aria-labelledby="uploads-title">
-      <h2 id="uploads-title">Uploads</h2>
-      <div id="uploads-form"><p>Music, films, shows, pictures and videos. Each goes to the right library for everyone on this server.</p>
-        <button id="uploads-choose" type="button" disabled>Choose files</button>
-        <input id="uploads-files" type="file" multiple hidden aria-label="Files to upload"></div>
-      <p id="uploads-error" role="alert" hidden></p>
-      <div id="uploads-empty" hidden>
-        <h3>Nothing uploaded yet</h3>
-        <p>Choose files, or drop them anywhere on this page. You can pause an upload, and one that is interrupted carries on where it stopped.</p>
-      </div>
-      <section id="uploads-now" hidden aria-label="Uploading now"><ul></ul></section>
-      <section id="uploads-held" hidden aria-labelledby="uploads-held-title"><h3 id="uploads-held-title">Stopped</h3><ul></ul></section>
-      <section id="uploads-next" hidden aria-labelledby="uploads-next-title"><h3 id="uploads-next-title">Waiting</h3><ul></ul></section>
-      <section id="uploads-past" hidden aria-labelledby="uploads-past-title">
-        <header><h3 id="uploads-past-title">Recent</h3><button id="uploads-clear" type="button">Clear list</button></header><ul></ul></section>
-      <p id="uploads-drop" aria-hidden="true">Drop to upload</p>
+      <p id="downloads-drop" aria-hidden="true">Drop to add</p>
+      <dialog id="downloads-dialog" class="dialog" aria-labelledby="downloads-dialog-title">
+        <form id="downloads-options" novalidate><h2 id="downloads-dialog-title">Download settings</h2>
+          <p id="downloads-readonly" hidden>Only the server’s owner and admins can change these.</p>
+          <fieldset id="downloads-fields" aria-labelledby="downloads-dialog-title">
+            <label><span>Downloads at once</span><input name="at_once" inputmode="numeric" autocomplete="off"></label>
+            <label><span>Speed limit for each download<small>0 is no limit</small></span><span class="unit"><input name="download_speed" inputmode="decimal" autocomplete="off"> MB/s</span></label>
+            <label class="switch"><span>Share torrents back<small>After a torrent finishes, this server gives the same files to others who want them. That uses its internet connection and disk space.</small></span><input name="share" type="checkbox" role="switch"></label>
+            <div id="downloads-sharing">
+              <label><span>Stop after giving back<small>1 is as much as was downloaded</small></span><span class="unit"><input name="share_ratio" inputmode="decimal" autocomplete="off"> times</span></label>
+              <label><span>Or after</span><span class="unit"><input name="share_hours" inputmode="numeric" autocomplete="off"> hours</span></label>
+              <label><span>Sharing speed limit</span><span class="unit"><input name="share_speed" inputmode="decimal" autocomplete="off"> MB/s</span></label>
+              <label><span>Most to share in a month<small id="downloads-shared"></small></span><span class="unit"><input name="share_monthly_gb" inputmode="numeric" autocomplete="off"> GB</span></label>
+            </div></fieldset>
+          <p id="downloads-message" role="alert"></p>
+          <div class="dialog-actions"><button id="downloads-cancel" type="button">Close</button><button id="downloads-save" type="submit">Save</button></div>
+        </form>
+      </dialog>
     </section>
     <input id="media-input" type="file" multiple hidden>
     <p id="media-status" role="status" aria-live="polite"></p>

@@ -1,6 +1,6 @@
 // THE APP'S OWN MEDIA AND MESSAGES (desktop/library): their page in a frame of its own origin, and the
 // one way it reaches the app. It names an action and a server; the app around this window does the rest.
-const ACTIONS=['servers','open','ask','gather','link'];
+const ACTIONS=['servers','open','ask','gather','link','downloads'];
 export function createLibraryFrame({root,bridge,island}){
  let asking=false,frame=null,ready=false,shown=null,theme='',waking='',servers='';
  const origin=new URL(bridge.libraryPage||'https://none.invalid').origin;

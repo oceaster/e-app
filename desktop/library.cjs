@@ -10,7 +10,7 @@ const fs=require('node:fs/promises'),path=require('node:path'),crypto=require('n
 const {HEADER,CLIENT}=require('./security.cjs');
 const {REQUEST_HEADER}=require('./bridge.cjs');
 const SCHEME='easter-library',ORIGIN=SCHEME+'://app';
-const TIMEOUT=20000,SEND_TIMEOUT=120000;
+const TIMEOUT=20000,SEND_TIMEOUT=120000,PART_TIMEOUT=30*60000;
 //: What is played or shown straight from a server. Images & Videos are never among them.
 const PLAYED=/^\/(?:api\/media\/(?:download-stream|subtitles\/\d+)|v1\/browser\/messages\/(?:file|voice)\/\d+)$/;
 const PICTURE=/^\/(?:api\/media\/(?:art|covers)\/[A-Za-z0-9]+\/[A-Za-z0-9._-]+|profiles\/avatar\/[\w-]+)$/;
@@ -31,6 +31,7 @@ class Library{
   this.slots=[];this.held=new Map();this.mine=new Set();this.opening=null;this.visits=null;this.fetching=null;
  }
  slot(server){let at=this.slots.indexOf(server);if(at<0)at=this.slots.push(server)-1;return at;}
+ nameOf(server){return this.rows().find(row=>row.origin===server)?.name||'Your e-server';}
  known(server){return this.rows().some(row=>row.origin===server);}
  async send(server,where,{timeout=TIMEOUT,headers={},...init}={}){
   if(!this.known(server))throw Error('This e-server is not on your account.');
@@ -59,7 +60,7 @@ class Library{
   const next=file+'.'+crypto.randomUUID();await fs.writeFile(next,data,{mode:0o600});await fs.rename(next,file);
  }
  /** Signing out takes everything along, pictures too. */
- async wipe(){this.stop();this.held.clear();this.mine.clear();(await this.opening)?.bound.clear();await fs.rm(this.home,{recursive:true,force:true}).catch(()=>{});}
+ async wipe(){this.stop();await this.downloads?.wipe();this.held.clear();this.mine.clear();(await this.opening)?.bound.clear();await fs.rm(this.home,{recursive:true,force:true}).catch(()=>{});}
  async servers(){
   const rows=this.rows();
   // What was kept of a server this person has left goes with it.
@@ -77,7 +78,7 @@ class Library{
     first:async server=>{if(this.mine.has(server))return;this.mine.add(server);await this.sessionFor(server).cookies.remove(server,'sec_session').catch(()=>{});},
     send:async(server,where,{method='GET',type='',body,company=false}={})=>{
      const sent=body===undefined||typeof body==='string'?body:Buffer.from(body);
-     const answer=await this.send(server,where,{method,body:sent,timeout:sent&&typeof sent!=='string'?SEND_TIMEOUT:TIMEOUT,
+     const answer=await this.send(server,where,{method,body:sent,timeout:!sent||typeof sent==='string'?TIMEOUT:method==='PUT'&&where.startsWith('/api/media/uploads/')?PART_TIMEOUT:SEND_TIMEOUT,
       headers:{...(type?{'Content-Type':type}:{}),...(company?{Authorization:'Bearer '+this.token()}:{})}});
      return {status:answer.status,body:await answer.text()};
     }});
@@ -159,6 +160,7 @@ class Library{
   if(name==='open')return this.open(String(args[0]),args[1]?String(args[1]).slice(0,64):null,args[2]||{});
   if(name==='ask')return this.ask(String(args[0]),args[1],args[2]||{});
   if(name==='gather')return this.gather(String(args[0]));
+  if(name==='downloads'&&this.downloads)return this.downloads.call(String(args[0]),...args.slice(1));
   throw Error('Unknown library action.');
  }
 }

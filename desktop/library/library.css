@@ -7,6 +7,7 @@ body{display:flex;flex-direction:column;background:var(--ec-bg,var(--ec-ground))
 #libraries button{white-space:nowrap;min-height:34px;padding:4px 13px;border:0;border-radius:8px;background:none;color:var(--ec-muted);font:inherit;font-weight:550;cursor:pointer}
 #libraries button:hover{color:var(--ec-ink)}
 #libraries button[aria-current]{background:var(--ec-accent-wash);color:var(--ec-ink)}
+#libraries button[data-count]:not([data-count=""])::after{display:inline-block;min-width:16px;margin-inline-start:6px;padding:0 4px;border-radius:99px;background:var(--ec-accent-action);color:var(--ec-on-accent);font-size:11px;line-height:16px;font-weight:650;text-align:center;content:attr(data-count)}
 #sources{position:relative;margin-inline-start:auto}
 #sources-open{display:inline-flex;align-items:center;gap:7px;min-height:34px;padding:4px 9px 4px 13px;border:1px solid var(--ec-line);border-radius:8px;background:none;color:var(--ec-muted);font:inherit;cursor:pointer;white-space:nowrap}
 #sources-open strong{color:var(--ec-ink);font-weight:550}
@@ -22,7 +23,8 @@ body{display:flex;flex-direction:column;background:var(--ec-bg,var(--ec-ground))
 #sources-list button[data-live]::before{background:var(--ec-success,#3fa36b);opacity:1}
 #sources-list button:hover:not(:disabled){background:var(--ec-accent-wash)}
 #sources-list button:disabled{cursor:default}
-@media(max-width:420px){#servers{padding-inline:8px;column-gap:8px}#libraries{gap:0}#libraries button{padding-inline:10px}#sources-open{padding-inline:10px 7px;gap:5px}}
+@media(max-width:470px){#libraries button{padding-inline:8px;font-size:13px}#sources-open strong{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}#servers{column-gap:6px}}
+@media(max-width:420px){#servers{padding-inline:8px;column-gap:8px}#libraries{gap:0}#libraries button{padding-inline:7px}#sources-open{padding-inline:10px 7px;gap:5px}}
 button:focus-visible{outline:2px solid var(--ec-gold);outline-offset:2px}
 #pages{position:relative;flex:1;min-height:0}
 iframe{display:block;width:100%;height:100%;border:0;background:transparent}

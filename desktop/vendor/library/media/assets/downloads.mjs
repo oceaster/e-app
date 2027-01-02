@@ -1,9 +1,13 @@
-/** Media > Downloads: one box for every kind of link, then what is arriving, waiting and done. */
+/**
+ * Media > Downloads & Uploads: one box for links, torrents and files, then everything on its way into
+ * this server's Media, whoever added it (Owen, 2027-01-02). The server downloads; what this device
+ * uploads is uploads.mjs, whose rows stand in the same lists.
+ */
 const PLACES={photos:'Images & Videos',movies:'TV & Movies',music:'Music'};
 // queued, running: from the link, and a torrent's files are converted and uploaded as they land.
 // storing: its files are converted and uploaded, one by one.
 // finishing: all of it is in Media, and the library is still converting what did not play as it came.
-const UNFINISHED=['queued','running','storing','finishing'],STORED=['done','finishing'];
+const UNFINISHED=['queued','running','storing','finishing','paused'],STORED=['done','finishing'];
 const BUSY=['converting','uploading'];
 const shortName=item=>(item.name||item.path||item.key||'').split('/').pop();
 const musicExtension=/\.(?:m4a|m4b|mp3|aac|flac|wav|ogg|oga|opus|wma|aiff?|alac|mka|webm)$/i;
@@ -32,14 +36,18 @@ const fileTitle=(item,library)=>library==='music'?musicTitle(shortName(item)):sh
 const unfinished=job=>UNFINISHED.includes(job.state);
 const ICONS={
   remove:'M6 6l12 12M18 6L6 18',
+  down:'M12 5v14M6 13l6 6 6-6',
+  up:'M12 19V5M6 11l6-6 6 6',
   retry:'M19 12a7 7 0 1 1-2.2-5.1M19 4v4.5h-4.5',
 };
-function icon(name){
+export function icon(name){
   const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
   svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('aria-hidden','true');
   const path=document.createElementNS('http://www.w3.org/2000/svg','path');
   path.setAttribute('d',ICONS[name]);svg.append(path);return svg;
 }
+/** Which way it goes, on its picture: into the server from the internet, or from somebody's device. */
+export function way(node,kind){const mark=node('span');mark.className='dl-way';mark.append(icon(kind));return mark;}
 const relative=new Intl.RelativeTimeFormat(undefined,{numeric:'auto'});
 function ago(seconds){
   const past=seconds-Date.now()/1000;
@@ -57,7 +65,9 @@ function remaining(seconds){
 export function createDownloads({api,bytes,node,away=()=>false,fragment,artwork,stream,link,saved,possibleTrackDuplicate=()=>false}){
   const $=id=>document.getElementById('downloads-'+id);
   const panel=document.getElementById('downloads'),form=$('form'),field=$('link');
-  const lists={now:$('now'),next:$('next'),past:$('past')};
+  const lists={now:$('now'),held:$('held'),next:$('next'),past:$('past')};
+  /** The uploads, which join once they are made (media.mjs). */
+  let uploads={entries:()=>[],add(){},chosen:()=>false,allowed:()=>false,show(){},hide(){},refresh(){}},show='all';
   const rows=new Map(),rates=new Map();
   let jobs=[],timer=null,reading=false,shown=false,known=null;
 
@@ -68,7 +78,7 @@ export function createDownloads({api,bytes,node,away=()=>false,fragment,artwork,
   function build(job){
     const item=node('li');item.className='dl';item.dataset.id=job.id;
     const art=node('span'),sky=node('span'),body=node('div'),name=node('strong'),note=node('p');
-    art.className='dl-art';art.setAttribute('aria-hidden','true');art.append(sky);artwork(art,{key:job.id});
+    art.className='dl-art';art.setAttribute('aria-hidden','true');art.append(sky,way(node,'down'));artwork(art,{key:job.id});
     body.className='dl-body';note.className='dl-note';
     const bar=node('div');bar.className='dl-bar';bar.setAttribute('role','progressbar');
     bar.setAttribute('aria-valuemin','0');bar.setAttribute('aria-valuemax','100');bar.append(node('span'));
@@ -79,11 +89,14 @@ export function createDownloads({api,bytes,node,away=()=>false,fragment,artwork,
     body.append(name,note,steps,bar,facts);
     const actions=node('div');actions.className='dl-actions';
     const open=node('a','Open'),retry=node('button'),stop=node('button','Cancel'),remove=node('button');
-    for(const button of [retry,stop,remove])button.type='button';
+    const hold=node('button','Pause'),go=node('button','Continue'),end=node('button','Stop sharing');
+    for(const button of [retry,stop,remove,hold,go,end])button.type='button';
     retry.append(icon('retry'),'Try again');remove.append(icon('remove'));remove.className='dl-remove';
-    actions.append(open,retry,stop,remove);item.append(art,body,actions,files);
-    const row={item,art,name,note,steps,bar,percent,size,speed,left,files,open,retry,stop,remove,job};
+    actions.append(open,end,hold,go,retry,stop,remove);item.append(art,body,actions,files);
+    const row={item,art,name,note,steps,bar,percent,size,speed,left,files,open,retry,stop,remove,hold,go,end,job};
     stop.onclick=()=>void act(stop,'/'+encodeURIComponent(row.job.id)+'/cancel','POST');
+    for(const [button,what] of [[hold,'/pause'],[go,'/resume'],[end,'/stop-sharing']])
+      button.onclick=()=>void act(button,'/'+encodeURIComponent(row.job.id)+what,'POST');
     remove.onclick=()=>void act(remove,'/'+encodeURIComponent(row.job.id),'DELETE');
     retry.onclick=()=>void again(row);
     return row;
@@ -119,13 +132,13 @@ export function createDownloads({api,bytes,node,away=()=>false,fragment,artwork,
   }
   /** The whole way from link to playable, and where this one is on it. */
   function paintSteps(row,job,items){
-    const file=job.kind==='file',convert=file||(job.library||'movies')==='movies'&&(!items.length||items.some(item=>item.converts!==false));
-    const steps=[...(file?[]:['Download']),...(convert?['Convert']:[]),'Upload','Ready'];
+    const file=job.kind==='file',convert=file||job.kind!=='device'&&(job.library||'movies')==='movies'&&(!items.length||items.some(item=>item.converts!==false));
+    const steps=[...(file?[]:['Download']),...(convert?['Convert']:[]),...(job.sends===false?[]:['Upload']),'Ready'];
     const busy=items.find(item=>BUSY.includes(item.state))?.state;
     // While a torrent still arrives, the files that have landed are already on their way.
     const also=job.state==='running'?busy==='converting'?'Convert':busy==='uploading'?'Upload':'':'';
     const now=job.state==='running'?'Download':busy==='uploading'||!convert?'Upload':busy||job.state==='finishing'?'Convert':/^Converting/.test(job.phase||'')?'Convert':'Upload';
-    row.steps.hidden=!unfinished(job)||job.state==='queued';
+    row.steps.hidden=!unfinished(job)||['queued','paused'].includes(job.state);
     if(row.steps.hidden||row.steps.dataset.at===steps.join()+now+also)return;
     row.steps.dataset.at=steps.join()+now+also;
     row.steps.replaceChildren(...steps.map((name,index)=>{
@@ -190,7 +203,9 @@ export function createDownloads({api,bytes,node,away=()=>false,fragment,artwork,
   function paint(row,job){
     const items=job.items||[],library=job.kind==='file';
     row.job=job;
-    const going=unfinished(job),waiting=job.state==='queued',running=going&&!waiting;
+    const going=unfinished(job),waiting=job.state==='queued',paused=job.state==='paused',running=going&&!waiting;
+    // `where`, `note` and `sends` come from the apps, which list every server's here and download by themselves.
+    const by=[job.mine||!job.by?'':'added by '+job.by,job.where].filter(Boolean).join(', '),shared=job.state==='done'&&job.sharing;
     const files=job.files||[],percent=Number(job.progress)||0;
     row.item.dataset.state=job.state;
     row.art.style.setProperty('--dl-risen',String(['storing','finishing','done'].includes(job.state)?1:running?percent/100:0));
@@ -204,13 +219,15 @@ export function createDownloads({api,bytes,node,away=()=>false,fragment,artwork,
       +(items.some(item=>item.state==='failed')?'. Some may not play in every browser.':place===PLACES.photos?'':', ready to play'))
       :(duplicates?'Already in '+place:'Saved to '+place);
     const outcome=[done,duplicates&&(duplicates===1?'1 duplicate skipped':duplicates+' duplicates skipped'),
-      unavailable&&(unavailable===1?'1 track unavailable':unavailable+' tracks unavailable')].filter(Boolean).join(' · ');
+      unavailable&&(unavailable===1?'1 track unavailable':unavailable+' tracks unavailable'),
+      shared&&'Sharing back, '+bytes(shared.sent)+' of '+bytes(shared.goal),by].filter(Boolean).join(' · ');
     text(row.note,job.state==='failed'?job.error||'This download failed.'
       :job.state==='cancelled'?'Cancelled'
-      :job.state==='done'?outcome
-      :waiting?library?'In '+place+', waiting to be converted':(job.mine||!job.by?'':'Added by '+job.by)
-      :['storing','finishing'].includes(job.state)?working(job,items,place)
-      :[(job.phase||'').replace(/\.$/,''),landed(items,job.library),job.mine||!job.by?'':'added by '+job.by].filter(Boolean).join(', '));
+      :paused?[job.note||(job.pausedBy?'Paused by '+job.pausedBy:'Paused'),by].filter(Boolean).join(', ')
+      :job.state==='done'?job.note||outcome
+      :waiting?library?'In '+place+', waiting to be converted':(by&&by[0].toUpperCase()+by.slice(1))
+      :['storing','finishing'].includes(job.state)?[working(job,items,place),by].filter(Boolean).join(', ')
+      :[(job.phase||'').replace(/\.$/,''),landed(items,job.library),by].filter(Boolean).join(', '));
     row.bar.hidden=!running;
     if(running){
       const measured=percent>0||job.total||job.state==='finishing';
@@ -240,42 +257,54 @@ export function createDownloads({api,bytes,node,away=()=>false,fragment,artwork,
     row.retry.disabled=library?!job.manage:!linked;
     row.retry.title=library?job.manage?'':'Only the owner can try this again.':linked?'':job.manage?'Add the torrent file again to retry this.':(job.by||'Someone else')+' started this. Only they or an admin can retry it.';
     row.remove.setAttribute('aria-label','Remove '+(job.label||'download')+' from the list');
-    for(const button of [row.stop,row.remove]){
+    row.hold.hidden=!going||paused;row.go.hidden=!paused;row.end.hidden=!shared;
+    for(const [button,what] of [[row.hold,'Pause '],[row.go,'Continue '],[row.end,'Stop sharing ']])button.setAttribute('aria-label',what+(job.label||'download'));
+    for(const button of [row.stop,row.remove,row.hold,row.go,row.end]){
       button.disabled=!job.manage;
       button.title=job.manage?'':(job.by||'Someone else')+' started this. Only they or an admin can change it.';
     }
+    if(['storing','finishing'].includes(job.state)&&job.kind!=='device'){row.hold.disabled=true;row.hold.title='It has arrived. Only the last steps are left.';}
+    if(paused&&job.resume===false&&job.manage){row.go.disabled=true;row.go.title='Only an admin can let it carry on.';}
+    if(library){row.hold.disabled=true;row.hold.title='This file is in '+place+', not a download.';}
     if(library||job.state==='finishing'){
       row.stop.disabled=true;row.stop.title='It is already in '+place+'. It plays everywhere once this is done.';
     }
     if(library){row.remove.disabled=true;row.remove.title='This file is in '+place+', not a download.';}
   }
 
+  const groupOf=job=>job.state==='paused'?'held':job.state==='queued'?'next':unfinished(job)?'now':'past';
+  const entries=()=>jobs.map(job=>({id:job.id,kind:'down',group:groupOf(job),mine:job.mine===true,created:job.created,updated:job.updated,
+    clear:!unfinished(job)&&job.manage&&job.kind!=='file'&&!job.sharing?()=>api('/downloads/'+encodeURIComponent(job.id),{method:'DELETE'}):null,
+    item(){let row=rows.get(job.id);if(!row)rows.set(job.id,row=build(job));paint(row,job);return row.item;}}));
+  const wantedNow=()=>[...entries(),...uploads.entries()].filter(one=>show==='all'||(show==='mine'?one.mine:one.kind===show));
   function arrange(section,wanted){
     const list=section.querySelector('ul');section.hidden=!wanted.length;
-    wanted.forEach((job,index)=>{
-      let row=rows.get(job.id);if(!row)rows.set(job.id,row=build(job));
-      paint(row,job);
-      if(list.children[index]!==row.item)list.insertBefore(row.item,list.children[index]||null);
-    });
+    wanted.forEach((one,index)=>{const item=one.item();if(list.children[index]!==item)list.insertBefore(item,list.children[index]||null);});
+    while(list.children.length>wanted.length)list.lastChild.remove();
   }
 
   function render(){
-    for(const [id,row] of rows)if(!jobs.some(job=>job.id===id)){row.item.remove();rows.delete(id);rates.delete(id);}
-    const byAge=(a,b)=>a.created-b.created;
-    arrange(lists.now,jobs.filter(job=>['running','storing','finishing'].includes(job.state)));
-    arrange(lists.next,jobs.filter(job=>job.state==='queued').sort(byAge));
-    arrange(lists.past,jobs.filter(job=>!unfinished(job)).sort((a,b)=>b.updated-a.updated));
-    $('empty').hidden=Boolean(jobs.length)||known===null;
-    $('clear').disabled=!jobs.some(job=>!unfinished(job)&&job.manage&&job.kind!=='file');
-    const count=jobs.filter(unfinished).length;
+    for(const id of rows.keys())if(!jobs.some(job=>job.id===id)){rows.get(id).item.remove();rows.delete(id);rates.delete(id);}
+    const all=[...entries(),...uploads.entries()],seen=wantedNow(),count=all.filter(one=>one.group==='now'||one.group==='next').length;
     // An attribute, not text: the apps read this link's text as the page's name.
     if(count)link.dataset.count=String(count);else delete link.dataset.count;
-    link.setAttribute('aria-label',count?'Downloads, '+count+' in progress':'Downloads');
+    link.setAttribute('aria-label',count?link.textContent+', '+count+' in progress':link.textContent);
+    if(!shown)return;
+    for(const group of ['now','held','next','past'])
+      arrange(lists[group],seen.filter(one=>one.group===group).sort(group==='past'?(a,b)=>b.updated-a.updated:(a,b)=>a.created-b.created));
+    $('show').hidden=!all.length;
+    $('empty').hidden=Boolean(seen.length)||known===null;
+    $('empty').querySelector('h3').textContent=all.length?'Nothing to show here':'Nothing here yet';
+    $('empty').querySelector('p').hidden=Boolean(all.length);
+    $('clear').disabled=!seen.some(one=>one.clear);
   }
 
   function plan(){
     clearTimeout(timer);timer=null;
-    if(jobs.some(unfinished)&&!away())timer=setTimeout(()=>void refresh(),shown?2000:10000);
+    if(away())return;
+    // Somebody else may start one at any moment, so an open page keeps looking, only less often.
+    const busy=jobs.some(job=>unfinished(job)&&job.state!=='paused');
+    if(busy||shown)timer=setTimeout(()=>void refresh(),busy?shown?2000:10000:15000);
   }
   async function refresh(){
     if(reading)return;
@@ -301,7 +330,7 @@ export function createDownloads({api,bytes,node,away=()=>false,fragment,artwork,
     if(data.download)jobs=[{mine:true,...data.download},...jobs.filter(job=>job.id!==data.download.id)];
     known??=new Set();render();plan();
   }
-  const start=url=>api('/downloads',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({url})}).then(added);
+  const start=(url,again)=>api('/downloads',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(again?{url,again}:{url})}).then(added);
   const wanted=(id,files)=>api('/downloads/'+encodeURIComponent(id)+'/anyway',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({files})}).then(added);
   async function again(row){
     row.retry.disabled=true;fail('');
@@ -310,14 +339,17 @@ export function createDownloads({api,bytes,node,away=()=>false,fragment,artwork,
       catch(failure){fail(failure.message);}
       await refresh();return;
     }
-    try{await(row.job.only?wanted(row.job.id,row.job.only):start(row.job.source));await api('/downloads/'+encodeURIComponent(row.job.id),{method:'DELETE'});}
+    try{await(row.job.only?wanted(row.job.id,row.job.only):start(row.job.source,row.job.where&&row.job.id));await api('/downloads/'+encodeURIComponent(row.job.id),{method:'DELETE'});}
     catch(failure){fail(failure.message);}
     row.retry.disabled=false;await refresh();
   }
   async function send(files){
     fail('');
+    const own=files.filter(file=>!/\.torrent$/i.test(file.name));
+    if(own.length&&!uploads.allowed())fail('This server does not let you add files of your own.');
+    else if(own.length)uploads.add(own);
     for(const file of files){
-      if(!/\.torrent$/i.test(file.name)){fail(file.name+' is not a torrent file. To add your own files, use Upload in a library.');continue;}
+      if(own.includes(file))continue;
       const body=new FormData();body.append('file',file);
       try{added(await api('/downloads/torrent',{method:'POST',body}));}catch(failure){fail(failure.message);}
     }
@@ -332,18 +364,49 @@ export function createDownloads({api,bytes,node,away=()=>false,fragment,artwork,
     try{await start(url);field.value='';}catch(failure){fail(failure.message);}
     finally{button.disabled=false;field.focus();}
   };
-  $('file').onclick=()=>$('files').click();
-  $('files').onchange=async event=>{const files=[...event.target.files];event.target.value='';await send(files);};
+  const input=$('files');
+  $('file').onclick=()=>{uploads.chosen([]);input.accept='audio/*,video/*,image/*,.mkv,.torrent,application/x-bittorrent';input.multiple=true;input.click();};
+  input.onchange=async()=>{const files=[...input.files];input.value='';if(!uploads.chosen(files))await send(files);};
+  $('show').onchange=event=>{show=event.target.value;render();};
   $('clear').onclick=async()=>{
     $('clear').disabled=true;fail('');
-    for(const job of jobs.filter(job=>!unfinished(job)&&job.manage&&job.kind!=='file'))
-      try{await api('/downloads/'+encodeURIComponent(job.id),{method:'DELETE'});}catch(failure){fail(failure.message);break;}
+    for(const one of wantedNow())if(one.clear)try{await one.clear();}catch(failure){fail(failure.message);break;}
     await refresh();
+  };
+
+  // ── what the owner and admins may set ──
+  const dialog=$('dialog'),options=$('options'),names=['at_once','download_speed','share_ratio','share_hours','share_speed','share_monthly_gb'];
+  const sharingOff=()=>{const off=!options.elements.share.checked;$('sharing').toggleAttribute('data-off',off);for(const one of $('sharing').querySelectorAll('input'))one.disabled=off;};
+  function fill(data){
+    for(const name of names)options.elements[name].value=String(data.settings[name]);
+    options.elements.share.checked=data.settings.share;sharingOff();
+    $('shared').textContent=bytes(data.sharedThisMonth||0)+' shared this month';
+    $('fields').disabled=$('save').disabled=!data.manage;$('readonly').hidden=data.manage;
+  }
+  options.elements.share.onchange=sharingOff;
+  $('settings').onclick=async()=>{
+    $('settings').disabled=true;fail('');
+    try{fill(await api('/downloads/settings'));$('message').textContent='';dialog.showModal();}catch(failure){fail(failure.message);}
+    finally{$('settings').disabled=false;}
+  };
+  $('cancel').onclick=()=>dialog.close();
+  options.onsubmit=async event=>{
+    event.preventDefault();
+    const wanted={share:options.elements.share.checked};
+    for(const name of names){
+      const field=options.elements[name],value=Number(field.value.trim().replace(',','.'));
+      if(!field.value.trim()||!Number.isFinite(value)){$('message').textContent='Enter a number.';field.focus();return;}
+      wanted[name]=value;
+    }
+    $('save').disabled=true;$('message').textContent='';
+    try{await api('/downloads/settings',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(wanted)});dialog.close();await refresh();}
+    catch(failure){$('message').textContent=failure.message;}
+    finally{$('save').disabled=false;}
   };
 
   // A link or a torrent file may be dropped anywhere on the page, and a link pasted anywhere.
   let over=0;
-  const carries=event=>shown&&[...event.dataTransfer?.types||[]].some(type=>['Files','text/uri-list','text/plain'].includes(type));
+  const carries=event=>shown&&!dialog.open&&[...event.dataTransfer?.types||[]].some(type=>['Files','text/uri-list','text/plain'].includes(type));
   const settle=()=>{over=0;panel.classList.remove('dropping');};
   document.addEventListener('dragenter',event=>{if(carries(event)){over++;panel.classList.add('dropping');}});
   document.addEventListener('dragleave',event=>{if(carries(event)&&--over<=0)settle();});
@@ -363,8 +426,9 @@ export function createDownloads({api,bytes,node,away=()=>false,fragment,artwork,
 
   void refresh();
   return {
-    refresh,
-    show(){shown=true;panel.hidden=false;render();void refresh();},
-    hide(){shown=false;panel.hidden=true;settle();fail('');},
+    refresh,render,fail,
+    join(other){uploads=other;render();},
+    show(){shown=true;panel.hidden=false;render();void refresh();uploads.show();},
+    hide(){shown=false;panel.hidden=true;settle();fail('');uploads.hide();},
   };
 }

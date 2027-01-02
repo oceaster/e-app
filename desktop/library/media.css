@@ -1,4 +1,4 @@
-/* The app's Media is TV & Movies and Music, of every server: no pictures, and nothing is added here.
+/* The app's Media is TV & Movies and Music, of every server: no pictures. What is on its way is under Downloads.
    Its two libraries are chosen above it (library.mjs), so its own list of them is put away. */
 #media-libraries,#media-upload,#isearch-open,.workspace-resize{display:none!important}
 .media-app{grid-template-columns:minmax(0,1fr)!important}
@@ -25,3 +25,6 @@
 .away.small b{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 .away.small svg{width:16px;height:16px}
 @media(prefers-reduced-motion:no-preference){.away .turns,.library-wait i{animation:library-turns .9s linear infinite;transform-origin:center}@keyframes library-turns{to{transform:rotate(1turn)}}}
+.library-ways{display:flex;flex-wrap:wrap;gap:8px 18px;margin:10px 2px 0;color:var(--ec-muted)}
+.library-ways label{white-space:nowrap;display:inline-flex;align-items:center;gap:8px;min-width:0}
+.library-ways select{min-width:0;max-width:min(280px,58vw);min-height:38px;padding:5px 9px;border:1px solid var(--ec-line);border-radius:9px;background:var(--ec-panel);color:var(--ec-ink);font:inherit}

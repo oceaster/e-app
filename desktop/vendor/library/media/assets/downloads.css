@@ -1,27 +1,27 @@
 /* Downloads. The sun on each cover rises as its file arrives; everything else stays quiet. */
 @property --dl-risen {syntax:'<number>';inherits:true;initial-value:0}
-:is(#downloads,#uploads) {max-width:980px;margin-inline:auto;position:relative}
-:is(#downloads,#uploads) h2 {font-size:1.75rem;letter-spacing:-.025em;margin:0 0 18px}
-:is(#downloads,#uploads) h3 {font-size:1rem;font-weight:650;margin:0}
-:is(#downloads,#uploads) ul {list-style:none;margin:0;padding:0}
-:is(#downloads,#uploads)>section {margin-top:32px}
+#downloads {max-width:980px;margin-inline:auto;position:relative}
+#downloads h2 {font-size:1.75rem;letter-spacing:-.025em;margin:0 0 18px}
+#downloads h3 {font-size:1rem;font-weight:650;margin:0}
+#downloads ul {list-style:none;margin:0;padding:0}
+#downloads>section {margin-top:32px}
 [data-panel][data-count]::after {content:attr(data-count);margin-inline-start:auto;min-width:22px;padding:1px 6px;box-sizing:border-box;border-radius:11px;background:var(--ec-accent-action);color:var(--ec-on-accent);font-size:.75rem;font-weight:650;text-align:center}
 
-:is(#downloads-form,#uploads-form) {display:flex;align-items:center;gap:6px;padding:7px;border:1px solid var(--ec-control-line);border-radius:18px;background:var(--ec-panel)}
-:is(#downloads-form,#uploads-form):focus-within {border-color:var(--ec-accent);box-shadow:0 0 0 3px var(--ec-accent-wash)}
-:is(#downloads,#uploads) #downloads-link {flex:1;width:auto;min-width:0;min-height:44px;border:0;background:none;padding:0 14px;font-size:1rem;outline:none}
+#downloads-form {display:flex;align-items:center;gap:6px;padding:7px;border:1px solid var(--ec-control-line);border-radius:18px;background:var(--ec-panel)}
+#downloads-form:focus-within {border-color:var(--ec-accent);box-shadow:0 0 0 3px var(--ec-accent-wash)}
+#downloads #downloads-link {flex:1;width:auto;min-width:0;min-height:44px;border:0;background:none;padding:0 14px;font-size:1rem;outline:none}
 #downloads-link::placeholder {color:var(--ec-muted);opacity:1}
-:is(#downloads,#uploads) :is(#downloads-form,#uploads-form) button {min-height:44px;border-radius:12px;white-space:nowrap}
-:is(#downloads,#uploads) #downloads-file {border-color:transparent;background:none;color:var(--ec-muted)}
-:is(#downloads,#uploads) #downloads-file:hover {color:var(--ec-ink);background:var(--ec-accent-wash)}
-:is(#downloads,#uploads) #downloads-start {padding-inline:22px;border-color:transparent;background:var(--ec-accent-action);color:var(--ec-on-accent);font-weight:650}
-:is(#downloads,#uploads) #downloads-start:hover {background:var(--ec-accent-hover)}
-:is(#downloads-error,#uploads-error) {margin:12px 0 0;padding:10px 14px;border-radius:10px;background:var(--ec-danger-bg);color:var(--ec-danger);overflow-wrap:anywhere}
+#downloads #downloads-form button {min-height:44px;border-radius:12px;white-space:nowrap}
+#downloads #downloads-file {border-color:transparent;background:none;color:var(--ec-muted)}
+#downloads #downloads-file:hover {color:var(--ec-ink);background:var(--ec-accent-wash)}
+#downloads #downloads-start {padding-inline:22px;border-color:transparent;background:var(--ec-accent-action);color:var(--ec-on-accent);font-weight:650}
+#downloads #downloads-start:hover {background:var(--ec-accent-hover)}
+#downloads-error {margin:12px 0 0;padding:10px 14px;border-radius:10px;background:var(--ec-danger-bg);color:var(--ec-danger);overflow-wrap:anywhere}
 
 .dl {display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;column-gap:16px}
 .dl-files {grid-column:2;min-width:0}
 .dl-body {min-width:0}
-:is(#downloads,#uploads) .dl-anyway {min-height:34px;margin-block:3px;white-space:nowrap;padding:4px 12px;border:1px solid var(--ec-line);border-radius:17px;background:none;color:var(--ec-ink);font-size:.84rem}
+#downloads .dl-anyway {min-height:34px;margin-block:3px;white-space:nowrap;padding:4px 12px;border:1px solid var(--ec-line);border-radius:17px;background:none;color:var(--ec-ink);font-size:.84rem}
 .dl strong {display:block;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .dl-note {margin:2px 0 0;color:var(--ec-muted);font-size:.88rem;overflow-wrap:anywhere}
 .dl-art {--tone:217;position:relative;display:block;overflow:hidden;isolation:isolate;border-radius:8px;width:84px;aspect-ratio:16/10;background:hsl(var(--tone) 45% 13%)}
@@ -34,9 +34,9 @@
 .dl-art img {position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:2}
 
 .dl-actions {display:flex;align-items:center;gap:6px}
-:is(#downloads,#uploads) .dl-actions :is(a,button),:is(#downloads-clear,#uploads-clear) {display:inline-flex;align-items:center;gap:7px;min-height:36px;padding:6px 14px;border:1px solid var(--ec-line);border-radius:18px;background:none;color:var(--ec-ink);font-size:.88rem;text-decoration:none;box-sizing:border-box}
-:is(#downloads,#uploads) .dl-actions .dl-remove {width:36px;padding:0;justify-content:center;border-color:transparent;color:var(--ec-muted)}
-:is(#downloads,#uploads) .dl-actions :is(a,button):hover:not(:disabled),:is(#downloads-clear,#uploads-clear):hover:not(:disabled) {background:var(--ec-accent-wash);color:var(--ec-ink)}
+#downloads .dl-actions :is(a,button),#downloads-clear {display:inline-flex;align-items:center;gap:7px;min-height:36px;padding:6px 14px;border:1px solid var(--ec-line);border-radius:18px;background:none;color:var(--ec-ink);font-size:.88rem;text-decoration:none;box-sizing:border-box}
+#downloads .dl-actions .dl-remove {width:36px;padding:0;justify-content:center;border-color:transparent;color:var(--ec-muted)}
+#downloads .dl-actions :is(a,button):hover:not(:disabled),#downloads-clear:hover:not(:disabled) {background:var(--ec-accent-wash);color:var(--ec-ink)}
 .dl svg {width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .dl-facts {display:flex;flex-wrap:wrap;gap:2px 18px;color:var(--ec-muted);font-size:.88rem;font-variant-numeric:tabular-nums}
 
@@ -54,69 +54,97 @@
 .dl details li[data-state=failed] small {color:var(--ec-danger)}
 .dl details .music-match {margin-inline-end:5px}
 
-:is(#downloads-now,#uploads-now)>ul {display:grid;gap:14px}
-:is(#downloads-now,#uploads-now) .dl {column-gap:26px;padding:18px;border-radius:20px;background:var(--ec-panel);border:1px solid var(--ec-line)}
-:is(#downloads-now,#uploads-now) .dl-art {width:clamp(180px,27vw,270px);border-radius:12px}
-:is(#downloads-now,#uploads-now) .dl strong {font-size:1.3rem;line-height:1.25;letter-spacing:-.015em;white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
-:is(#downloads-now,#uploads-now) .dl-note {margin-top:6px}
-:is(#downloads-now,#uploads-now) .dl-facts>:first-child {color:var(--ec-ink);font-weight:650}
+#downloads-now>ul {display:grid;gap:14px}
+#downloads-now .dl {column-gap:26px;padding:18px;border-radius:20px;background:var(--ec-panel);border:1px solid var(--ec-line)}
+#downloads-now .dl-art {width:clamp(180px,27vw,270px);border-radius:12px}
+#downloads-now .dl strong {font-size:1.3rem;line-height:1.25;letter-spacing:-.015em;white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+#downloads-now .dl-note {margin-top:6px}
+#downloads-now .dl-facts>:first-child {color:var(--ec-ink);font-weight:650}
 .dl-bar {height:6px;margin:18px 0 10px;border-radius:3px;overflow:hidden;background:var(--ec-line)}
 .dl-bar>span {display:block;height:100%;border-radius:3px;background:var(--ec-accent-action);transform:scaleX(0);transform-origin:0 50%;transition:transform 1.8s cubic-bezier(.3,.7,.3,1)}
 [dir=rtl] .dl-bar>span {transform-origin:100% 50%}
 .dl-bar.waiting>span {width:30%;transform:none!important;animation:dl-search 1.6s ease-in-out infinite alternate}
 @keyframes dl-search {from {margin-inline-start:0}to {margin-inline-start:70%}}
 
-:is(#downloads-next,#uploads-next,#uploads-held,#downloads-past,#uploads-past) .dl {padding:11px 0;border-top:1px solid var(--ec-line)}
-:is(#downloads-next,#uploads-next,#uploads-held,#downloads-past,#uploads-past) ul {margin-top:12px}
-:is(#downloads-past,#uploads-past) header {display:flex;align-items:center;justify-content:space-between;gap:12px}
-:is(#downloads-past,#uploads-past) .dl-body {display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:18px;align-items:center}
-:is(#downloads-past,#uploads-past) .dl-body>* {grid-column:1}
-:is(#downloads-past,#uploads-past) .dl-facts {grid-column:2;grid-row:1/3}
+:is(#downloads-next,#downloads-held,#downloads-past) .dl {padding:11px 0;border-top:1px solid var(--ec-line)}
+:is(#downloads-next,#downloads-held,#downloads-past) ul {margin-top:12px}
+#downloads-past header {display:flex;align-items:center;justify-content:space-between;gap:12px}
+#downloads-past .dl-body {display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:18px;align-items:center}
+#downloads-past .dl-body>* {grid-column:1}
+#downloads-past .dl-facts {grid-column:2;grid-row:1/3}
 .dl:is([data-state=failed],[data-state=cancelled]) .dl-art {filter:grayscale(.85);opacity:.6}
 .dl[data-state=failed] .dl-note {color:var(--ec-danger)}
 .dl details {margin-top:6px;font-size:.88rem}
 .dl summary {color:var(--ec-muted);cursor:pointer;width:max-content}
-:is(#downloads,#uploads) .dl details ul {margin:6px 0 4px}
+#downloads .dl details ul {margin:6px 0 4px}
 .dl details a {display:block;padding:5px 0;color:var(--ec-ink);overflow-wrap:anywhere}
 
-:is(#downloads-empty,#uploads-empty) {margin-top:22px;padding:clamp(44px,10vh,96px) 24px;border:1.5px dashed var(--ec-control-line);border-radius:20px;text-align:center}
-:is(#downloads-empty,#uploads-empty) h3 {font-size:1.3rem;letter-spacing:-.015em}
-:is(#downloads-empty,#uploads-empty) p {max-width:46ch;margin:10px auto 0;color:var(--ec-muted);line-height:1.55}
-:is(#downloads-drop,#uploads-drop) {display:none;position:fixed;inset:14px;z-index:30;margin:0;place-items:center;border:2px dashed var(--ec-accent);border-radius:20px;background:var(--ec-bg);opacity:.95;font-size:1.5rem;font-weight:650;pointer-events:none}
-:is(#downloads,#uploads).dropping :is(#downloads-drop,#uploads-drop) {display:grid}
+#downloads-empty {margin-top:22px;padding:clamp(44px,10vh,96px) 24px;border:1.5px dashed var(--ec-control-line);border-radius:20px;text-align:center}
+#downloads-empty h3 {font-size:1.3rem;letter-spacing:-.015em}
+#downloads-empty p {max-width:46ch;margin:10px auto 0;color:var(--ec-muted);line-height:1.55}
+#downloads-drop {display:none;position:fixed;inset:14px;z-index:30;margin:0;place-items:center;border:2px dashed var(--ec-accent);border-radius:20px;background:var(--ec-bg);opacity:.95;font-size:1.5rem;font-weight:650;pointer-events:none}
+#downloads.dropping #downloads-drop {display:grid}
 
 @media(max-width:760px){
-  :is(#downloads,#uploads) h2 {font-size:1.45rem}
-  :is(#downloads-now,#uploads-now) .dl {grid-template-columns:minmax(0,1fr);gap:14px;padding:12px}
-  :is(#downloads-now,#uploads-now) .dl-files {grid-column:1;margin-top:0}
-  :is(#downloads-now,#uploads-now) .dl-art {width:100%;aspect-ratio:21/9}
-  :is(#downloads-now,#uploads-now) .dl-actions {justify-content:flex-end}
-  :is(#downloads-past,#uploads-past) .dl-body {display:block}
+  #downloads h2 {font-size:1.45rem}
+  #downloads-now .dl {grid-template-columns:minmax(0,1fr);gap:14px;padding:12px}
+  #downloads-now .dl-files {grid-column:1;margin-top:0}
+  #downloads-now .dl-art {width:100%;aspect-ratio:21/9}
+  #downloads-now .dl-actions {justify-content:flex-end}
+  #downloads-past .dl-body {display:block}
   .dl {gap:12px}
   .dl-art {width:60px}
 }
 @media(max-width:599px){
-  :is(#downloads-form,#uploads-form) {flex-wrap:wrap}
-  :is(#downloads,#uploads) #downloads-link {flex-basis:100%;font-size:16px}
-  :is(#downloads,#uploads) :is(#downloads-form,#uploads-form) button {flex:1}
-  :is(#downloads-next,#uploads-next,#uploads-held,#downloads-past,#uploads-past) .dl {grid-template-columns:auto minmax(0,1fr);align-items:start}
-  :is(#downloads-next,#uploads-next,#uploads-held,#downloads-past,#uploads-past) .dl-actions {grid-column:2}
+  #downloads-form {flex-wrap:wrap}
+  #downloads #downloads-link {flex-basis:100%;font-size:16px}
+  #downloads #downloads-form button {flex:1}
+  :is(#downloads-next,#downloads-held,#downloads-past) .dl {grid-template-columns:auto minmax(0,1fr);align-items:start}
+  :is(#downloads-next,#downloads-held,#downloads-past) .dl-actions {grid-column:2}
   .dl .dl-remove {margin-inline-start:auto}
 }
 @media(prefers-reduced-motion:reduce){
   .dl-art>span,.dl-bar>span {transition:none}
   .dl-bar.waiting>span {animation:none;width:100%;opacity:.35}
 }
-#uploads #uploads-form {justify-content:space-between;gap:16px;padding:12px 12px 12px 20px}
-#uploads-form p {margin:0;color:var(--ec-muted);line-height:1.45}
-#uploads #uploads-choose {flex:none;min-height:44px;padding-inline:22px;border-color:transparent;border-radius:12px;background:var(--ec-accent-action);color:var(--ec-on-accent);font-weight:650}
-#uploads #uploads-choose:hover:not(:disabled) {background:var(--ec-accent-hover)}
-#uploads #uploads-choose:disabled {opacity:.5;cursor:default}
-@media(max-width:599px){#uploads #uploads-form {padding:14px}#uploads #uploads-choose {flex:1 0 100%}}
 
 /* Downloads is a work queue: keep the controls and current status above the file list. */
 #downloads {max-width:840px}
 #downloads h2 {margin-bottom:6px}
+.downloads-head {display:flex;align-items:flex-start;justify-content:space-between;gap:16px}
+.downloads-head .downloads-intro {margin-bottom:18px}
+#downloads #downloads-settings {flex:none;display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:6px 16px;border:1px solid var(--ec-control-line);border-radius:12px;background:none;color:var(--ec-ink)}
+#downloads #downloads-settings:hover {background:var(--ec-accent-wash)}
+#downloads-settings svg {width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round}
+.downloads-hint {margin:10px 4px 0;color:var(--ec-muted);font-size:.88rem;line-height:1.5}
+#downloads-show {display:flex;flex-wrap:wrap;gap:6px;margin:26px 0 -8px;padding:0;border:0;min-width:0}
+#downloads-show label {position:relative;cursor:pointer}
+#downloads-show input {position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
+#downloads-show span {display:flex;align-items:center;min-height:40px;padding:0 16px;box-sizing:border-box;border:1px solid var(--ec-line);border-radius:20px;color:var(--ec-muted);font-size:.9rem}
+#downloads-show input:hover+span {color:var(--ec-ink)}
+#downloads-show input:checked+span {border-color:var(--ec-accent);background:var(--ec-accent-wash);color:var(--ec-ink);font-weight:650}
+#downloads-show input:focus-visible+span {outline:2px solid var(--ec-accent);outline-offset:2px}
+.dl-art>.dl-way {position:absolute;z-index:3;inset:auto 5px 5px auto;transition:none;display:grid;place-items:center;width:22px;height:22px;border-radius:50%;background:#0b1020c7;color:#fff}
+.dl .dl-way svg {width:13px;height:13px;stroke-width:2.6}
+.dl-by {color:var(--ec-muted);font-size:.84rem;margin:2px 0 0}
+#downloads-fields {display:grid;gap:4px;margin:0;padding:0;border:0;min-width:0}
+#downloads-fields label {display:flex;align-items:center;justify-content:space-between;gap:20px;min-height:52px}
+#downloads-fields label>span:first-child {min-width:0;line-height:1.35}
+#downloads-fields small {display:block;margin-top:2px;color:var(--ec-muted);font-size:.84rem;font-weight:400}
+#downloads-fields .unit {flex:none;display:flex;align-items:center;gap:8px;color:var(--ec-muted);white-space:nowrap}
+#downloads-fields input:not([type=checkbox]) {width:76px;min-height:42px;box-sizing:border-box;padding:0 10px;border:1px solid var(--ec-control-line);border-radius:10px;background:var(--ec-bg);color:var(--ec-ink);font-size:1rem;text-align:end;font-variant-numeric:tabular-nums}
+#downloads-fields .switch {margin-top:8px;padding-top:12px;border-top:1px solid var(--ec-line)}
+#downloads-fields [type=checkbox] {appearance:none;flex:none;position:relative;box-sizing:border-box;width:46px;min-width:0;height:28px;min-height:0;margin:0;padding:0;border:0;border-radius:14px;background:var(--ec-control-line);cursor:pointer}
+#downloads-fields [type=checkbox]::after {content:"";position:absolute;inset-block-start:4px;inset-inline-start:4px;width:20px;height:20px;border-radius:50%;background:#fff;transition:transform .16s}
+#downloads-fields [type=checkbox]:checked {background:var(--ec-accent-action)}
+#downloads-fields [type=checkbox]:checked::after {transform:translateX(18px)}
+#downloads-fields :is(input,label):focus-visible {outline:2px solid var(--ec-accent);outline-offset:2px}
+#downloads-fields:disabled,#downloads-sharing[data-off] {opacity:.55}
+#downloads-dialog {width:min(520px,calc(100vw - 28px));box-sizing:border-box}
+#downloads-message {margin:10px 0 0;color:var(--ec-danger)}
+#downloads-message:empty {display:none}
+#downloads #downloads-save {border-color:transparent;background:var(--ec-accent-action);color:var(--ec-on-accent);font-weight:650}
+#downloads #downloads-save:disabled {opacity:.5}
 .downloads-intro {margin:0 0 20px;color:var(--ec-muted);line-height:1.5}
 #downloads-form {gap:8px;border-radius:14px}
 #downloads #downloads-file {border-color:var(--ec-control-line);color:var(--ec-ink)}
@@ -150,4 +178,8 @@
   #downloads .dl details li {gap:8px}
   #downloads .dl details li:has(.dl-anyway) {flex-wrap:wrap;padding-bottom:8px}
   #downloads .dl details li:has(.dl-anyway)>:first-child:not(button) {flex:1 0 100%}
+}
+@media(max-width:599px){
+  #downloads #downloads-settings {padding:0;width:44px;justify-content:center;font-size:0;gap:0}
+  #downloads-fields input:not([type=checkbox]) {font-size:16px}
 }

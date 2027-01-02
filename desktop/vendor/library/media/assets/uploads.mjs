@@ -1,10 +1,12 @@
 /**
- * Media > Uploads: files on their way from this device.
+ * The uploads in Media > Downloads & Uploads: files on their way from this device, and everybody else's.
+ * It sends them and draws each one's row; the page that lists the rows is downloads.mjs.
  *
  * A file goes up in parts and the server keeps a record of those that arrived (api/media_uploads.py),
  * so it may be paused, lose its connection or outlive this page. A page cannot reopen a file by
  * itself: after a reload the same file is chosen again, and it carries on from the parts already there.
  */
+import {icon,way} from './downloads.mjs';
 import {pinLocked,unlocked} from '/theme/assets/session-lock.mjs';
 const PLACES={photos:'Images & Videos',movies:'TV & Movies',music:'Music',files:'Media storage'};
 const TOGETHER=3,QUIET=120;
@@ -12,12 +14,10 @@ const ACTIVE=['sending','finishing'],HELD=['paused','left','failed'];
 const nameOf=path=>path.split('/').pop();
 const pause=ms=>new Promise(done=>setTimeout(done,ms));
 
-export function createUploads({api,bytes,node,away=()=>false,fragment,artwork,link,shelf,kind,saved}){
-  const $=id=>document.getElementById('uploads-'+id);
-  const panel=document.getElementById('uploads'),input=$('files');
+export function createUploads({api,bytes,node,away=()=>false,fragment,artwork,shelf,kind,saved,fail,changed}){
+  const input=document.getElementById('downloads-files');
   const jobs=new Map(),rows=new Map();
   let shown=false,allowed=false,timer=null,reading=false,running=null,asking=null,local=0;
-  const fail=message=>{$('error').textContent=message||'';$('error').hidden=!message;};
   const text=(element,value)=>{if(element.textContent!==value)element.textContent=value;element.hidden=!value;};
 
   // ── sending ──
@@ -25,7 +25,7 @@ export function createUploads({api,bytes,node,away=()=>false,fragment,artwork,li
   const arrived=job=>[...job.parts].reduce((sum,number)=>sum+partBytes(job,number),0);
   const sent=job=>Math.min(job.size,arrived(job)+[...job.moving.values()].reduce((sum,n)=>sum+n,0));
   function adopt(job,record){
-    Object.assign(job,{server:record.id,partSize:record.partSize,partCount:record.partCount,parts:new Set(record.parts||[])});
+    Object.assign(job,{server:record.id,partSize:record.partSize,partCount:record.partCount,parts:new Set(record.parts||[]),where:record.where||job.where});
   }
   /** One part. Rejects with `retry` when waiting may help, and `gone` when the server has let go of it. */
   function put(job,number){
@@ -45,6 +45,7 @@ export function createUploads({api,bytes,node,away=()=>false,fragment,artwork,li
           return;
         }
         const detail=answer?.detail;
+        if(detail?.code==='upload_held')job.held=job.held||'An admin';
         const error=Error(detail?.message||(typeof detail==='string'?detail:'')||'The server refused this file.');
         error.retry=xhr.status>=500||xhr.status===429||xhr.status===408;error.gone=xhr.status===404||xhr.status===410;reject(error);
       };
@@ -84,6 +85,7 @@ export function createUploads({api,bytes,node,away=()=>false,fragment,artwork,li
       catch(error){
         if(job.state==='finishing')job.state='sending';
         if(job.state!=='sending')break;
+        if(job.held){job.state='paused';break;}  // until the server says it may go on (refresh)
         if(error.gone&&!job.restarted){job.restarted=true;job.server=null;continue;}
         // A failed fetch carries no status: the line, not the file.
         if(!(error.retry||error instanceof TypeError||error.status>=500)){job.state='failed';job.error=error.message;break;}
@@ -102,7 +104,7 @@ export function createUploads({api,bytes,node,away=()=>false,fragment,artwork,li
       const rate=Math.max(0,total-last.total)/(now-last.now)*1000;
       job.rate=job.rate?job.rate*.6+rate*.4:rate;job.mark={now,total};
     }
-    const row=rows.get(job.id);if(row&&shown)paint(row,job);count();
+    const row=rows.get(job.id);if(row&&shown)paint(row,job);
   }
 
   // ── what the person asks for ──
@@ -130,49 +132,62 @@ export function createUploads({api,bytes,node,away=()=>false,fragment,artwork,li
   }
   async function drop(job){
     const done=job.state==='done';halt(job,'cancelled');
+    if(!done)saved(false);
     try{if(job.server)await api('/uploads/'+encodeURIComponent(job.server),{method:'DELETE'});}
     catch(error){if(error.status!==404)fail(error.message);}
-    jobs.delete(job.id);render();if(!done)saved(false);
+    jobs.delete(job.id);render();
   }
   function carryOn(job){
     if(job.file){job.state='waiting';job.error='';render();void work();}
-    else{asking=job;input.accept='';input.multiple=false;input.click();}
+    else{asking=job;input.accept='';input.multiple=false;input.click();}  // the page's own button; see chosen()
   }
-  $('choose').onclick=()=>{asking=null;input.accept='audio/*,video/*,image/*,.mkv';input.multiple=true;input.click();};
-  input.onchange=()=>{
-    const files=[...input.files],job=asking;input.value='';asking=null;
-    if(!files.length)return;
-    if(job&&!fits(job,files[0])){fail('That is a different file. Choose '+nameOf(job.path)+' to carry on.');return;}
-    if(job){fail('');rejoin(job,files[0]);render();void work();return;}
-    add(files);
-  };
-  $('clear').onclick=async()=>{$('clear').disabled=true;for(const job of [...jobs.values()].filter(one=>one.state==='done'))await drop(job);};
+  /** Files chosen with the page's own button. True: they were asked for here, for one that was interrupted. */
+  function chosen(files){
+    const job=asking;asking=null;
+    if(!job)return false;
+    if(!files.length)return true;
+    if(!fits(job,files[0])){fail('That is a different file. Choose '+nameOf(job.path)+' to carry on.');return true;}
+    fail('');rejoin(job,files[0]);render();void work();return true;
+  }
+  /** The owner or an admin, to somebody else's upload. */
+  async function order(job,path,method='POST'){
+    fail('');
+    try{await api('/uploads/'+encodeURIComponent(job.server)+path,{method});if(method==='DELETE')jobs.delete(job.id);}
+    catch(error){fail(error.message);}
+    await refresh();
+  }
 
   // ── drawing ──
   function build(job){
     const item=node('li'),art=node('span'),body=node('div'),name=node('strong'),note=node('p'),bar=node('div'),facts=node('div'),actions=node('div');
-    item.className='dl';art.className='dl-art';art.setAttribute('aria-hidden','true');art.append(node('span'));artwork(art,{key:job.path});
+    item.className='dl';art.className='dl-art';art.setAttribute('aria-hidden','true');art.append(node('span'),way(node,'up'));artwork(art,{key:job.path});
     body.className='dl-body';note.className='dl-note';bar.className='dl-bar';facts.className='dl-facts';actions.className='dl-actions';
     bar.setAttribute('role','progressbar');bar.setAttribute('aria-valuemin','0');bar.setAttribute('aria-valuemax','100');bar.append(node('span'));
     const [percent,size,speed,left]=[0,0,0,0].map(()=>{const fact=node('span');facts.append(fact);return fact;});
     body.append(name,note,bar,facts);
-    const open=node('a','Open'),hold=node('button','Pause'),go=node('button'),stop=node('button');
-    for(const one of [hold,go,stop])one.type='button';
-    actions.append(open,hold,go,stop);item.append(art,body,actions);
-    hold.onclick=()=>halt(job,'paused');go.onclick=()=>carryOn(job);stop.onclick=()=>void drop(job);
-    return {item,art,name,note,bar,percent,size,speed,left,open,hold,go,stop};
+    item.dataset.id=job.id;
+    const open=node('a','Open'),hold=node('button','Pause'),go=node('button'),stop=node('button','Cancel'),remove=node('button');
+    remove.append(icon('remove'));remove.className='dl-remove';
+    for(const one of [hold,go,stop,remove])one.type='button';
+    actions.append(open,hold,go,stop,remove);item.append(art,body,actions);
+    hold.onclick=()=>job.other?void order(job,'/pause'):halt(job,'paused');
+    go.onclick=()=>job.other?void order(job,'/resume'):carryOn(job);
+    stop.onclick=remove.onclick=()=>void(job.other?order(job,'','DELETE'):drop(job));
+    return {item,art,name,note,bar,percent,size,speed,left,open,hold,go,stop,remove};
   }
   function paint(row,job){
     const active=ACTIVE.includes(job.state),done=job.state==='done',got=job.partSize?sent(job):0,share=done?100:got/job.size*100;
     const at=done?shelf({path:job.path,key:job.key}):job.library,place=PLACES[at||job.library]||'Media';
     row.item.dataset.state=job.state;row.art.style.setProperty('--dl-risen',String(share/100));
     const label=nameOf(job.path);text(row.name,label);row.name.title=label;
-    text(row.note,job.state==='failed'?job.error:done?'In '+place
+    text(row.note,(job.state==='failed'?job.error:done?'In '+place
       :job.state==='finishing'?'Finishing'
       :job.state==='sending'?job.offline?'Waiting for the connection. It carries on by itself':'Uploading to '+place
+      :job.held?'Paused by '+job.held
       :job.elsewhere?'Uploading in another window'
+      :job.other&&job.state==='left'?'Interrupted'
       :job.state==='left'?'Interrupted. Choose the same file again and it carries on from here'
-      :job.state==='paused'?'Paused':'To '+place);
+      :job.state==='paused'?'Paused':'To '+place)+(job.other&&job.by?', added by '+job.by:'')+(job.where?', '+job.where:''));
     row.bar.hidden=!active&&!(HELD.includes(job.state)&&got);
     row.bar.firstChild.style.transform='scaleX('+share/100+')';
     row.bar.setAttribute('aria-label',label+' progress');row.bar.setAttribute('aria-valuenow',String(Math.round(share)));
@@ -183,32 +198,24 @@ export function createUploads({api,bytes,node,away=()=>false,fragment,artwork,li
     const minutes=moving?Math.ceil((job.size-got)/job.rate/60):0;
     text(row.left,!moving?'':minutes<2?'About a minute left':minutes<60?minutes+' min left':Math.floor(minutes/60)+' hr '+minutes%60+' min left');
     row.open.hidden=!done;if(done)row.open.href=at?fragment(at,job.key):'/api/media/download-stream?'+new URLSearchParams({key:job.key,save:1});
-    row.hold.hidden=!active;row.hold.disabled=job.state==='finishing';
-    row.go.hidden=!HELD.includes(job.state);row.go.disabled=Boolean(job.elsewhere);
-    text(row.go,row.go.hidden?'':job.state==='left'?'Choose file':job.state==='failed'?'Try again':'Continue');
-    row.stop.disabled=job.state==='finishing'||Boolean(job.elsewhere);text(row.stop,done?'Remove':'Cancel');
-    for(const [button,what] of [[row.hold,'Pause '],[row.go,(row.go.textContent||'Continue')+': '],[row.stop,done?'Remove from the list: ':'Cancel '],[row.open,'Open ']])button.setAttribute('aria-label',what+label);
+    const theirs=(job.by||'Someone else')+' added this. Only they or an admin can change it.',locked=job.other&&!job.manage;
+    row.hold.hidden=!active;row.hold.disabled=locked||job.state==='finishing';
+    row.go.hidden=!HELD.includes(job.state)||job.other&&!job.held;row.go.disabled=locked||Boolean(job.elsewhere||job.held&&!job.other);
+    text(row.go,row.go.hidden?'':job.state==='left'&&!job.other?'Choose file':job.state==='failed'?'Try again':'Continue');
+    row.stop.hidden=done;row.remove.hidden=!done;
+    row.stop.disabled=locked||job.state==='finishing'||Boolean(job.elsewhere);row.remove.disabled=locked;
+    for(const button of [row.hold,row.stop,row.remove,row.go])button.title=locked?theirs:'';
+    if(job.held&&!job.other)row.go.title='Only an admin can let it carry on.';
+    for(const [button,what] of [[row.hold,'Pause '],[row.go,(row.go.textContent||'Continue')+': '],[row.stop,'Cancel '],[row.remove,'Remove from the list: '],[row.open,'Open ']])button.setAttribute('aria-label',what+label);
   }
-  function arrange(id,wanted){
-    const section=$(id),list=section.querySelector('ul');section.hidden=!wanted.length;
-    wanted.forEach((job,index)=>{
-      let row=rows.get(job.id);if(!row)rows.set(job.id,row=build(job));
-      paint(row,job);if(list.children[index]!==row.item)list.insertBefore(row.item,list.children[index]||null);
-    });
-  }
-  function count(){
-    const going=[...jobs.values()].filter(job=>ACTIVE.includes(job.state)||job.state==='waiting').length;
-    if(going)link.dataset.count=String(going);else delete link.dataset.count;
-    link.setAttribute('aria-label',going?'Uploads, '+going+' in progress':'Uploads');
-  }
+  const groupOf=job=>ACTIVE.includes(job.state)?'now':HELD.includes(job.state)?'held':job.state==='waiting'?'next':'past';
+  /** Every upload as the page lists it. `item()` builds its row, or brings it up to date. */
+  const entries=()=>[...jobs.values()].map(job=>({id:job.id,kind:'up',group:groupOf(job),mine:!job.other,created:job.created,updated:job.updated,
+    clear:job.state==='done'&&(!job.other||job.manage)?()=>job.other?order(job,'','DELETE'):drop(job):null,
+    item(){let row=rows.get(job.id);if(!row)rows.set(job.id,row=build(job));paint(row,job);return row.item;}}));
   function render(){
-    count();if(!shown)return;
     for(const [id,row] of rows)if(!jobs.has(id)){row.item.remove();rows.delete(id);}
-    const all=[...jobs.values()].sort((a,b)=>a.created-b.created),only=(...states)=>all.filter(job=>states.includes(job.state));
-    arrange('now',only(...ACTIVE));arrange('held',only(...HELD));arrange('next',only('waiting'));
-    const past=only('done').sort((a,b)=>b.updated-a.updated);arrange('past',past);$('clear').disabled=!past.length;
-    $('empty').hidden=Boolean(all.length);
-    $('choose').disabled=!allowed;
+    changed();
   }
 
   // ── the server's record: what an earlier visit, or another window, has begun ──
@@ -221,10 +228,24 @@ export function createUploads({api,bytes,node,away=()=>false,fragment,artwork,li
       for(const record of [...data.uploads||[],...data.done||[]]){
         there.add(record.id);
         let job=own.get(record.id);
+        if(job){
+          const freed=job.held&&!record.held;job.held=record.held||'';
+          if(record.held&&running===job)halt(job,'paused');
+          else if(freed&&job.file&&job.state==='paused'){job.state='waiting';void work();}
+        }
         if(job&&(job.file||running===job))continue;  // this page knows better
         if(!job)jobs.set('kept-'+record.id,job={id:'kept-'+record.id,moving:new Map(),requests:new Set(),library:record.path.split('/')[0]});
-        Object.assign(job,{path:record.path,size:record.size,created:record.created,updated:record.updated,modified:record.modified,key:record.key,
+        Object.assign(job,{path:record.path,size:record.size,created:record.created,updated:record.updated,modified:record.modified,key:record.key,held:record.held||'',
           state:record.key?'done':'left',elsewhere:!record.key&&record.quiet<QUIET&&record.parts.length>0&&!mine.has(record.id)});
+        adopt(job,record);
+      }
+      for(const record of data.others||[]){
+        there.add(record.id);
+        let job=own.get(record.id);
+        if(!job)jobs.set('kept-'+record.id,job={id:'kept-'+record.id,other:true,moving:new Map(),requests:new Set(),library:record.path.split('/')[0]});
+        const before=job.parts?.size,rate=job.at&&record.updated>job.at?(record.parts.length-before)*record.partSize/(record.updated-job.at):0;
+        Object.assign(job,{path:record.path,size:record.size,created:record.created,updated:record.updated,key:record.key,by:record.by,manage:record.manage,held:record.held||'',
+          state:record.key?'done':record.held?'paused':record.quiet<QUIET?'sending':'left',rate:rate>0?rate:job.rate||0,at:record.updated});
         adopt(job,record);
       }
       for(const [id,job] of own)if(!there.has(id)&&!job.file&&running!==job)jobs.delete(job.id);
@@ -232,7 +253,8 @@ export function createUploads({api,bytes,node,away=()=>false,fragment,artwork,li
     }catch(error){if(shown)fail(error.message);}
     finally{
       reading=false;clearTimeout(timer);
-      if(shown&&!away()&&[...jobs.values()].some(job=>job.elsewhere))timer=setTimeout(()=>void refresh(),5000);
+      // Somebody else may add one at any moment, and this page is everybody's.
+      if(shown&&!away())timer=setTimeout(()=>void refresh(),[...jobs.values()].some(job=>job.elsewhere||job.held||job.other&&!job.key)?4000:15000);
     }
   }
   // After a reload this window's own uploads are not "another window's".
@@ -240,20 +262,14 @@ export function createUploads({api,bytes,node,away=()=>false,fragment,artwork,li
   const mine=new Set((()=>{try{return JSON.parse(sessionStorage.getItem(MINE))||[];}catch{return [];}})());
   addEventListener('pagehide',()=>{try{sessionStorage.setItem(MINE,JSON.stringify([...jobs.values()].filter(job=>job.server&&!job.elsewhere&&job.state!=='done').map(job=>job.server)));}catch{/* Asked for again a little later. */}});
 
-  let over=0;
-  const carries=event=>shown&&allowed&&[...event.dataTransfer?.types||[]].includes('Files');
-  const settle=()=>{over=0;panel.classList.remove('dropping');};
-  document.addEventListener('dragenter',event=>{if(carries(event)){over++;panel.classList.add('dropping');}});
-  document.addEventListener('dragleave',event=>{if(carries(event)&&--over<=0)settle();});
-  document.addEventListener('dragover',event=>{if(carries(event))event.preventDefault();});
-  document.addEventListener('drop',event=>{if(!carries(event))return;event.preventDefault();settle();add([...event.dataTransfer.files]);});
   addEventListener('online',()=>running?.wake?.());
 
   void refresh();
   return {
-    add,refresh,render,
+    add,refresh,render,entries,chosen,
+    allowed:()=>allowed,
     allow(yes){allowed=yes;render();},
-    show(){shown=true;panel.hidden=false;render();void refresh();},
-    hide(){shown=false;panel.hidden=true;settle();fail('');},
+    show(){shown=true;void refresh();},
+    hide(){shown=false;clearTimeout(timer);},
   };
 }

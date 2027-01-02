@@ -10,7 +10,7 @@ const FRESH=5*60*1000,LETTERS=8000,FILE_LIMIT=32*1024*1024;
 const ok=(body,status=200)=>({status,body});
 const no=(status,detail)=>({status,body:{detail}});
 
-export function createLibrary({call,askPin,notice=()=>{},now=Date.now}){
+export function createLibrary({call,askPin,notice=()=>{},now=Date.now,here='this computer'}){
  let servers=[],slotOf=new Map();
  const access=new Map(),states=new Map(),asking=new Set(),declined=new Set(),opening=new Map(),listeners=new Set(),playingFrom=new Map();
  let pads=Promise.resolve();
@@ -98,6 +98,7 @@ export function createLibrary({call,askPin,notice=()=>{},now=Date.now}){
  }
  /** The list, then every server that lets this person in without being asked anything. */
  async function start(){
+  api.canDownload=await call('downloads','able').then(Boolean,()=>false);
   take(await call('servers'));changed('content');
   await look();
  }
@@ -127,7 +128,68 @@ export function createLibrary({call,askPin,notice=()=>{},now=Date.now}){
  const everyLive=()=>servers.filter(one=>live(one.server)).map(one=>one.server);
 
  // ── what the Media page asks ──
- async function answerMedia(path,query,method,body){
+ // ── what is on its way: on every server that lets us in, and on this device ──
+ // A server's own numbers get its slot in front; what this device fetches itself begins with "here".
+ const moving=new Map();let landed=null;
+ const marked=(server,job)=>({...job,id:slotOf.get(server)+'-'+job.id,where:'on '+nameOf(server)});
+ const ours=job=>({...job,id:'here-'+job.id,mine:true,manage:true,where:'on '+here+(job.server?', for '+nameOf(job.server):'')});
+ /** One server's list. Asked often only while something moves there, and never waited for long. */
+ function listOf(server,kind,idle){
+  const mark=server+' '+kind,held=moving.get(mark)||{body:{},at:0,asked:null};moving.set(mark,held);
+  if(!held.asked&&now()-held.at>(idle(held.body)?9000:1500))held.asked=ask(server,'/api/media/'+kind).then(got=>{if(got.status===200)held.body=got.body;held.at=now();},()=>{held.at=now();}).finally(()=>{held.asked=null;});
+  return Promise.race([held.asked,new Promise(done=>setTimeout(done,held.at?1500:6000))]).then(()=>held.body);
+ }
+ const everyList=(kind,idle)=>Promise.all(everyLive().map(async server=>[server,await listOf(server,kind,idle)]));
+ const soon=server=>{for(const [mark,held] of moving)if(mark.startsWith(server+' '))held.at=0;};
+ async function answerMoving(path,query,method,body,raw){
+  const [,kind,id='',act='']=/^\/(downloads|uploads)(?:\/([^/]+))?(?:\/([\w-]+))?$/.exec(path)||[];
+  const pass=(server,rest,init)=>{soon(server);return ask(server,'/api/media/'+kind+rest+(query.size?'?'+query:''),init);};
+  const init=body&&!raw.binary?post(method,body):{method,...(raw.body?{type:raw.type,body:raw.body}:{})};
+  if(!id||id==='torrent'){
+   if(method==='GET'){
+    if(kind==='uploads'){
+     const all=await everyList('uploads',one=>!(one.uploads?.length||one.others?.some(up=>!up.key)));
+     // What this device downloads and passes on is one thing, and has its row already.
+     const passed=new Set((await call('downloads','list').catch(()=>[])).flatMap(job=>job.ups||[]));
+     const part=name=>all.flatMap(([server,one])=>(one[name]||[]).filter(up=>!passed.has(up.id)).map(up=>marked(server,up)));
+     return ok({uploads:part('uploads'),done:part('done'),others:part('others'),manage:false});
+    }
+    const mine=await call('downloads','list').catch(()=>[]);
+    // What this device has just added to a server is read from there, so that it is in the library too.
+    const ended=mine.filter(job=>job.state==='done'&&job.server&&!landed?.has(job.id));
+    if(landed)for(const server of new Set(ended.map(job=>job.server)))void gather(server,{again:true});
+    landed??=new Set();for(const job of ended)landed.add(job.id);
+    const all=await everyList('downloads',one=>!one.downloads?.some(job=>['queued','running','storing','finishing'].includes(job.state)));
+    return ok({downloads:[...mine.map(ours),...all.flatMap(([server,one])=>(one.downloads||[]).map(job=>marked(server,job)))]});
+   }
+   // Something new. One that is tried again goes the way it went before.
+   let {here:alone,to}=api.way,again=body?.again||'';
+   if(again){alone=again.startsWith('here-');to=alone?(await call('downloads','list')).find(one=>'here-'+one.id===again)?.server||'':bySlot(again);}
+   if(kind==='uploads'||id==='torrent')alone=false;
+   if(!alone&&!to)return no(422,kind==='uploads'?'Choose the server to add it to.':'A server downloads this. Choose one.');
+   // The PIN is given now, while somebody is here, and not when a long download has ended.
+   if(to&&await ensure(to,{full:true})!=='open')return no(401,nameOf(to)+' was not opened.');
+   if(alone)return call('downloads','add',{url:body.url,server:to}).then(job=>ok({download:ours(job)}),error=>no(422,said(error)));
+   const sent=again?post('POST',{url:body.url}):init,got=await pass(to,id&&'/'+id,sent);
+   if(got.status<300){if(got.body.download)got.body.download=marked(to,got.body.download);else if(kind==='uploads'&&got.body.id)got.body=marked(to,got.body);}
+   return got;
+  }
+  if(id.startsWith('here-')){
+   const name=method==='DELETE'?'remove':act,own=id.slice(5);
+   if(name==='resume'){const job=(await call('downloads','list')).find(one=>one.id===own);if(job?.server&&await ensure(job.server,{full:true})!=='open')return no(401,nameOf(job.server)+' was not opened.');}
+   return call('downloads',name,own).then(()=>ok({ok:true}),error=>no(422,said(error)));
+  }
+  const server=bySlot(id);if(!server)return no(404,'That is no longer here.');
+  if(!live(server)&&await ensure(server,{full:true})!=='open')return no(401,nameOf(server)+' was not opened.');
+  const got=await pass(server,'/'+id.slice(id.indexOf('-')+1)+(act&&'/'+act),init);
+  if(act==='complete'&&got.status<300)void gather(server,{again:true});
+  return got;
+ }
+ const bySlot=id=>servers.find(one=>String(one.slot)===String(id).split('-')[0])?.server;
+ const said=error=>String(error?.message||error).replace(/^(?:Error invoking remote method [^:]+: )?(?:Error: )?/,'');
+
+ async function answerMedia(path,query,method,body,raw){
+  if(/^\/(downloads|uploads)(\/|$)/.test(path))return answerMoving(path,query,method,body,raw);
   const all=docs(),key=query.get('key')||body?.key||'',server=key&&serverOf(key),doc=server&&find(server).doc;
   const at=method+' '+path;
   switch(at){
@@ -139,11 +201,9 @@ export function createLibrary({call,askPin,notice=()=>{},now=Date.now}){
    case 'GET /music-taste':return ok(media.tastes(all));
    case 'GET /music-picks':return ok(media.picks(all));
    case 'GET /watching':return ok(media.watching(all));
-   case 'GET /capabilities':return ok({upload:false,manage:false});
+   case 'GET /capabilities':return ok({upload:true,manage:false});
    case 'GET /conversions':return ok({files:{},behind:[]});
    case 'GET /suggestions':return ok({suggestions:[],pending:0});
-   case 'GET /downloads':return ok({downloads:[]});
-   case 'GET /uploads':return ok({uploads:[],done:[]});
    case 'PUT /choices':
     for(const one of all)one.media.choices={...one.media.choices,...body};
     for(const one of everyLive())void tell(one,'/api/media/choices',post('PUT',body),true);
@@ -257,7 +317,9 @@ export function createLibrary({call,askPin,notice=()=>{},now=Date.now}){
   return got;
  }
 
- const api={start,look,ensure,gather,docs,serverOf,nameOf,ready:null,
+ const api={start,look,ensure,gather,docs,serverOf,nameOf,ready:null,here,
+  /** Which device fetches what is asked for next, and the server it goes to ('' keeps it on this device). */
+  way:{here:false,to:''},canDownload:false,
   refresh:async()=>{take(await call('servers'));changed('content');await look();},
   /** Which server is being woken, as the app says it. */
   waking:server=>{wakingNow=server||'';changed('access');},
@@ -306,7 +368,7 @@ export function createLibrary({call,askPin,notice=()=>{},now=Date.now}){
    const url=new URL(address,'https://app/'),path=url.pathname;
    let sent=null;if(typeof body==='string'&&body)try{sent=JSON.parse(body);}catch{/* A file. */}
    try{
-    if(path==='/api/media'||path.startsWith('/api/media/'))return await answerMedia(path.slice(10),url.searchParams,method,sent);
+    if(path==='/api/media'||path.startsWith('/api/media/'))return await answerMedia(path.slice(10),url.searchParams,method,sent,{body,type,binary:!sent&&body!=null});
     if(path.startsWith('/v1/browser/messages/'))return await answerMessages(path.slice(20),url.searchParams,method,sent,{type,body,size});
    }catch{return no(503,'That e-server could not be reached.');}
    return no(404,'');
