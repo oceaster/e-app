@@ -14,7 +14,7 @@ const PIXEL=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
 /** @param options {id, name, pin, free, files:[path], titles, chats, pages (path, pinGiven) => {type, body} or null} */
 async function eServer({id,name,pin='',free=false,files=[],titles={},shows={},tracks={},people=[],group=[],seconds=2,pages=null}){
  const key=file=>`instances/${id}/media/${file}`,sessions=new Map(),log=[];
- const known={asleep:false,sent:[],expiry:'3m',watching:[],tastes:[],downloads:[],others:[],uploads:[],orders:[]};
+ const known={unmarked:[],asleep:false,sent:[],expiry:'3m',watching:[],tastes:[],downloads:[],others:[],uploads:[],orders:[]};
  let next=1000;
  const messages={'server-chat':group,...Object.fromEntries(people.map(one=>[`dm:1:${one.account_id}`,one.messages]))};
  const row=(thread,kind,title,more={})=>({id:thread,kind,title,last:messages[thread].at(-1)||null,...more});
@@ -28,6 +28,8 @@ async function eServer({id,name,pin='',free=false,files=[],titles={},shows={},tr
   const issue=(session)=>{const fresh=crypto.randomBytes(8).toString('hex');sessions.set(fresh,session);return {'Set-Cookie':`sec_session=${fresh}; HttpOnly; Path=/`};};
   if(known.asleep)return json({state:'asleep'},421);
   if(where==='/healthz')return response.end('ok');
+  // What the gateway answers a request that is not the app's own.
+  if(!request.headers['x-easter-desktop']){known.unmarked.push(where);response.writeHead(403);return response.end('Use e-app.');}
   if(where==='/auth/session')return json({alive:Boolean(mine?.alive),resumable:Boolean(mine&&!mine.alive)});
   if(where==='/auth'){
    if(body.pin!==pin)return json({ok:false,error:'Wrong PIN',block:0});

@@ -1411,10 +1411,13 @@ async function connect(){
  if(oldVersion&&updateLevel(oldVersion,VERSION)!=='patch')await activeSession.clearCache();
  if(oldVersion&&updateLevel(oldVersion,VERSION)==='major')await activeSession.clearStorageData();
  config.serverVersions={...config.serverVersions,[home()]:VERSION};await save();
+ // This session is one server's, by either address, and the library goes on asking it after another was opened.
+ const addresses=[config.server,home()];
+ const ownRequest=url=>serverRequest(url,config.server)||addresses.some(address=>address&&serverRequest(url,address));
  activeSession.webRequest.onBeforeSendHeaders((details,callback)=>{
   const headers={...details.requestHeaders};delete headers[HEADER];delete headers[HEADER.toLowerCase()];
   // The harness uses another TLS port on the same server. This UI hint carries no credentials.
-  if(serverRequest(details.url,config.server))headers[HEADER]=CLIENT;
+  if(ownRequest(details.url))headers[HEADER]=CLIENT;
   if(!['GET','HEAD','OPTIONS'].includes(details.method)&&serverRequest(details.url,config.server))requests.add(details.id);
   callback({requestHeaders:headers});
  });

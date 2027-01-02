@@ -36,6 +36,7 @@ const song=(title,artist)=>({title,artist,album:'Tides',albumId:null,year:2019})
 (async()=>{
  const house=await eServer({id:'home0001',name:'Home',pin:'1234',seconds:60,pages,files:['music/Harbour Lights.mp3','music/Low Water.mp3'],
   tracks:{'music/Harbour Lights.mp3':song('Harbour Lights','North Pier'),'music/Low Water.mp3':{...song('Low Water','North Pier'),albumId:'0b9f6f3c-1111-4222-8333-444455556666'}}});
+ house.origin=house.origin.replace('127.0.0.1','localhost'); // e-servers have names of their own, which is how the app tells them apart
  const studio=await eServer({id:'studio01',name:'Studio',pin:'5678',seconds:60,pages,files:['music/Open Door.mp3','music/Second Take.mp3','movies/The Quiet Coast (2021).mp4'],
   tracks:{'music/Open Door.mp3':song('Open Door','Studio Band'),'music/Second Take.mp3':song('Second Take','Studio Band')},
   titles:{'movies/The Quiet Coast (2021).mp4':{film:{id:1,title:'The Quiet Coast',year:2021,released:'2021-05-01',overview:'A keeper returns.',poster:'coast.jpg',backdrop:null,genres:[],cast:[],crew:[],minutes:102}}}});
@@ -147,5 +148,11 @@ const song=(title,artist)=>({title,artist,album:'Tides',albumId:null,year:2019})
  await until('it in the app',async()=>(await library(SOUND)).playing&&(await island(shell)).startsWith('Second Take'));
  await shell("document.getElementById('media-open').click()");await shot('server-song-in-media');
  console.log('ok it goes on also where the app’s Media was never opened');
+ // ── and while another e-server is opened, the one it comes from is still asked for the rest of it ──
+ await open(house,'1234');await library("document.querySelector('audio').currentTime=50");
+ await until('the rest of it beside another',async()=>{const now=await library(SOUND);return now.playing&&now.at>51;});
+ await library("fetch('/api/media').then(one=>one.text())");
+ assert.deepEqual(studio.unmarked,[],'each e-server is asked as the app, whichever window is open');assert.deepEqual(house.unmarked,[]);
+ console.log('ok it goes on while another e-server is opened');
  app.exit(0);
 })().catch(fail);
