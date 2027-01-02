@@ -28,16 +28,21 @@ class Library{
   *  @param seal {seal(text)=>Buffer, open(Buffer)=>text} or null when this computer has no keyring */
  constructor({home,account,rows,whole=()=>true,sessionFor,bind,wake,token,seal}){
   Object.assign(this,{home:path.join(home,'library'),account,rows,whole,sessionFor,bind,wake,token,seal});
-  this.slots=[];this.held=new Map();this.mine=new Set();this.opening=null;this.visits=null;this.fetching=null;
+  this.slots=[];this.held=new Map();this.mine=new Set();this.opening=null;this.carried=new Map();this.visits=null;this.fetching=null;
  }
  slot(server){let at=this.slots.indexOf(server);if(at<0)at=this.slots.push(server)-1;return at;}
  nameOf(server){return this.rows().find(row=>row.origin===server)?.name||'Your e-server';}
  known(server){return this.rows().some(row=>row.origin===server);}
  async send(server,where,{timeout=TIMEOUT,headers={},...init}={}){
   if(!this.known(server))throw Error('This e-server is not on your account.');
-  return this.sessionFor(server).fetch(server+where,{credentials:'include',cache:'no-store',...init,
+  const carried=this.carried.get(server);
+  const answer=await (carried||this.sessionFor(server)).fetch(server+where,{credentials:'include',cache:'no-store',...init,
    headers:{...headers,[HEADER]:CLIENT,[REQUEST_HEADER]:'1'},signal:init.signal||AbortSignal.timeout(timeout)});
+  if(carried&&answer.status===401)this.carried.delete(server);
+  return answer;
  }
+ /** Its window begins at the PIN again, and what is playing from it here goes on with the PIN session it has. */
+ carry(server,own){this.carried.set(server,own);}
 
  // ── what is kept ──
  file(server,account=this.account()){return path.join(this.home,hash(String(account)).slice(0,24),hash(server).slice(0,24));}
@@ -60,7 +65,7 @@ class Library{
   const next=file+'.'+crypto.randomUUID();await fs.writeFile(next,data,{mode:0o600});await fs.rename(next,file);
  }
  /** Signing out takes everything along, pictures too. */
- async wipe(){this.stop();await this.downloads?.wipe();this.held.clear();this.mine.clear();(await this.opening)?.bound.clear();await fs.rm(this.home,{recursive:true,force:true}).catch(()=>{});}
+ async wipe(){this.stop();await this.downloads?.wipe();this.held.clear();this.mine.clear();this.carried.clear();(await this.opening)?.bound.clear();await fs.rm(this.home,{recursive:true,force:true}).catch(()=>{});}
  async servers(){
   const rows=this.rows();
   // What was kept of a server this person has left goes with it.
@@ -99,7 +104,7 @@ class Library{
   });
  }
  /** Its own window is open: the PIN was given there, and what is on it is read now and then. */
- async visited(server){this.mine.add(server);const door=await this.door();door.bound.add(server);this.visits.start(server);}
+ async visited(server){this.carried.delete(server);this.mine.add(server);const door=await this.door();door.bound.add(server);this.visits.start(server);}
  /** Its window begins at the PIN again (forgetPin): the library has to be let in again too. */
  async left(server){(await this.door()).bound.delete(server);}
  stop(){this.visits?.stop();}

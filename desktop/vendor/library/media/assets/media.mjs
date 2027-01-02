@@ -949,7 +949,7 @@ const shellParams=new URLSearchParams(location.search);
 const musicShell=shellParams.get('shell')==='1'&&shellParams.get('route')==='media'&&parent!==window
   &&shellParams.get('nav')&&shellParams.get('tok');
 const shellOrigin=shellParams.get('parent')||location.origin;
-let lastMusicState;
+let lastMusicState,lastSession;
 
 function musicIsExpanded(){
   return !state.panel&&Boolean(state.current)&&state.library===libraryOf(state.current)&&app.dataset.workspaceView!=='list';
@@ -975,6 +975,14 @@ function syncMusicPlayer(){
     elapsed:Math.floor(audio.currentTime||0),about:described(shown.object),
     rateable:libraryOf(shown.object)==='music'&&tastesReady,rating:libraryOf(shown.object)==='music'?tastes.get(shown.object.key)?.rating||null:null,
     duration:Number.isFinite(audio.duration)?Math.floor(audio.duration):null}:null;
+  // What is behind it, for the app to go on with when this server is left (e-app, main.cjs handOver).
+  const slot=shown&&slotOf(shown.object),{key,kind,queue,mixed}=slot?reportOf(slot,sessionFor(slot)):{};
+  const session=slot?{key,kind,queue,mixed}:null,told=JSON.stringify(session);
+  if(told!==lastSession){
+    lastSession=told;
+    parent.postMessage({type:'shell:music-session',navigationId:shellParams.get('nav'),
+      token:shellParams.get('tok'),session},shellOrigin==='null'?'*':shellOrigin);
+  }
   const snapshot=JSON.stringify(music);
   if(snapshot===lastMusicState)return;
   lastMusicState=snapshot;
@@ -987,6 +995,8 @@ if(musicShell)window.addEventListener('message',event=>{
       ||data.navigationId!==shellParams.get('nav')||data.token!==shellParams.get('tok'))return;
   // A call in the window (e-app call.js) turns the music down until it ends.
   if(data.control==='duck'){duck('call',data.at===true);return;}
+  // What was playing in a server's window goes on here (e-app, library.mjs).
+  if(data.control==='take'){if(typeof data.at?.key==='string')void handed(data.at);return;}
   const shown=shownSession(),audio=shown?.el;
   if(!audio)return;
   if(data.control==='exit'){quitSession(shown);return;}
@@ -1577,21 +1587,30 @@ async function askDevices(){
 }
 (function devicesLoop(){void askDevices().finally(()=>setTimeout(devicesLoop,5000));})();
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)void askDevices();});
+/** Go on with what was playing elsewhere: the same file, what follows it, and the place in it. */
+function takeUp(got){
+  const object=objectFor(got.key);
+  if(got.kind==='music'){
+    const pool=state.objects.filter(o=>libraryOf(o)==='music');
+    let queue=(got.queue||[]).map(objectFor),place=queue.findIndex(o=>o.key===got.key);
+    if(place<0){queue=[object];place=0;}
+    open(queue[place],queue,place,got.mixed?pool:null);
+  }else open(object,[object]);
+  const el=playing();
+  const go=()=>{el.currentTime=got.position||0;if(!got.paused)void el.play().catch(()=>{});};
+  if(el.readyState>=1)go();else{el.addEventListener('loadedmetadata',go,{once:true});el.preload='auto';el.load();}
+}
+/** The same from an e-server's window. Its library may have come here only just now, and a mix is drawn from the list. */
+async function handed(got){
+  if(!state.objects.some(one=>one.key===got.key))await load();
+  takeUp(got);
+}
 async function takeHere(one){
   showDevices(false);devicesButton.disabled=true;
   try{
     const got=await api('/now-playing/take',{method:'POST',headers:{'Content-Type':'application/json'},
       body:JSON.stringify({device:thisDevice,source:one.device,kind:one.kind})});
-    const object=objectFor(got.key);
-    if(got.kind==='music'){
-      const pool=state.objects.filter(o=>libraryOf(o)==='music');
-      let queue=(got.queue||[]).map(objectFor),place=queue.findIndex(o=>o.key===got.key);
-      if(place<0){queue=[object];place=0;}
-      open(queue[place],queue,place,got.mixed?pool:null);
-    }else open(object,[object]);
-    const el=playing();
-    const go=()=>{el.currentTime=got.position||0;if(!got.paused)void el.play().catch(()=>{});};
-    if(el.readyState>=1)go();else{el.addEventListener('loadedmetadata',go,{once:true});el.preload='auto';el.load();}
+    takeUp(got);
     given[got.kind]=null;
     void reportPlaying();
   }catch(e){error(e);}

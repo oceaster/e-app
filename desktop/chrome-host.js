@@ -439,10 +439,61 @@ function openMediaAt(fragment){
   entry.node.contentWindow.location.hash=fragment;mediaWanted=null;
  }}catch(error){/* not loaded yet: shell:ready applies it */}
 }
-function musicEntry(){
+/* THE APP'S OWN PLAYER (Owen, 2027-01-02): what its Media plays, from any e-server, goes on when a server is
+   opened, and this island shows and steers it until something is played here. Whichever began last is
+   shown, and it pauses the other. */
+var appEntry={app:true,music:null,node:{hidden:true}};
+function ownMusicEntry(){
  var entry=resident.get("media");
  return entry?.node.isConnected?entry:null;
 }
+function musicEntry(){
+ var own=ownMusicEntry(),app=appEntry.music;
+ return app&&(!own?.music||!app.paused&&own.music.paused)?appEntry:own;
+}
+function appMusicNow(music){
+ var began=music&&!music.paused&&(!appEntry.music||appEntry.music.paused),own=ownMusicEntry();
+ appEntry.music=musicShown(music,function(art){return /^data:image\/jpeg;base64,[A-Za-z0-9+\/=]+$/.test(art);});
+ if(began&&own?.music&&!own.music.paused)musicCommand(own,"pause");
+ if(!appEntry.music)appEntry.toldQuiet=false;else tellQuiet();
+ paintMusic();systemMedia();tellApp();
+}
+/* A player's state as it may be shown: plain text, whole seconds, and a picture address `mayShow` allows. */
+function musicShown(music,mayShow){
+ var validTime=function(value){return Number.isSafeInteger(value)&&value>=0;};
+ return music&&typeof music.title==="string"&&validTime(music.elapsed)?{
+  title:music.title.slice(0,200),paused:music.paused===true,expanded:music.expanded===true,video:music.video===true,
+  elapsed:music.elapsed,duration:validTime(music.duration)?music.duration:null,about:mediaAbout(music.about,mayShow),
+  rateable:music.rateable===true,rating:["dislike","like","love"].includes(music.rating)?music.rating:null
+ }:null;
+}
+/* What plays here is told to the app, which goes on with it when this server is left. Null while the app's
+   own player is the one shown. */
+var toldApp="null",toldBehind="";
+function tellApp(){
+ var bridge=window.eServerChrome;if(!bridge?.serverMusic)return;
+ var own=ownMusicEntry(),session=own?.music&&own.session&&musicEntry()===own?own.session:null;
+ var now=session?{key:session.key,position:own.music.elapsed,paused:own.music.paused}:null;
+ var told=JSON.stringify(now),behind=JSON.stringify(session);if(told===toldApp&&behind===toldBehind)return;
+ /* What follows it is long, and is sent when it changes. */
+ if(now&&behind!==toldBehind)now=Object.assign({},session,now);
+ toldApp=told;toldBehind=behind;bridge.serverMusic(now);
+}
+/* A call, a clip or a voice message on this server turns the app's music down too. */
+var focusHeld=new Map(),focusTimer=null;
+function tellQuiet(){
+ var now=Date.now();focusHeld.forEach(function(until,id){if(until<now)focusHeld.delete(id);});
+ var quiet=callSound||focusHeld.size>0;
+ if(appEntry.music&&Boolean(appEntry.toldQuiet)!==quiet){appEntry.toldQuiet=quiet;musicCommand(appEntry,"duck",quiet);}
+ if(focusHeld.size&&!focusTimer)focusTimer=setTimeout(function(){focusTimer=null;tellQuiet();},2000);
+}
+try{
+ new BroadcastChannel("easter-audio-focus").onmessage=function(event){
+  var data=event.data;if(!data||typeof data.id!=="string")return;
+  if(data.playing===true)focusHeld.set(data.id,Date.now()+8000);else focusHeld.delete(data.id);
+  tellQuiet();
+ };
+}catch(error){/* no channel: only calls turn it down */}
 function musicTime(seconds){
  var hours=Math.floor(seconds/3600),minutes=Math.floor(seconds%3600/60);
  return (hours?hours+":"+String(minutes).padStart(2,"0"):minutes)+":"+String(seconds%60).padStart(2,"0");
@@ -476,11 +527,11 @@ function paintMusic(){
  paintMusicPlayer(music);
 }
 /* The title, artist and poster the Media page reports, kept to plain text and its own picture address. */
-function mediaAbout(about){
+function mediaAbout(about,mayShow){
  var text=function(value){return typeof value==="string"?value.slice(0,200):"";};
  if(!about||typeof about!=="object")return null;
  var art=typeof about.art==="string"&&(/^\/api\/media\/art\/w342\/[^?#\/]+$/.test(about.art)
-  ||/^\/api\/media\/covers\/(?:250|500)\/[0-9a-f-]{36}$/.test(about.art))?about.art:null;
+  ||/^\/api\/media\/covers\/(?:250|500)\/[0-9a-f-]{36}$/.test(about.art)||mayShow?.(about.art))?about.art:null;
  return {title:text(about.title),artist:text(about.artist),album:text(about.album),art:art};
 }
 /* The system's media controls read this window, not the Media page inside it, so it is told here. */
@@ -506,6 +557,7 @@ if(navigator.mediaSession){
  });
 }
 function musicCommand(entry,control,at){
+ if(entry.app){window.eServerChrome?.appMusicCommand?.(control,at);return;}
  entry.node.contentWindow?.postMessage({type:"shell:music-command",navigationId:String(entry.id),
   token:entry.token,control:control,at:at},SERVER_ORIGIN);
 }
@@ -535,7 +587,7 @@ if(musicPlayer){
  seek.addEventListener("input",function(){seek.dataset.held="1";musicPlayer.querySelector(".sf-player-at").textContent=musicTime(Number(seek.value));});
  seek.addEventListener("change",function(){delete seek.dataset.held;playerCommand("seek",Number(seek.value));});
  musicPlayer.querySelector(".sf-player-page").addEventListener("click",function(){
-  var entry=musicEntry();musicPlayerOpen(false);if(!entry?.music)return;navigate("media");musicCommand(entry,"open");
+  var entry=musicEntry();musicPlayerOpen(false);if(!entry?.music)return;if(!entry.app)navigate("media");musicCommand(entry,"open");
  });
  /* ⋯ (Owen, 2026-12-23): Share sends what plays into a Messages conversation, from the Media
     page's Share panel; Exit Player ends that player, music or film. The big player's ✕ only
@@ -545,7 +597,7 @@ if(musicPlayer){
  menuButton.addEventListener("click",function(){menuOpen(menuList.hidden);});
  musicPlayer.addEventListener("pointerdown",function(event){if(!menuList.hidden&&!event.target.closest(".sf-player-more"))menuOpen(false);});
  musicPlayer.querySelector(".sf-player-share").addEventListener("click",function(){
-  var entry=musicEntry();menuOpen(false);musicPlayerOpen(false);if(!entry?.music)return;navigate("media");musicCommand(entry,"share");
+  var entry=musicEntry();menuOpen(false);musicPlayerOpen(false);if(!entry?.music)return;if(!entry.app)navigate("media");musicCommand(entry,"share");
  });
  musicPlayer.querySelector(".sf-player-exit").addEventListener("click",function(){
   var entry=musicEntry();menuOpen(false);musicPlayerOpen(false);if(entry?.music)musicCommand(entry,"exit");
@@ -586,9 +638,11 @@ function paintMusicPlayer(music){
 /* A ringing or live call (call.js) turns the music down, as a voice message does. */
 var callSound=false;
 window.addEventListener("easter:call-sound",function(event){
- callSound=event.detail?.on===true;
- var entry=musicEntry();if(entry){entry.toldCall=callSound;musicCommand(entry,"duck",callSound);}
+ callSound=event.detail?.on===true;tellQuiet();
+ var entry=ownMusicEntry();if(entry){entry.toldCall=callSound;musicCommand(entry,"duck",callSound);}
 });
+/* The app begins to tell what it plays, and learns that this window can show it. */
+window.eServerChrome?.appMusic?.(appMusicNow);
 window.addEventListener("easter:pin-locked",function(){
  var slot=document.querySelector("#server-pin-lock[open] #pin-music-controls");
  if(slot&&musicIsland){slot.append(musicIsland);paintMusic();}
@@ -935,16 +989,18 @@ window.addEventListener("message",function(event){
   return;
  }
  if(data.type==="shell:music-state"&&entry.key==="media"&&entry.route==="media"){
-  var music=data.music;
-  var elapsed=music?.elapsed,duration=music?.duration;
-  var validTime=function(value){return Number.isSafeInteger(value)&&value>=0;};
-  entry.music=music&&typeof music.title==="string"&&validTime(elapsed)?{
-   title:music.title.slice(0,200),paused:music.paused===true,expanded:music.expanded===true,video:music.video===true,
-   elapsed:elapsed,duration:validTime(duration)?duration:null,about:mediaAbout(music.about),
-   rateable:music.rateable===true,rating:["dislike","like","love"].includes(music.rating)?music.rating:null
-  }:null;
+  var playedBefore=entry.music&&!entry.music.paused;
+  entry.music=musicShown(data.music);
+  if(entry.music&&!entry.music.paused&&!playedBefore&&appEntry.music&&!appEntry.music.paused)musicCommand(appEntry,"pause");
   if(callSound&&!entry.toldCall){entry.toldCall=true;musicCommand(entry,"duck",true);}
-  paintMusic();systemMedia();
+  paintMusic();systemMedia();tellApp();
+  return;
+ }
+ if(data.type==="shell:music-session"&&entry.key==="media"&&entry.route==="media"){
+  var held=data.session,mine=function(key){return typeof key==="string"&&key.length<1200&&/^instances\/[^\/]+\/media\/(?:movies|music)\//.test(key);};
+  entry.session=held&&mine(held.key)?{key:held.key,kind:held.kind==="music"?"music":"film",
+   queue:Array.isArray(held.queue)?held.queue.filter(mine).slice(0,400):[],mixed:held.mixed===true}:null;
+  tellApp();
   return;
  }
  if(data.type==="shell:surface-capability"&&entry.key==="harness"){

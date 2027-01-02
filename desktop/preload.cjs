@@ -28,6 +28,9 @@ if(location.protocol==='file:'||chromeDocument){
   openBill:url=>ipcRenderer.invoke('client:bill',url),setLayout:value=>ipcRenderer.invoke('client:layout',value),
   // The app's own Media and Messages: where their page is, and what it may have done (desktop/library.cjs).
   libraryPage:'easter-library://app/library/index.html',library:(name,...args)=>ipcRenderer.invoke('client:library',name,...args),
+  // What its Media plays goes on behind an e-server's window, whose island shows and steers it.
+  libraryMusic:music=>ipcRenderer.send('client:library-music',music),libraryFront:()=>ipcRenderer.invoke('client:library-front'),
+  onLibraryCommand:run=>{ipcRenderer.on('client:library-command',(_event,control,at)=>run(control,at));ipcRenderer.send('client:library-ready');},
   // The servers this desktop runs Dexter's models for, and stopping for one without opening it.
   nodes:()=>ipcRenderer.invoke('client:nodes'),leaveNode:origin=>ipcRenderer.invoke('client:node-leave',origin),
   invitation:(id,inviteId,action)=>ipcRenderer.invoke('client:invitation',id,inviteId,action),
@@ -248,6 +251,10 @@ if(location.protocol==='file:'||chromeDocument){
   // The sub-app this client last had open: given one, it is kept; either way the answer is the record.
   lastApp:route=>ipcRenderer.invoke('client:last-app',String(route||'')),
   mediaHelp:()=>ipcRenderer.invoke('client:media-help'),mediaSettings:kind=>ipcRenderer.invoke('client:media-settings',String(kind||'')),mediaRetry:()=>ipcRenderer.invoke('client:media-retry'),
+  // The app's own player, which goes on here; and what this server plays, which goes on in the app (chrome-host.js).
+  appMusic:run=>{ipcRenderer.on('client:app-music',(_event,music)=>run(music));ipcRenderer.send('client:app-music-shown');},
+  appMusicCommand:(control,at)=>ipcRenderer.send('client:app-music-command',control,at),
+  serverMusic:music=>ipcRenderer.send('client:server-music',music),
   signOut:()=>ipcRenderer.invoke('company:signout')
  });
 

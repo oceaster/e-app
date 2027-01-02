@@ -16,7 +16,8 @@ window.addEventListener('message',event=>{
  const data=event.data;
  if(data?.type==='library:reply'){const one=waiting.get(data.id);if(!one)return;waiting.delete(data.id);if(data.ok)one.done(data.value);else one.fail(Error(data.error||'It could not be done.'));}
  else if(data?.type==='library:show')show(data.page,data.theme);
- else if(data?.type==='library:pause'){const heard=$('media').contentDocument;for(const one of heard?.querySelectorAll('audio,video')||[])one.pause();}
+ else if(data?.type==='library:behind')behind=data.on===true;
+ else if(data?.type==='library:take')void takeUp(data.music);
  else if(data?.type==='library:music-command')command(data.control,data.at);
  else if(data?.type==='library:waking')wakes(data.server);
  else if(data?.type==='library:servers')void library.refresh();
@@ -47,7 +48,10 @@ $('pin-ask-template').innerHTML=await (await fetch('/pin.html')).text();
 await new Promise((done,fail)=>{const script=document.createElement('script');script.src='/theme/assets/pin-entry.js';script.onload=done;script.onerror=fail;document.head.append(script);});
 /** Ask for one server's PIN. Music does not wait for somebody who is not there: untouched for half a
  *  minute, the pad goes and the track is passed over. The first touch stops the clock. */
+let behind=false;
 async function askPin({name,timed,take}){
+ // Behind an e-server's window nobody sees the pad: music passes over the track at once, a film comes to the front.
+ if(behind||document.visibilityState==='hidden'){if(timed)return 'expired';parent.postMessage({type:'library:front'},'*');}
  const dialog=$('server-pin-ask');notice('');
  dialog.querySelector('.pin-server span').textContent=name;
  const clock=document.createElement('p');clock.className='pin-skips';
@@ -126,10 +130,11 @@ library.ready=library.start().catch(()=>notice('Your e-servers could not be read
 setInterval(()=>{paintServers();if(current&&document.visibilityState==='visible')void library.look();},60000);
 
 // ── the two pages ──
+const MEDIA='/media.html?shell=1&route=media&nav=library&tok=library#';
 function place(){
  for(const page of ['media','messages']){
   const frame=$(page),here=current===page&&some(page);
-  if(here&&!frame.src)frame.src=page==='media'?'/media.html?shell=1&route=media&nav=library&tok=library#'+(fetching?'downloads':'movies'):'/library/messages.html';
+  if(here&&!frame.src)frame.src=page==='media'?MEDIA+(fetching?'downloads':'movies'):'/library/messages.html';
   if(page==='media')$('libraries').hidden=current!==page||!library.servers().length;
   if(frame.hidden===here){frame.hidden=!here;if(here)frame.contentDocument?.dispatchEvent(new Event('easter:shown'));}
  }
@@ -159,9 +164,37 @@ $('libraries').addEventListener('click',event=>{const button=event.target.closes
 // ── what plays: told to the app, whose island has it on every page (desktop/island.mjs) ──
 const say=message=>parent.postMessage(message,'*');
 const command=(control,at)=>$('media').contentWindow?.postMessage({type:'shell:music-command',navigationId:'library',token:'library',control,at},location.origin);
+let told=null,cover={of:'',small:''};
 function tellPlaying(music){
  const about=music?.about,art=about?.art?new URL(about.art,location.href).href:'';
- say({type:'library:music',music:music&&{...music,about:about&&{...about,art}}});
+ told=music&&{...music,about:about&&{...about,art}};
+ if(art!==cover.of){cover={of:art,small:''};if(art)void small(art).then(data=>{if(cover.of===art){cover.small=data;send();}},()=>{});}
+ send();
+}
+const send=()=>say({type:'library:music',music:told,cover:cover.small});
+/** Its picture, small enough to hand to an e-server's window, which cannot ask this app for it. */
+async function small(art){
+ const image=await createImageBitmap(await (await fetch(art)).blob()),size=Math.min(1,200/Math.max(image.width,image.height));
+ const canvas=document.createElement('canvas');canvas.width=Math.max(1,Math.round(image.width*size));canvas.height=Math.max(1,Math.round(image.height*size));
+ canvas.getContext('2d').drawImage(image,0,0,canvas.width,canvas.height);return canvas.toDataURL('image/jpeg',.8);
+}
+/** WHAT AN E-SERVER WAS PLAYING GOES ON HERE once its window is left (Owen, 2027-01-02): the same file, what
+ *  follows it, and the place in it. */
+let taking=0;
+async function takeUp(music){
+ const turn=++taking;
+ await library.ready;
+ // Its window was open just now, so it lets this page in without asking.
+ await library.look();
+ if(!library.serverOf(music.key))await library.gather(music.server);
+ if(!library.serverOf(music.key)||turn!==taking)return;
+ const frame=$('media');
+ if(!frame.src){frame.src=MEDIA+(music.kind==='music'?'music':'movies');}
+ for(let i=0;i<150&&turn===taking;i++){
+  // The page listens once it has drawn its list.
+  if(frame.contentDocument?.querySelector('#media-items > *,#media-empty:not([hidden])')&&frame.contentDocument.readyState==='complete'){command('take',music);return;}
+  await new Promise(done=>setTimeout(done,100));
+ }
 }
 
 // SOMEBODY IS HERE: a server that was given its PIN stays open while its library is used, as it does

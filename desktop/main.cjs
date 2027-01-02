@@ -631,11 +631,13 @@ async function refreshTailnet(){
 async function openServers(){
  dexter?.leave();
  if(!company?.authorized()){accountChanged();return;}
+ handOver();
  // The account's theme is read on the way in, so the list and the card are never painted in the
  // wrong palette while the person looks at them.
  void readAccountTheme();
  publish({phase:'setup',view:'servers',title:'Your e-servers.',message:'Choose an e-server to connect to. Or create your own.',error:''});
  // THE CONNECTION STEPS ASIDE FOR THE CHOOSER (setupWindow() enforces it for every caller).
+ deliverPlayer();
  setupWindow();await Promise.all([refreshServers(),refreshInstances(),refreshTailnet()]);
 }
 /**
@@ -764,7 +766,7 @@ function leaveServer(){
  const current=win;
  library?.stop();
  if(current){stopFeed('left this e-server');if(!current.isDestroyed())current.destroy();}
- win=null;windowAccount=null;activeSession=null;chooserHides=null;requests.clear();captureGranted=false;
+ win=null;windowAccount=null;activeSession=null;chooserHides=null;serverPlays=null;requests.clear();captureGranted=false;
 }
 /** The open server again, from its own front door. The list stays until the page is there, so that something is always
  *  on screen; a page that takes over from this one while it loads is no failure. */
@@ -1249,7 +1251,34 @@ function dexterInbox(contents,frame,frameUrl){
 const preferences=(ses)=>({session:ses,preload:path.join(__dirname,'preload.cjs'),nodeIntegration:false,contextIsolation:true,sandbox:true,webSecurity:true,webviewTag:false,nodeIntegrationInSubFrames:true,allowRunningInsecureContent:false,plugins:true});
 // THE CHOOSER HAS NO STATE TO KEEP, so raising the connection closes it rather than hiding it — and
 // a window that is already gone must not make that throw inside an IPC handler.
-function closeChooser(){if(setup&&!setup.isDestroyed())setup.close();chooserHides=null;}
+// Except what it plays: then it is kept behind the connection (THE APP'S PLAYER, below).
+let letChooserGo=false;
+function closeChooser(always=false){
+ if(setup&&!setup.isDestroyed()){if(libraryPlayer&&!always)setup.hide();else{letChooserGo=true;setup.close();}}
+ chooserHides=null;
+}
+// ── THE APP'S PLAYER GOES ON IN AN E-SERVER'S WINDOW, AND BACK (Owen, 2027-01-02) ──
+// What the app's Media plays lives in the chooser's window. While there is a player, opening an e-server hides that
+// window instead of closing it, and the e-server's island shows and steers the player (chrome-host.js) until something
+// is played there. Left for the list, what the e-server played goes on in the app's Media, at the same place.
+/** What the app's Media plays; the window that shows it; what the open e-server plays; and that, on its way to Media. */
+let libraryPlayer=null,playerShownIn=null,serverPlays=null,handing=null,libraryReady=false,playerGone=null;
+function tellPlayer(){if(win&&!win.isDestroyed()&&playerShownIn===win.webContents)win.webContents.send('client:app-music',libraryPlayer);}
+function playerChanged(music){
+ libraryPlayer=music&&typeof music.title==='string'?music:null;tellPlayer();clearTimeout(playerGone);
+ // Ended while it was behind: that window has nothing left to keep.
+ if(!libraryPlayer)playerGone=setTimeout(()=>{if(!libraryPlayer&&win&&setup&&!setup.isDestroyed()&&!setup.isVisible())closeChooser(true);},5000);
+}
+/** An e-server whose window cannot show the player would leave it playing with nothing to stop it. */
+function playerNeedsIsland(current){
+ if(libraryPlayer)setTimeout(()=>{if(win===current&&!current.isDestroyed()&&playerShownIn!==current.webContents&&setup&&!setup.isDestroyed()&&!setup.isVisible())closeChooser(true);},8000);
+}
+function commandLibrary(control,at){if(setup&&!setup.isDestroyed())setup.webContents.send('client:library-command',control,at);}
+/** Before the open e-server is left for the list. */
+function handOver(){if(serverPlays&&win&&home())handing={...serverPlays,server:home()};serverPlays=null;}
+function deliverPlayer(){if(handing&&libraryReady&&setup&&!setup.isDestroyed()){commandLibrary('take',handing);handing=null;}}
+/** The app's own Media, over whatever is open. */
+function showMedia(){publish({phase:'setup',view:'media',title:'Media.',message:'TV & Movies and Music of all your e-servers.',error:''});setupWindow();}
 // ONE BAR-BEARING WINDOW, ENFORCED BY THE RUNNING APP.
 //
 // Owen reported the same thing three releases running: "there are still 2 nav bars in view when I
@@ -1303,7 +1332,7 @@ function setupWindow(){
  // A show from anywhere else - a tray press, an OS restore, a path added later - obeys the same rule.
  setup.on('show',()=>onlyOneVisible(setup));
  onlyOneVisible(setup); // it is born visible, and says 'show' to nobody
- setup.loadFile(shellFile);setup.webContents.setWindowOpenHandler(()=>({action:'deny'}));
+ libraryReady=false;setup.loadFile(shellFile);setup.webContents.setWindowOpenHandler(()=>({action:'deny'}));
  // EVERY DOCUMENT GETS THE CURRENT STATE ONCE IT HAS LOADED.
  // `publish()` is a broadcast into a window that may not be listening yet, and this window is
  // created AFTER the first publish: `openServers()` publishes the setup phase, then builds the
@@ -1330,18 +1359,32 @@ function setupWindow(){
   lastInstanceRefresh=now;
   void refreshInstances();
  });
+ // Closed by hand over an open e-server: what it plays goes on in that one.
+ setup.on('close',event=>{if(!letChooserGo&&!quitting&&libraryPlayer&&chooserHides&&!chooserHides.isDestroyed()&&chooserHides===win){event.preventDefault();showWindow(win);}});
  setup.on('closed',()=>{
   setup=null;
   // A chooser that closed without a new connection leaves the old one exactly as it was.
-  const back=chooserHides;chooserHides=null;
+  const back=chooserHides;chooserHides=null;letChooserGo=libraryReady=false;playerChanged(null);
   if(back&&!back.isDestroyed()&&back===win&&!quitting){showWindow(back);return;}
   // A NODE SERVES WITHOUT A WINDOW: closing the list then leaves the app in the tray.
   if(!win&&!quitting&&!(tray&&dexter?.serving()))app.quit();
  });return setup;
 }
 function persistent(){return safeStorage.isEncryptionAvailable()&&(!safeStorage.getSelectedStorageBackend||safeStorage.getSelectedStorageBackend()!=='basic_text');}
+/** A PIN given over the tailnet address opens the public one too, which is the one the library asks: one server, one session. */
+async function lendPin(){
+ if(config.server===home()||!activeSession)return;
+ try{
+  const [held]=await activeSession.cookies.get({name:'sec_session',url:config.server});
+  if(held)await activeSession.cookies.set({url:home(),name:'sec_session',value:held.value,httpOnly:true,secure:home().startsWith('https:'),sameSite:'lax',...(held.expirationDate?{expirationDate:held.expirationDate}:{})});
+ }catch{/* The library asks for the PIN itself. */}
+}
 /** Drop this install's remembered PIN session for the current server. The next load is the gate. */
 async function forgetPin(){
+ if(libraryPlayer&&library&&activeSession&&home())try{
+  const [held]=await activeSession.cookies.get({name:'sec_session',url:home()});
+  if(held){const own=session.fromPartition('carried-'+crypto.randomUUID());await own.cookies.set({url:home(),name:'sec_session',value:held.value,httpOnly:true,secure:home().startsWith('https:'),sameSite:'lax'});library.carry(home(),own);}
+ }catch{/* It asks for the PIN again. */}
  for(const origin of new Set([config.server,home()]))try{if(activeSession&&origin)await activeSession.cookies.remove(origin,'sec_session');}catch{}
  library?.left(home());
 }
@@ -1564,7 +1607,7 @@ async function connect(){
   await attachShell(current);
   // Dexter's link answers his model calls for this account; it needs the server session.
   const dexterCookie=await sessionCookie();
-  if(win===current&&dexterCookie&&company?.authorized()&&company.key()===windowAccount){dexter?.start(dexterCookie);library?.visited(home());}
+  if(win===current&&dexterCookie&&company?.authorized()&&company.key()===windowAccount){dexter?.start(dexterCookie);await lendPin();library?.visited(home());if(shellAttach.isShell(current.webContents.getURL(),config.server))playerNeedsIsland(current);}
   await startFeed(current);
  });
  current.webContents.on('did-start-navigation',(event,navigationURL,isInPlace,isMainFrame)=>{
@@ -1576,6 +1619,8 @@ async function connect(){
   if(navigationOrigin&&navigationOrigin===config.server)return;   // our own page reloading: the feed survives
   stopFeed('the window navigated to '+(String(navigationURL||'something else')));
  });
+ // The app's player does not outlive the last window somebody can see.
+ current.on('closed',()=>{if(win===current&&!switching&&!quitting&&!restartOnClosed&&setup&&!setup.isDestroyed()&&!setup.isVisible())closeChooser(true);});
  current.on('closed',()=>{if(win===current)stopFeed('the window closed');if(win===current)win=null;if(restartOnClosed){void (async()=>{await save();restart();})().catch(error=>explain('Could not restart e-server',error));}});
  current.on('resize',()=>{if(!current.isMaximized()&&!current.isMinimized()){config.bounds=current.getBounds();void save();}});
  current.webContents.on('will-prevent-unload',async event=>{
@@ -1614,7 +1659,7 @@ async function microsoft(){
 async function cancelSignIn(){auth?.abort();externalAuth=false;await ask('/desktop/auth/cancel',{method:'POST',body:{}}).catch(()=>{});await ask('/profiles/providers/cancel',{method:'POST',body:{}}).catch(()=>{});if(win)win.loadURL(config.server+'/account');}
 function probe(){return new Promise((resolve,reject)=>{const request=https.get(installer,{timeout:15000},response=>{response.resume();const prefix='https://github.com/oceaster/e-app/releases/tag/client-v';if(response.statusCode!==302||!response.headers.location?.startsWith(prefix))return reject(Error('Update service did not return a release.'));const version=response.headers.location.slice(prefix.length);try{updater.version(version);resolve(version);}catch(error){reject(error);}});request.on('error',reject);request.on('timeout',()=>request.destroy(Error('Update check timed out.')));});}
 async function mayRestart(){
- if(!win||dexter?.answering()||setup?.isVisible()||win.isFocused()||win.webContents.isCurrentlyAudible()||captureGranted||Date.now()-activity<60000||auth||externalAuth||company?.busy||downloads||library?.downloads?.busy()||requests.size)return false;
+ if(!win||dexter?.answering()||setup?.isVisible()||win.isFocused()||win.webContents.isCurrentlyAudible()||libraryPlayer&&!libraryPlayer.paused||captureGranted||Date.now()-activity<60000||auth||externalAuth||company?.busy||downloads||library?.downloads?.busy()||requests.size)return false;
  try{return await win.webContents.executeJavaScript("(()=>{const e=new Event('beforeunload',{cancelable:true});window.dispatchEvent(e);return !e.defaultPrevented;})()");}catch{return false;}
 }
 async function applyStaged(manual=false,forced=false){
@@ -1779,7 +1824,7 @@ async function start(){
 ipcMain.handle('client:back-to-servers',async event=>{
  serverFrame(event);
  switching=true;
- try{leaveServer();await openServers();}finally{switching=false;}
+ try{handOver();leaveServer();await openServers();}finally{switching=false;}
  return {ok:true};
 });
  ipcMain.handle('client:view',(event,value)=>{
@@ -1838,6 +1883,21 @@ ipcMain.handle('client:back-to-servers',async event=>{
  const rackAnswer=work=>async(...args)=>{try{return {ok:true,value:await work(...args)};}catch(error){return {ok:false,status:error?.status||0,error:sentence(error)};}};
  ipcMain.handle('client:instance-read',answered(rackAnswer((id,what)=>instancesClient().read(String(id||''),String(what||'')))));
  ipcMain.handle('client:instance-zone',answered(rackAnswer((id,zone)=>instancesClient().setZone(String(id||''),zone))));
+ // The app's player, in the two documents that show it (closeChooser, above).
+ ipcMain.on('client:library-music',(event,music)=>{try{local(event);}catch{return;}playerChanged(music);});
+ ipcMain.on('client:library-ready',event=>{try{local(event);}catch{return;}libraryReady=true;deliverPlayer();});
+ ipcMain.handle('client:library-front',answered(async()=>{showMedia();return {ok:true};}));
+ ipcMain.on('client:app-music-shown',event=>{if(chromeFrame(event)){playerShownIn=event.sender;tellPlayer();}});
+ ipcMain.on('client:app-music-command',(event,control,at)=>{
+  if(!chromeFrame(event)||!['toggle','locked-toggle','play','pause','next','previous','seek','rate','duck','exit','open','share'].includes(control))return;
+  if(control==='open'||control==='share')showMedia();
+  commandLibrary(control,at);
+ });
+ ipcMain.on('client:server-music',(event,music)=>{
+  if(!chromeFrame(event))return;
+  // What follows a track is sent when it changes, and holds until it does.
+  serverPlays=music&&!music.queue&&serverPlays?.key===music.key?{...serverPlays,...music}:music||null;
+ });
  ipcMain.handle('client:library',answered(rackAnswer(async(name,...args)=>name==='link'?openExternal(String(args[0]||'')):library.call(String(name),args))));
  ipcMain.handle('client:bill',answered(async value=>{
   const url=new URL(String(value||''));if(url.protocol!=='https:'||url.hostname!=='invoice.stripe.com')throw Error('This is not a bill.');

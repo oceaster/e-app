@@ -11,8 +11,8 @@ function tone(seconds){
  return Buffer.concat([head,data]);
 }
 const PIXEL=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M/wHwAEBgIApD5fRAAAAABJRU5ErkJggg==','base64');
-/** @param options {id, name, pin, free, files:[path], titles, chats} */
-async function eServer({id,name,pin='',free=false,files=[],titles={},shows={},tracks={},people=[],group=[],seconds=2}){
+/** @param options {id, name, pin, free, files:[path], titles, chats, pages (path, pinGiven) => {type, body} or null} */
+async function eServer({id,name,pin='',free=false,files=[],titles={},shows={},tracks={},people=[],group=[],seconds=2,pages=null}){
  const key=file=>`instances/${id}/media/${file}`,sessions=new Map(),log=[];
  const known={asleep:false,sent:[],expiry:'3m',watching:[],tastes:[],downloads:[],others:[],uploads:[],orders:[]};
  let next=1000;
@@ -34,6 +34,7 @@ async function eServer({id,name,pin='',free=false,files=[],titles={},shows={},tr
    if(body.resume){if(!mine)return json({ok:false,expired:true},401);mine.alive=true;return json({ok:true});}
    return json({ok:true},200,issue({alive:true,account:0}));
   }
+  if(pages){const page=pages(where,Boolean(mine?.alive),mine);if(page){response.writeHead(200,{'Content-Type':page.type});return response.end(page.body);}}
   if(where==='/auth/media'){
    if(!free)return json({ok:false,error:'pin_required'},403);
    if(request.headers.authorization!=='Bearer '+TOKEN||request.headers['x-easter-desktop-request']!=='1')return json({ok:false,error:'company_sign_in_required'},401);
