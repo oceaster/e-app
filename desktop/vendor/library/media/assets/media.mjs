@@ -187,7 +187,7 @@ musicShelves.hidden=musicPages.hidden=filmShelves.hidden=true;
 $('media-empty').before(feature,musicShelves,filmShelves,tools);
 $('media-items').after(musicPages);
 let galleryFilter='All',dense=false;
-const TRACKS_PER_PAGE=20;
+const TRACKS_PER_PAGE=20,ROW_TILES=20;
 const RECENT_MUSIC_MS=3*24*60*60*1000;
 let tastes=new Map(),tastesReady=false;
 /** Playing a mix: the tracks it is made from. A mix may hold one track twice, so places count, not keys. */
@@ -421,7 +421,16 @@ function pagedShelf(kind,title,id,groups,card,{ordered=false,into=musicShelves,c
   const shelf=musicShelf(title,id,into),track=node('div'),heading=shelf.querySelector('h3');
   track.className='music-covers music-carousel '+className;track.tabIndex=-1;
   track.setAttribute('role','list');track.setAttribute('aria-label',title);
-  for(const group of ordered?groups:shelfOrder(kind,groups)){const tile=card(group);tile.setAttribute('role','listitem');track.append(tile);}
+  // A row is as long as the library: what is swiped to is drawn then, or a phone draws hundreds of cards at once.
+  const due=ordered?[...groups]:shelfOrder(kind,groups);
+  const draw=()=>{for(const group of due.splice(0,ROW_TILES)){const tile=card(group);tile.setAttribute('role','listitem');track.append(tile);}};
+  /** Cards for three widths past this place. */
+  const fill=(left=track.scrollLeft)=>{
+    let drawn=false;
+    while(due.length&&track.clientWidth&&track.scrollWidth-left<track.clientWidth*4){draw();drawn=true;}
+    if(drawn)markCurrent();
+  };
+  draw();
   const head=node('div');head.className='music-shelf-head';
   const count=node('span',String(groups.length));count.className='music-shelf-count';
   heading.replaceWith(head);head.append(heading,count);
@@ -438,6 +447,7 @@ function pagedShelf(kind,title,id,groups,card,{ordered=false,into=musicShelves,c
     track.scrollBy({left:direction*Math.max(tile,track.clientWidth-tile),behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});
   };
   const ends=()=>{
+    fill();
     const left=track.scrollLeft,room=track.scrollWidth-track.clientWidth;
     previous.disabled=left<=2;next.disabled=left>=room-2;
     shelf.toggleAttribute('data-start',left>2);shelf.toggleAttribute('data-end',left<room-2);
@@ -446,7 +456,7 @@ function pagedShelf(kind,title,id,groups,card,{ordered=false,into=musicShelves,c
   track.addEventListener('scroll',()=>{shelfScroll[kind]=track.scrollLeft;ends();},{passive:true});
   new ResizeObserver(ends).observe(track);
   shelf.append(track);
-  requestAnimationFrame(()=>{track.scrollLeft=shelfScroll[kind];ends();});
+  requestAnimationFrame(()=>{fill(shelfScroll[kind]);track.scrollLeft=shelfScroll[kind];ends();});
 }
 function musicShelf(name,id,into=musicShelves){
   const section=node('section'),heading=node('h3',name);
