@@ -266,6 +266,7 @@ class Instances{
    plans:rows.map(plan),
    usage:document&&Array.isArray(document.usage)?document.usage.map(usageOption).filter(Boolean):[],
    usageNote:text(document&&document.usageNote),
+   changesPaused:text(document&&document.planChangesPaused),
    outside:outsideChoice(document&&document.outside)
   };
  }

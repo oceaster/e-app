@@ -50,18 +50,28 @@ export function createShop({el,button,price}){
     return face;
   }
   /** The back says what is really in it. The service owns every word and number. */
-  function back(plan){
-    const face=el('div',null,'side back'),band=el('div',null,'band'),cost=el('p',null,'cost'),label=el('div',null,'label');
+  function back(plan,style='side back'){
+    const face=el('div',null,style),band=el('div',null,'band'),cost=el('p',null,'cost'),label=el('div',null,'label');
     const part=(title,rows)=>{
-      const list=el('dl');
+      const list=el('dl'),block=el('section');
       for(const {name,amount} of rows){const row=el('div');row.append(el('dt',name),el('dd',amount));list.append(row);}
-      label.append(el('h3',title),list);
+      block.append(el('h3',title),list);label.append(block);
     };
     cost.append(el('strong',tag(plan)),' a month');band.append(el('h2',plan.name),cost);
     part('In the price',plan.ingredients.inside);
     part('Only if you use it',plan.ingredients.extra);
     face.append(band,label);
     return face;
+  }
+  /** ONE SERVER'S PLAN, while plans cannot be changed (Owen, 2027-01-02): why not, and what the plan it has contains.
+      `next` is said when a change was booked before. */
+  function current(plan,why,next){
+    const root=el('div',null,'current-plan'),warning=el('p',why,'caution');
+    warning.setAttribute('role','alert');
+    root.append(warning);
+    if(next)root.append(el('p',next));
+    if(plan?.ingredients){const sheet=back(plan,'plan-sheet');sheet.dataset.plan=plan.key;root.append(sheet);}
+    return root;
   }
   /** One card. In the store a mouse over it turns it; a press on it, or its button, turns it and leaves it turned. */
   function fill(plan,take){
@@ -181,5 +191,5 @@ export function createShop({el,button,price}){
     if(card)card.style.viewTransitionName='taken-card';
     document.startViewTransition(change).finished.finally(()=>{if(card)card.style.viewTransitionName='';});
   }
-  return {tag,head,promises,products,carry,card:plan=>fill(plan)};
+  return {tag,current,head,promises,products,carry,card:plan=>fill(plan)};
 }

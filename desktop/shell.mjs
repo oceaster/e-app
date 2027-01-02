@@ -710,13 +710,24 @@ function startPlanChange(inst){
 }
 function drawPlanChange(state){
  if(!planChanging)return;
- $('change-plan-page-heading').textContent='Change plan for '+planChanging.name;
+ // While the service has plan changes paused, the page says so and shows the plan this server has (Owen, 2027-01-02).
+ const paused=state.plans?.changesPaused||'',held=$('current-plan');
+ held.hidden=!paused;
+ $('change-plan-fieldset').hidden=$('change-plan-submit').hidden=!!paused;
+ document.querySelector('#change-plan-view .workspace-description').hidden=!!paused;
+ $('change-plan-page-heading').textContent=(paused?'Plan for ':'Change plan for ')+planChanging.name;
  const pending=$('change-plan-pending');
  const instance=state.instances?.rows?.find(item=>item.id===planChanging.id);
  if(instance?.pendingPlan?.effectiveAt){
   pending.hidden=false;
   pending.textContent=planNameOf(instance.pendingPlan.key)+' is scheduled to start on '+instanceDay(instance.pendingPlan.effectiveAt)+'. The current plan stays active until then.';
  }else pending.hidden=true;
+ if(paused){
+  const mine=(state.plans.rows||[]).find(plan=>plan.key===planChanging.current);
+  const drawn=JSON.stringify([paused,mine]);
+  if(held.dataset.key!==drawn){held.dataset.key=drawn;held.replaceChildren(shop.current(mine,paused));}
+  return;
+ }
  const plans=state.plans||{loaded:false,configured:false,rows:[]};
  const list=$('change-plan-list');
  const key=JSON.stringify((plans.rows||[]).map(plan=>[plan.key,plan.name,plan.price,plan.monthlyPence,plan.currency]));

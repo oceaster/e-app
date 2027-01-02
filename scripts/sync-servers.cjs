@@ -11,7 +11,7 @@ const files={};
 for(const name of ['badges.mjs','card.mjs','carousel.mjs','coupon.mjs','rack.mjs','shop.mjs','zones.mjs'])files[name]=fs.readFileSync(path.join(from,name),'utf8');
 // One sheet, for the four places these are drawn here, without the rules for the website's own page.
 files['servers.css']=['portal.css','rack.css','shop.css'].map(name=>fs.readFileSync(path.join(from,name),'utf8')).join('')
- .replace(/\/\* page:[\s\S]*?\/\* end page \*\/\n/g,'').replaceAll('#server-account',':is(#server-rack,#server-shop,#checkout-card,#checkout-coupon)')
+ .replace(/\/\* page:[\s\S]*?\/\* end page \*\/\n/g,'').replaceAll('#server-account',':is(#server-rack,#server-shop,#checkout-card,#checkout-coupon,#current-plan)')
  // The page's heading and its cards are the workspace's own elements.
  +fs.readFileSync(path.join(from,'cards.css'),'utf8').replaceAll('#server-account','.client-servers');
 const hash=text=>crypto.createHash('sha256').update(text).digest('hex');

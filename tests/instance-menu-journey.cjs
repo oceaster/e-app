@@ -390,6 +390,21 @@ async function main() {
   assert.deepEqual((await calls()).filter(([method]) => method === 'changePlan'),
     [['changePlan', 'cy', 'personal'], ['changePlan', 'cy', 'personal']]);
   if (process.env.SHOT) { await new Promise((done) => setTimeout(done, 400)); require('node:fs').writeFileSync(process.env.SHOT, (await win.webContents.capturePage()).toPNG()); }
+  // ── the plan while the service has changes paused: the reason, and what the plan contains ─────
+  const WHY = 'Plan changes are closed. Please check back soon.', [family, personal] = PLANS.rows;
+  const PAUSED = { ...PLANS, changesPaused: WHY, rows: [{ ...family, ingredients: { inside: [{ name: 'Memory', amount: '8 GB' }, { name: 'Encrypted disk', amount: '50 GB' }], extra: [{ name: 'More AI', amount: 'each agent’s rate' }] } }, personal] };
+  await push({ ...BASE, plans: PAUSED });
+  await run(`document.querySelectorAll('#server-list .server-row')[0].querySelector('.server-plan').click()`);
+  const paused = await run(`(() => { const seen = query => document.querySelector(query)?.getClientRects().length > 0; return {
+    why: document.querySelector('#current-plan [role=alert]').textContent, text: document.querySelector('#current-plan .plan-sheet').textContent,
+    choices: seen('#change-plan-fieldset'), submit: seen('#change-plan-submit'), back: seen('#change-plan-cancel'),
+  }; })()`);
+  assert.equal(paused.why, WHY);
+  assert.match(paused.text, /Family.*Memory8 GB.*More AI/);
+  assert.deepEqual([paused.choices, paused.submit, paused.back], [false, false, true], 'nothing can be chosen, only left');
+  if (process.env.SHOT) { await new Promise((done) => setTimeout(done, 400)); require('node:fs').writeFileSync(process.env.SHOT + '.plan.png', (await win.webContents.capturePage()).toPNG()); }
+  await run("document.querySelector('#change-plan-cancel').click()");
+  await until('back to the servers', "!document.querySelector('#servers').hidden");
   // A lost card is replaced here, because a server switched off over it has no Billing page.
   await run("document.querySelector('[data-instance=cy] .server-card').click()");
   await until('the card page was asked for', "/Your new card now pays for/.test(document.querySelector('#servers-status').textContent)");

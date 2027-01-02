@@ -439,7 +439,7 @@ async function refreshPlans(){
  try{
   const answer=await bounded(instancesClient().plans(),SERVER_LIST_WATCHDOG_MS,'The instance plans');
   servePlans({loaded:true,configured:answer.configured,mode:answer.mode,error:'',
-   usage:answer.usage||[],usageNote:answer.usageNote||'',outside:answer.outside||null,
+   usage:answer.usage||[],usageNote:answer.usageNote||'',changesPaused:answer.changesPaused||'',outside:answer.outside||null,
    rows:(answer.plans||[]).map(row=>({...row,price:priceLabel(row.monthlyPence,row.currency)}))});
   return {ok:true};
  }catch(error){
