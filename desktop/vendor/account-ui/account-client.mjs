@@ -606,7 +606,7 @@ class AccountClient{
  }
  async saveSettings(token,document,revision,signal,onWait){
   const keys=Object.keys(document);
-  const preferencePatch=keys.length>0&&keys.every(key=>['navigationStyle','mobileNavigationStyle','sharedAiCompute','errorReports'].includes(key));
+  const preferencePatch=keys.length>0&&keys.every(key=>['navigationStyle','mobileNavigationStyle','sharedAiCompute','errorReports','git'].includes(key));
   const settings=preferencePatch?document:sanitizeSettings(document);
   // `null` and `0` both mean "only if this account has no document yet", which is what makes the
   // very first save from a fresh account work without inventing a revision (this module never
@@ -671,6 +671,7 @@ function sanitizeSettings(value){
  for(const key of ['navigationStyle','mobileNavigationStyle'])if(value[key]==='grid'||value[key]==='list')document[key]=value[key];
  if(typeof value.sharedAiCompute==='boolean')document.sharedAiCompute=value.sharedAiCompute;
  if(typeof value.errorReports==='boolean')document.errorReports=value.errorReports;
+ if(value.git&&typeof value.git==='object'&&!Array.isArray(value.git))document.git={name:String(value.git.name??''),email:String(value.git.email??'')};
  for(const [key,fallback] of SETTINGS_CHAT_DEFAULTS)document.chat[key]=SETTINGS_CHAT_ACTIONS.includes(chat[key])?chat[key]:fallback;
  return document;
 }

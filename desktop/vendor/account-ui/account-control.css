@@ -168,6 +168,9 @@ html dialog.desktop-profile-menu[data-account-drawer]::backdrop{background:var(-
 @media(max-width:380px){.company-provider-grid{grid-template-columns:1fr}.company-signin-divider{white-space:normal;text-align:center}}
 @media(max-width:340px){.es-actions{grid-template-columns:1fr}}
 @media(prefers-reduced-motion:reduce){.account-dialog,.account-dialog *,.account-panel *,.wait-feedback-mark{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+/* Git identity (user-settings.mjs): the account's, and on an e-server the one for that server. */
+.es-git{display:grid;gap:20px}.es-git-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:12px}
+.es-git fieldset[hidden]{display:none}.es-git input:disabled{opacity:.55}
 /* Privacy (user-settings.mjs, e-cloud api/privacy.py): two choices, and the connection key. */
 .es-privacy .es-segments{grid-template-columns:repeat(2,minmax(0,1fr))}
 .es-key{display:grid;gap:8px;margin-top:14px}.es-key[hidden]{display:none}.es-key .es-help{margin:0}

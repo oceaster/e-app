@@ -101,6 +101,15 @@ export const COPY = {
   // where the preference takes effect instead of promising something this page cannot do.
   editor: { heading: 'Preferred Text Editing Behaviour', label: 'VIM keys',
     help: 'Use Vim keys in the prompt editor. Applies in the e-App and e-server.' },
+  git: {
+    heading: 'Git identity',
+    help: 'When an agent on an e-server commits work for you, you are named as its co-author. Anyone who can see the commit sees this name and address. Leave both empty to not be named.',
+    hereHeading: 'On this server',
+    hereHelp: 'Used here instead of the one above. Leave both empty to use the one above.',
+    name: 'Name', email: 'Email',
+    unavailable: 'This cannot be changed here yet.',
+    incomplete: 'Enter both a name and a full email address for your Git identity, or leave both empty.'
+  },
   status: {
     clean: 'All changes saved.',
     dirty: 'You have unsaved changes.',
@@ -140,12 +149,15 @@ const SEARCH_ANNOUNCE_MS = 150;
 const isObject = value => Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 // The panel's own copy of a document, so a draft and the snapshot it is compared with can never be
 // the same object (the comparison is what decides whether the buttons exist).
+const identity = value => ({name: String(value.name ?? ''), email: String(value.email ?? '')});
 const clone = value => ({version: value.version, language: value.language, theme: value.theme,
   navigationStyle: value.navigationStyle === 'list' ? 'list' : 'grid',
   // Without its own answer, mobile is what the one setting was before the two were split.
   mobileNavigationStyle: (value.mobileNavigationStyle || value.navigationStyle) === 'list' ? 'list' : 'grid',
   sharedAiCompute: value.sharedAiCompute !== false,
   errorReports: value.errorReports !== false,
+  // `gitHere` is e-server's alone: this person's identity on that one server (core/co_authors.py).
+  ...Object.fromEntries(['git', 'gitHere'].filter(key => isObject(value[key])).map(key => [key, identity(value[key])])),
   chat: {enter: value.chat.enter, shiftEnter: value.chat.shiftEnter, ctrlEnter: value.chat.ctrlEnter},
   editor: {vim: value.editor.vim === true}});
 const same = (left, right) => JSON.stringify(left) === JSON.stringify(right);
@@ -398,6 +410,59 @@ function createPanel({seam, doc, win, host}) {
   reportsRow.append(reportsText, reportsSwitch);
   reportsSection.append(reportsRow);
 
+  // Git identity (Owen, 2027-01-02): the account's, and on an e-server this person's own for that server.
+  const gitSection = el('section', 'es-git');
+  gitSection.id = 'git-identity';
+  const gitNote = el('p', 'es-help', COPY.git.unavailable);
+  const gitInputs = new Map();
+  const gitGroups = new Map();
+  for (const [key, heading, help] of [['git', COPY.git.heading, COPY.git.help], ['gitHere', COPY.git.hereHeading, COPY.git.hereHelp]]) {
+    const group = el('fieldset');
+    const about = el('p', 'es-help', help);
+    about.id = `es-${key}-help`;
+    group.setAttribute('aria-describedby', about.id);
+    group.append(el('legend', null, heading), about);
+    if (key === 'git') group.append(gitNote);
+    const fields = el('div', 'es-git-fields');
+    for (const field of ['name', 'email']) {
+      const label = el('label', null, COPY.git[field]);
+      const input = el('input');
+      input.type = 'text';
+      input.maxLength = field === 'name' ? 120 : 200;
+      input.autocomplete = field;
+      input.spellcheck = false;
+      if (field === 'email') { input.inputMode = 'email'; input.autocapitalize = 'none'; }
+      input.oninput = () => { draft[key][field] = input.value; edited(); };
+      label.append(input);
+      fields.append(label);
+      gitInputs.set(`${key}.${field}`, input);
+    }
+    group.append(fields);
+    gitGroups.set(key, group);
+    gitSection.append(group);
+  }
+  const paintGit = () => {
+    for (const [key, group] of gitGroups) {
+      const held = draft[key];
+      group.disabled = !held;
+      if (key === 'gitHere') group.hidden = !held; else gitNote.hidden = Boolean(held);
+      for (const field of ['name', 'email']) {
+        const input = gitInputs.get(`${key}.${field}`), value = held?.[field] || '';
+        if (input.value !== value) input.value = value;
+      }
+    }
+  };
+  // The first field of an identity that is half there, or whose address is not one.
+  const wrongGit = () => {
+    for (const key of gitGroups.keys()) {
+      const name = draft[key]?.name.trim(), email = draft[key]?.email.trim();
+      if (!name && !email) continue;
+      if (!name || /[<>]/.test(name)) return gitInputs.get(`${key}.name`);
+      if (!/^[^\s<>@]+@[^\s<>@]+$/.test(email)) return gitInputs.get(`${key}.email`);
+    }
+    return null;
+  };
+
   // PRIVACY (Owen, 2026-12-22; e-cloud api/privacy.py). Public by default. Private: nobody finds
   // or invites this account except with its connection key, 32 characters, made here and good for
   // 30 minutes. It acts at once, outside Save and Discard, because it is a fact about who can
@@ -509,8 +574,8 @@ function createPanel({seam, doc, win, host}) {
   // this is Diana's order exactly (Language, Theme, Chat, Editor), which the launcher's own suite
   // asserts word for word.
   body.append(...(instanceSection
-    ? [instanceSection, languageSection, navigationSection, chatSection, editorSection, computeSection, reportsSection, privacySection]
-    : [languageSection, themeSection, navigationSection, chatSection, editorSection, computeSection, reportsSection, privacySection]));
+    ? [instanceSection, languageSection, navigationSection, chatSection, editorSection, gitSection, computeSection, reportsSection, privacySection]
+    : [languageSection, themeSection, navigationSection, chatSection, editorSection, gitSection, computeSection, reportsSection, privacySection]));
 
   // The footer: status and the two conditional actions, pinned outside the scrolling body. -----
   foot.classList.add('es-foot');foot.hidden=false;
@@ -626,6 +691,7 @@ function createPanel({seam, doc, win, host}) {
     if (instanceSection) paintInstance();
     paintEditor();
     paintChat();
+    paintGit();
     paintActions();
     // The status line follows the draft, except while an attempt is being answered or a save is in
     // flight, where the last word is the one that was just said.
@@ -857,6 +923,8 @@ function createPanel({seam, doc, win, host}) {
   };
   saveButton.onclick = async () => {
     if (busy) return;
+    const wrong = wrongGit();
+    if (wrong) { setStatus(COPY.git.incomplete); announce(COPY.git.incomplete); wrong.focus(); return; }
     busy = true;
     dialog.setAttribute('aria-busy', 'true');
     setStatus(COPY.status.saving);
@@ -864,8 +932,8 @@ function createPanel({seam, doc, win, host}) {
     body.inert = true;
     paintActions();
     let sent = clone(draft);
-    const preferences = ['navigationStyle', 'mobileNavigationStyle', 'sharedAiCompute', 'errorReports'];
-    const patch = Object.fromEntries(preferences.filter(key => draft[key] !== stored[key]).map(key => [key, draft[key]]));
+    const preferences = ['navigationStyle', 'mobileNavigationStyle', 'sharedAiCompute', 'errorReports', 'git', 'gitHere'].filter(key => key in draft);
+    const patch = Object.fromEntries(preferences.filter(key => !same(draft[key], stored[key])).map(key => [key, draft[key]]));
     if (same({...draft, ...Object.fromEntries(preferences.map(key => [key, stored[key]]))}, stored)) sent = patch;
     else for (const key of preferences) if (!(key in patch)) delete sent[key];
     let answer;
@@ -963,6 +1031,7 @@ function createPanel({seam, doc, win, host}) {
     applyTheme(draft.theme);
     paintTheme();
     paintChat();
+    paintGit();
     paintActions();
     setStatus(dirty() ? COPY.status.dirty : COPY.status.clean);
     renderLanguages();
