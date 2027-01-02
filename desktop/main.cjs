@@ -10,6 +10,7 @@ const {asleepWatch}=require('./asleep.cjs');
 const {Instances,NO_LIST,beginList,answeredList,failedList,savedList}=require('./instances.cjs');
 const {createInstancePoller}=require('./instances-poll.cjs');
 const {openPayment,closePayment}=require('./payment.cjs');
+const {attachContextMenu}=require('./context-menu.cjs');
 const {loadServerPage,showingFile}=require('./navigation.cjs');
 const shellAttach=require('./shell-attach.cjs');
 const tailnet=require('./tailnet.cjs');
@@ -1296,6 +1297,8 @@ function setupWindow(){
  setup=new BrowserWindow({width:680,height:860,minWidth:360,minHeight:500,autoHideMenuBar:true,backgroundColor:ground(),icon,webPreferences:preferences(session.fromPartition('setup'))});
  boot('setup-window-created');
  setup.setMenu(null);setup.setMenuBarVisibility(false);
+ // The chooser has a server address to type, so it gets the same right-click menu as the window.
+ attachContextMenu(setup.webContents,{Menu,window:setup});
  // A show from anywhere else - a tray press, an OS restore, a path added later - obeys the same rule.
  setup.on('show',()=>onlyOneVisible(setup));
  onlyOneVisible(setup); // it is born visible, and says 'show' to nobody
@@ -1464,6 +1467,8 @@ async function connect(){
  boot('window-created');
  win.setMenu(null);win.setMenuBarVisibility(false);windowAccount=company.key();
  win.on('show',()=>onlyOneVisible(win));
+ // The chat box, and every other field inside the server's page, has a right-click menu again.
+ attachContextMenu(win.webContents,{Menu,window:win});
  const current=win;
  startBuildWatch(current,activeSession,config.server);
  roadWatch.start();

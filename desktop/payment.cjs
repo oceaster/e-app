@@ -3,8 +3,9 @@
 // window, under a bar the app draws, and closes by itself when it is finished. The card is typed on
 // that page and never reaches the app: the page has no preload, no access to anything of ours, and
 // a private session that is thrown away when it closes.
-const {WebContentsView}=require('electron');
+const {WebContentsView,Menu}=require('electron');
 const {externalURL}=require('./security.cjs');
+const {attachContextMenu}=require('./context-menu.cjs');
 /** The height of the bar above the page, which desktop/shell.css draws. */
 const BAR=56;
 let opened=null,count=0;
@@ -23,6 +24,8 @@ function openPayment(window,value){
  return new Promise((resolve,reject)=>{
   const preferences={partition:'payment-'+(++count),sandbox:true,contextIsolation:true,nodeIntegration:false,webviewTag:false};
   const view=new WebContentsView({webPreferences:preferences}),contents=view.webContents;
+  // The card form is a field a person pastes into: the same right-click menu as the app's windows.
+  attachContextMenu(contents,{Menu,window});
   const place=()=>{const [width,height]=window.getContentSize();view.setBounds({x:0,y:BAR,width,height:Math.max(0,height-BAR)});};
   const children=new Set();
   let over=false;
