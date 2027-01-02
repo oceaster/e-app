@@ -114,6 +114,7 @@ let shot=async()=>{};
  await start('Paper Boats');
  await until('Cloud’s song playing',()=>within('media.html',"[...document.querySelectorAll('audio')].some(a=>a.currentTime>0)"));
  assert.equal(Boolean(await padOpen()),false);
+ await shot('music-playing');
  console.log('ok a server that allows it plays music without the PIN');
  await start('Harbour Lights');
  await until('the music pad',async()=>(await padOpen())==='Home');

@@ -147,12 +147,12 @@
 .now-track,.now-tools,.now-words {display:contents}
 .now-art,.now-options,.now-ratings {display:none}
 #media-viewer {--music-accent:var(--ec-accent-action);--music-on-accent:var(--ec-on-accent)}
+/* Music is a bar along the foot of the page, edge to edge beside the navigation (Owen, 2027-01-02). */
 #media-viewer[data-kind=audio] {
-  inset-block-start:auto;inset-inline-end:14px;inset-block-end:max(14px,env(safe-area-inset-bottom));
-  margin-inline-start:14px;display:grid;grid-template-columns:minmax(135px,1fr) minmax(260px,2fr) auto;
+  inset-block-start:auto;display:grid;grid-template-columns:minmax(135px,1fr) minmax(260px,2fr) auto;
   grid-template-areas:"track transport tools" "error error error";align-items:center;gap:6px clamp(12px,1.7vw,28px);
-  padding:12px 16px;border:1px solid var(--ec-line);border-radius:20px;overflow:visible;
-  background:linear-gradient(120deg,var(--ec-panel),var(--ec-bg));box-shadow:0 8px 32px #0003
+  padding:12px 20px max(12px,env(safe-area-inset-bottom));border-top:1px solid var(--ec-line);overflow:visible;
+  background:linear-gradient(120deg,var(--ec-panel),var(--ec-bg));box-shadow:0 -4px 20px #0002
 }
 #media-viewer[data-kind=audio] .media-header {display:contents}
 #media-viewer[data-kind=audio] #media-content {
@@ -226,6 +226,7 @@
 /* A film's menu drops down where music's opens upwards, so its order is the other way round. */
 #media-viewer[data-kind=video] .now-menu #media-delete {border-block:1px solid var(--ec-line);border-block-end:none;margin-block:4px 0}
 [data-workspace-detail]:has(#media-viewer:not([hidden]))::after {content:"";display:block;height:250px}
+[data-workspace-detail]:has(#media-viewer[data-kind=audio]:not([hidden]))::after {height:190px}
 #media-error,#media-playback-error {border-inline-start:3px solid var(--ec-accent);padding-inline-start:12px}
 /* Downloads adds to Media instead of browsing it, so the library surface steps aside. */
 :is([data-section=downloads],[data-section=uploads]) :is(#media-status,[data-workspace-detail]>.media-header,#media-empty,#media-items,#film-shelves,#media-more,#media-feature,#media-tools,#media-viewer) {display:none!important}
@@ -240,7 +241,7 @@
   .media-app .music-cover {padding:5px}
   #media-feature>div,#media-empty>* {max-width:100%}
   #media-feature button {padding:10px 15px}
-  #media-viewer[data-kind=audio] {grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"track tools" "transport transport" "error error";gap:6px;padding:9px 12px}
+  #media-viewer[data-kind=audio] {grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"track tools" "transport transport" "error error";gap:6px;padding:9px 12px max(9px,env(safe-area-inset-bottom))}
   #media-viewer[data-kind=audio] .now-track {gap:9px}
 }
 @media(max-width:599px){
