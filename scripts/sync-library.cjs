@@ -37,7 +37,14 @@ const places=[['/media/assets/','api/media_assets/'],['/theme/assets/','api/them
 const source=name=>{for(const [url,dir] of places)if(name.startsWith(url)){const file=path.join(server,dir,name.slice(url.length));if(fs.existsSync(file))return file;}throw Error('No file for '+name);};
 for(const file of fs.readdirSync(path.join(server,'api/media_assets')))if(/\.(mjs|css|svg)$/.test(file))asked.push('/media/assets/'+file);
 asked.push('/theme/assets/theme.css','/theme/assets/session-lock.mjs','/theme/assets/pin.css','/theme/assets/pin-adapter.css','/theme/assets/pin-entry.js');
-for(const name of new Set(asked))put(name.slice(1),fs.readFileSync(source(name)));
+// And what those scripts bring in themselves: one left behind, and the page does not start at all.
+const copied=new Set(),drawnHere=name=>name.startsWith('/library/');
+for(const name of asked){
+ if(copied.has(name))continue;copied.add(name);
+ const data=fs.readFileSync(source(name));put(name.slice(1),data);
+ if(/\.m?js$/.test(name))for(const [,from] of data.toString().matchAll(/^\s*(?:import|export)\b[^'"\n]*?['"]([^'"]+)['"]/gm))
+  if(/^[./]/.test(from)){const next=new URL(from,'http://x'+name).pathname;if(!drawnHere(next))asked.push(next);}
+}
 // The PIN pad's own markup: the server's name in it is the one thing the adapter fills in.
 put('pin.html',execFileSync(python,['-c','import sys;from api import app;sys.stdout.write("\\0"+app.pin_screen_markup(ask=True))'],
  {cwd:server,encoding:'utf8',stdio:['ignore','pipe','ignore']}).split('\0').pop().replace(/(<p class="pin-server"[^>]*>)[\s\S]*?<\/p>/,'$1<span></span></p>'));
