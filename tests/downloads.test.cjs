@@ -36,7 +36,7 @@ async function bench(t,{pins=null}={}){
  t.after(async()=>{await engine.wipe();site.closeAllConnections();site.close();fs.rmSync(home,{recursive:true,force:true});});
  const list=()=>engine.call('list');
  return {home,source,server,asked,list,link:at=>'http://127.0.0.1:'+site.address().port+at,one:async state=>until(async()=>(await list()).find(job=>job.state===state)),
-  call:(...args)=>engine.call(...args),again(){engine.stop();engine=make();},engine:()=>engine};
+  call:(...args)=>engine.call(...args),async again(){engine.stop();await engine.writing;engine=make();},engine:()=>engine};
 }
 const whole=server=>Buffer.concat([...server.parts].sort((a,b)=>a[0]-b[0]).map(one=>one[1]));
 
@@ -61,7 +61,7 @@ test('another file at the same link starts again, and is whole',async t=>{
 test('the app closes half way, and it carries on',async t=>{
  const at=await bench(t);at.server.held=true;
  await at.call('add',{url:at.link('/film'),server:SERVER});assert.equal((await at.one('paused')).note,'Paused by an admin');
- const asked=at.asked.length;at.again();at.server.held=false;
+ const asked=at.asked.length;await at.again();at.server.held=false;
  const [{id,state}]=await at.list();assert.equal(state,'paused');await at.call('resume',id);await at.one('done');
  assert.equal(at.asked.length,asked,'it is not downloaded twice');assert.equal(at.server.begun,1);assert.ok(whole(at.server).equals(FILM));
 });
