@@ -5,7 +5,7 @@
 import {REGIONS,flag as drawFlag} from './badges.mjs';
 
 // Flat scenes, 320 by 150, drawn on each card's own colour.
-const ART={
+export const ART={
   nano:'<circle cx="238" cy="60" r="34" fill="#fff3c9"/><path d="M0 128q80-26 160-8t160-10v40H0z" fill="#d9941f"/><path d="M34 118q44 10 78-18t70-34" fill="none" stroke="#3a2a08" stroke-width="2.5" stroke-dasharray="3 8" stroke-linecap="round"/><path d="m176 76 78-44-26 74-22-22z" fill="#fff"/><path d="m206 84 48-52-60 47-2 25z" fill="#dfe5ee"/><path d="m206 84-14 20 4-26z" fill="#a9b4c4"/>',
   basic:'<rect x="70" y="10" width="180" height="92" rx="5" fill="#2b0d14"/><rect x="76" y="16" width="168" height="80" rx="2" fill="#ffe3b0"/><path d="M76 78q44-30 84-8t84-14v40H76z" fill="#e58a4e"/><circle cx="204" cy="42" r="12" fill="#fff8e6"/><path d="M26 150v-26q0-14 14-14h240q14 0 14 14v26z" fill="#6e1526"/><g fill="#2b0d14"><circle cx="104" cy="106" r="17"/><path d="M76 150q0-28 28-28t28 28z"/><circle cx="158" cy="116" r="12"/><path d="M138 150q0-22 20-22t20 22z"/><circle cx="212" cy="104" r="18"/><path d="M182 150q0-30 30-30t30 30z"/></g>',
   personal:'<rect x="188" y="16" width="92" height="78" rx="3" fill="#bfe6d6"/><path d="M188 76q26-22 48-6t44-10v34h-92z" fill="#6fb59c"/><path d="M234 16v78M188 54h92" stroke="#123c33" stroke-width="4"/><path d="M0 122h320v28H0z" fill="#123c33"/><rect x="82" y="64" width="84" height="54" rx="4" fill="#0c2a24"/><rect x="87" y="69" width="74" height="44" rx="2" fill="#f4efe0"/><path d="M95 80h36M95 90h50M95 100h26" stroke="#2f7d69" stroke-width="4" stroke-linecap="round"/><path d="M70 122h108l-8-6H78z" fill="#dfe9e4"/><path d="M40 122V72l22-26" fill="none" stroke="#f3c867" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><path d="m50 40 24 20 8-20-18-14z" fill="#f3c867"/><path d="M28 122h26" stroke="#f3c867" stroke-width="6" stroke-linecap="round"/><path d="M204 104h24v12q0 6-6 6h-12q-6 0-6-6z" fill="#fff"/><path d="M228 107q10 0 8 6t-8 4" fill="none" stroke="#fff" stroke-width="3"/>',
@@ -13,7 +13,7 @@ const ART={
   pro:'<path d="M0 126h320v24H0z" fill="#0e3258"/><rect x="58" y="50" width="204" height="78" fill="#f3efe4"/><rect x="72" y="76" width="106" height="40" rx="2" fill="#ffd98a"/><rect x="196" y="72" width="44" height="56" rx="2" fill="#0e3258"/><circle cx="232" cy="101" r="3" fill="#ffd98a"/><path d="M48 24h224l10 32H38z" fill="#fff"/><path d="M80 24h32l-4 32H72zM144 24h32v32h-32zM208 24h32l8 32h-36z" fill="#e2574c"/><path d="M38 56h34a17 13 0 0 1-34 0zM108 56h36a18 13 0 0 1-36 0zM176 56h36a18 13 0 0 1-36 0zM248 56h34a17 13 0 0 1-34 0z" fill="#fff"/><path d="M72 56h36a18 13 0 0 1-36 0zM144 56h32a16 13 0 0 1-32 0zM212 56h36a18 13 0 0 1-36 0z" fill="#e2574c"/><g fill="#0e3258"><circle cx="100" cy="92" r="8"/><path d="M86 116q0-14 14-14t14 14z"/><circle cx="126" cy="88" r="8"/><path d="M112 116q0-18 14-18t14 18z"/><circle cx="152" cy="92" r="8"/><path d="M138 116q0-14 14-14t14 14z"/></g>',
   ultimate:'<g fill="#fff"><circle cx="38" cy="30" r="1.8"/><circle cx="86" cy="64" r="1.4"/><circle cx="116" cy="22" r="2"/><circle cx="288" cy="34" r="2"/><circle cx="260" cy="86" r="1.4"/><circle cx="52" cy="98" r="1.6"/></g><circle cx="66" cy="46" r="17" fill="#d9ccff"/><path d="M0 150q30-26 66-16 22-22 54-6 24-14 46 0 30-18 58 2 40-18 96 20z" fill="#38406e"/><path d="M182 104q-10 22-2 46 6-10 10-4 4-14 10-4 8-14 4-38z" fill="#ffb347"/><path d="M186 104q-4 14 1 28 6-8 9-28z" fill="#fff1c4"/><path d="M168 82q-14 6-14 28l20-8zM212 82q14 6 14 28l-20-8z" fill="#e2574c"/><path d="M190 8q26 26 22 74l-10 24h-24l-10-24q-4-48 22-74z" fill="#f4f2ff"/><path d="M190 8q14 14 19 34h-38q5-20 19-34z" fill="#e2574c"/><circle cx="190" cy="62" r="10" fill="#38406e"/><circle cx="190" cy="62" r="6" fill="#8fd0e8"/>',
 };
-const ADVERTS={
+export const ADVERTS={
   nano:['For the curious','Start small. Try everything.','Students, tinkerers and first-timers get a private server to experiment on, AI agents included.'],
   basic:['For the family','Movie night lives here.','One home for the family’s films and music, and one private group chat that is only yours.'],
   personal:['For the one who runs everything','Hand something over.','Give agents the research, the planning and the paperwork, and keep an eye on home while they work.'],
@@ -191,5 +191,5 @@ export function createShop({el,button,price}){
     if(card)card.style.viewTransitionName='taken-card';
     document.startViewTransition(change).finished.finally(()=>{if(card)card.style.viewTransitionName='';});
   }
-  return {tag,current,head,promises,products,carry,card:plan=>fill(plan)};
+  return {tag,sizes,current,head,promises,products,carry,card:plan=>fill(plan)};
 }

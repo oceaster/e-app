@@ -371,7 +371,7 @@ export function createRack({el,button,request,setupBar,host={}}){
     const [lamp,words]=condition(server,live.get(server.id));
     root.dataset.lamp=lamp;
     if(one.web)browsable(one);
-    if(!drawer)return; // a card
+    if(!drawer){if(said)said.textContent=words;return;} // a card
     said.textContent=words;
     toggle.disabled=!!server.setup;
     toggle.setAttribute('aria-expanded',String(out));
@@ -522,8 +522,15 @@ export function createRack({el,button,request,setupBar,host={}}){
     signal=mine;clearTimeout(timer);summary=words;
     units=servers.map(server=>({server,root:el('i')}));begin(true);
   }
+  /** One server by itself, for the website's homepage: the buttons that open it, and what it is doing. */
+  function single(server,mine){
+    signal=mine;clearTimeout(timer);hints.delete(server.id);
+    const one=openable({server,root:el('p',null,'home-server-state'),said:el('span')});
+    units=[one];begin(true);
+    return one;
+  }
   /** Stop asking: the rack is not on screen. What was open stays open. */
   function rest(){clearTimeout(timer);rounds++;units=[];summary=null;}
   document.addEventListener('visibilitychange',()=>{if(!document.hidden&&signal&&!signal.aborted&&units.length)round();});
-  return {show,frame,tally,rest,clear,stale,arrive};
+  return {show,single,frame,tally,rest,clear,stale,arrive};
 }
