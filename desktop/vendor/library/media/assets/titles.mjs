@@ -1,4 +1,5 @@
 /** Real details for TV & Movies: a film's page, a show's seasons and episodes, and corrections. */
+import {waiting} from '/static/loading.mjs';
 export function createTitles({api,node,away=()=>false,fragment,play,manage,erasable=()=>manage(),guess,search,changed,objects,everything,settle,remove,arrived,about:suggested,idea,decline}){
   const $=id=>document.getElementById('titles-'+id);
   const page=document.getElementById('film'),dialog=$('dialog');
@@ -279,11 +280,14 @@ export function createTitles({api,node,away=()=>false,fragment,play,manage,erasa
 
   /** A title that is not here: what it is, why it was suggested, and a way to say no. */
   async function showSuggestion(name){
-    const back=button('All titles',()=>search(''),'film-back'),wait=node('div'),words=node('p','Loading…');
+    const back=button('All titles',()=>search(''),'film-back'),wait=node('div'),words=node('div');
+    // The panel empties before the title is read: a ring stands where the title goes and the
+    // words stay as its hidden copy (ticket 581abca8).
+    waiting(words,'Loading…');
     if(page.dataset.suggest===name&&!page.hidden)return;
     page.dataset.suggest=name;wait.className='film-unknown';wait.append(words);page.replaceChildren(back,wait);page.hidden=false;
     let film;
-    try{film=await suggested(name);}catch(problem){if(page.dataset.suggest===name)words.textContent=problem.message;return;}
+    try{film=await suggested(name);}catch(problem){if(page.dataset.suggest===name){words.className='';words.textContent=problem.message;}return;}
     if(page.dataset.suggest!==name)return;
     const one=idea(name),series=name.startsWith('show/');
     const shown=series?{...film,episodes:{}}:film;

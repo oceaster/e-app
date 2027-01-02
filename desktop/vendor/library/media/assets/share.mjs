@@ -1,3 +1,4 @@
+import {quietWords,skeleton} from '/static/loading.mjs';
 /** SHARE (Owen, 2026-12-23): in place of "Link to this item", a panel that sends the item into one of
  *  this instance's Messages conversations, the group or a person, as a link that opens it here.
  *  The link is this server's own Media address, so it opens the same item in a browser as well;
@@ -28,7 +29,7 @@ export function createShare({send,node}){
   const initials=name=>name.split(/\s+/).filter(Boolean).slice(0,2).map(part=>part[0]).join('').toUpperCase()||'?';
   function paint(){
     const wanted=find.value.trim().toLocaleLowerCase();
-    list.replaceChildren();
+    list.replaceChildren();list.removeAttribute('aria-busy');
     const shown=threads.filter(one=>!wanted||one.title.toLocaleLowerCase().includes(wanted));
     for(const one of shown){
       const row=node('button');row.type='button';row.className='media-share-thread';row.setAttribute('role','option');
@@ -45,7 +46,10 @@ export function createShare({send,node}){
     go.disabled=busy||!chosen;
   }
   async function loadThreads(){
-    status.textContent='';list.replaceChildren(node('p','Loading conversations…'));
+    status.textContent='';
+    // The thread list is empty until the read answers: skeleton rows stand in its space and
+    // the words are the hidden copy of the status line (ticket 581abca8).
+    quietWords(status,'Loading conversations…');skeleton(list,'row',4);
     try{
       const response=await send('/v1/browser/messages/threads',{credentials:'same-origin',headers:{accept:'application/json'}});
       if(!response.ok)throw Error(response.status===403?'Messages are for the members of this server.':'Conversations could not be loaded.');

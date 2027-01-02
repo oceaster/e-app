@@ -465,6 +465,39 @@ tr.row-new{background:rgba(251,191,36,0.03)}
 .recording-player video{max-height:60vh}
 .recent-player{margin-top:0.5rem;background:#000;border-radius:var(--radius);overflow:hidden}
 
+/* ── Loading (ticket 581abca8) ─────────────────
+   ONE LOADER IDIOM for the FIRST load of a view: a ring, or skeleton blocks in the space the
+   content will take. The words never stand alone on an empty screen — Owen saw a bare
+   "Loading…" read as a broken page — so they are the visually hidden copy inside the live
+   region and a screen reader still hears them (the wording convention: api/surfaces.py:237).
+   The Pages kit's <ec-spinner>/<ec-skeleton> is the same visual language, but it is a custom
+   element of the Pages library (api/pages_assets/library) that these documents never load, so
+   the shapes are declared once here instead. A status line on a control that is already on
+   screen stays text: it is an update, not an empty screen. */
+.ec-wait { display:flex; align-items:center; justify-content:center; gap:10px; min-height:44px; padding:12px; color:var(--muted); font-size:0.85rem; }
+.ec-wait-ring { flex:none; width:20px; height:20px; box-sizing:border-box; border:2px solid color-mix(in srgb, var(--purple) 25%, transparent); border-top-color:var(--purple); border-radius:50%; animation:ec-wait-spin 0.9s linear infinite; }
+@keyframes ec-wait-spin { to { transform:rotate(360deg) } }
+/* A skeleton on a card needs more than the card's own soft fill to be seen at all: measured in
+   Chromium, --surface-soft alone is #1c222b on #161b22 (a 1.1:1 block, invisible). Mixing in
+   the muted ink gives #424953 in dark and its mirror in light. */
+.ec-skel { display:block; border-radius:8px; background:color-mix(in srgb, var(--muted) 30%, var(--surface-soft)); animation:ec-skel-pulse 1.4s ease-in-out infinite; }
+@keyframes ec-skel-pulse { 0%,100% { opacity:1 } 50% { opacity:0.5 } }
+/* Shapes. 224px is the measured height of a Marketplace card at 1280px (ticket 581abca8,
+   Chromium 1280x900: card 278x224), so the shelf does not jump when the cards land: six
+   skeletons in the same three-column grid measure 462px against the cards' 461px. */
+.ec-skel-line { height:12px; width:100%; }
+.ec-skel-row { height:44px; width:100%; }
+.ec-skel-card { min-height:224px; height:100%; border-radius:var(--radius); }
+.ec-skel-tile { min-height:96px; aspect-ratio:16/9; }
+.ec-skel-value { height:20px; width:72px; }
+/* The escaped copy, word for word the rule the Pages kit declares (api/pages_assets/library/
+   src/20-base.css:38): one name, one meaning, on both sides of the app. */
+.ec-sr-only { position:absolute; width:1px; height:1px; margin:-1px; padding:0; overflow:hidden; clip-path:inset(50%); white-space:nowrap; border:0; }
+@media (prefers-reduced-motion: reduce) {
+  .ec-wait-ring { animation:none; border-color:var(--purple); border-right-color:transparent }
+  .ec-skel { animation:none }
+}
+
 /* Scrollbars */
 ::-webkit-scrollbar{width:6px;height:6px}
 ::-webkit-scrollbar-track{background:transparent}

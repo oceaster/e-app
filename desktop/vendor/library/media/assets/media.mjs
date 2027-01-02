@@ -1,4 +1,5 @@
 import {send} from '/theme/assets/session-lock.mjs';
+import {quietWords,skeleton,waiting} from '/static/loading.mjs';
 import {createDownloads,musicTitle,musicMatchKey,musicMatchIcon,MUSIC_MATCH_NOTE} from './downloads.mjs';
 import {createUploads} from './uploads.mjs';
 import {createTitles} from './titles.mjs';
@@ -187,7 +188,7 @@ musicShelves.hidden=musicPages.hidden=filmShelves.hidden=true;
 $('media-empty').before(feature,musicShelves,filmShelves,tools);
 $('media-items').after(musicPages);
 let galleryFilter='All',dense=false;
-const TRACKS_PER_PAGE=20;
+const TRACKS_PER_PAGE=20,ROW_TILES=20;
 const RECENT_MUSIC_MS=3*24*60*60*1000;
 let tastes=new Map(),tastesReady=false;
 /** Playing a mix: the tracks it is made from. A mix may hold one track twice, so places count, not keys. */
@@ -421,7 +422,16 @@ function pagedShelf(kind,title,id,groups,card,{ordered=false,into=musicShelves,c
   const shelf=musicShelf(title,id,into),track=node('div'),heading=shelf.querySelector('h3');
   track.className='music-covers music-carousel '+className;track.tabIndex=-1;
   track.setAttribute('role','list');track.setAttribute('aria-label',title);
-  for(const group of ordered?groups:shelfOrder(kind,groups)){const tile=card(group);tile.setAttribute('role','listitem');track.append(tile);}
+  // A row is as long as the library: what is swiped to is drawn then, or a phone draws hundreds of cards at once.
+  const due=ordered?[...groups]:shelfOrder(kind,groups);
+  const draw=()=>{for(const group of due.splice(0,ROW_TILES)){const tile=card(group);tile.setAttribute('role','listitem');track.append(tile);}};
+  /** Cards for three widths past this place. */
+  const fill=(left=track.scrollLeft)=>{
+    let drawn=false;
+    while(due.length&&track.clientWidth&&track.scrollWidth-left<track.clientWidth*4){draw();drawn=true;}
+    if(drawn)markCurrent();
+  };
+  draw();
   const head=node('div');head.className='music-shelf-head';
   const count=node('span',String(groups.length));count.className='music-shelf-count';
   heading.replaceWith(head);head.append(heading,count);
@@ -438,6 +448,7 @@ function pagedShelf(kind,title,id,groups,card,{ordered=false,into=musicShelves,c
     track.scrollBy({left:direction*Math.max(tile,track.clientWidth-tile),behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});
   };
   const ends=()=>{
+    fill();
     const left=track.scrollLeft,room=track.scrollWidth-track.clientWidth;
     previous.disabled=left<=2;next.disabled=left>=room-2;
     shelf.toggleAttribute('data-start',left>2);shelf.toggleAttribute('data-end',left<room-2);
@@ -446,7 +457,7 @@ function pagedShelf(kind,title,id,groups,card,{ordered=false,into=musicShelves,c
   track.addEventListener('scroll',()=>{shelfScroll[kind]=track.scrollLeft;ends();},{passive:true});
   new ResizeObserver(ends).observe(track);
   shelf.append(track);
-  requestAnimationFrame(()=>{track.scrollLeft=shelfScroll[kind];ends();});
+  requestAnimationFrame(()=>{fill(shelfScroll[kind]);track.scrollLeft=shelfScroll[kind];ends();});
 }
 function musicShelf(name,id,into=musicShelves){
   const section=node('section'),heading=node('h3',name);
@@ -460,8 +471,11 @@ function drawPicked(tracks){
   const old=section.lastElementChild,focused=old.contains(document.activeElement)?document.activeElement.dataset.key:null;
   const ranked=tracks.filter(track=>picks.has(track.key)).sort((a,b)=>picks.get(b.key)-picks.get(a.key)).slice(0,5);
   const list=node('div');list.className='music-pick-list';
-  if(!ranked.length)list.append(node('p',picksReading?'Loading your picks…':
-    picksReady?'Choose a track to start building your picks.':'Your picks are unavailable.'));
+  if(!ranked.length){
+    // A shelf still reading draws a ring in its own space; the words stay for a screen reader.
+    if(picksReading){const held=node('div');waiting(held,'Loading your picks…');list.append(held);}
+    else list.append(node('p',picksReady?'Choose a track to start building your picks.':'Your picks are unavailable.'));
+  }
   ranked.forEach((track,index)=>{
     const count=picks.get(track.key);
     list.append(musicCard(track,tracks,{number:index+1,detail:count+(count===1?' pick':' picks')}));
@@ -538,7 +552,7 @@ function renderMusic(tracks,items){
 }
 
 function render(){
-  const items=$('media-items');items.replaceChildren();items.dataset.libraryKind=state.library;
+  const items=$('media-items');items.replaceChildren();items.removeAttribute('aria-busy');items.dataset.libraryKind=state.library;
   const gallery=state.library==='photos',music=state.library==='music',movies=state.library==='movies';
   app.dataset.section=state.panel||state.library;
   const matches=visible();
@@ -761,7 +775,11 @@ async function load(reset=true,fresh=false){
   if(reading)return reading;
   const page=(async()=>{
     state.loading=true;$('media-error').hidden=true;$('media-refresh').disabled=true;
-    $('media-status').textContent='Loading media…';
+    // THE FIRST LOAD OF THE LIBRARY draws skeleton tiles in the grid they will fill and keeps
+    // the words as the hidden copy of the status line (ticket 581abca8); a later read adds to
+    // tiles that are already on screen, so it keeps the words as text.
+    if(reset&&!state.known){quietWords($('media-status'),'Loading media…');skeleton($('media-items'),'tile',8);}
+    else $('media-status').textContent='Loading media…';
     try{
       const data=await api(reset?fresh?'?fresh=1':'':'?'+new URLSearchParams({cursor:state.cursor}));
       state.objects=reset?(data.objects||[]):[...state.objects,...(data.objects||[])];void films.convert();if(reset)void suggestions.refresh();
